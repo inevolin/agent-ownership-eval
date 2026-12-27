@@ -191,7 +191,7 @@ def judge_results(results, tasks, judges, seed=0, all_pairs=False, strip_comment
                     try:
                         response = judge.complete(
                             SYSTEM, [{"role": "user", "content": prompt}], tools=None,
-                            max_output=2048, label=f"judge/{task_id}/{trial}/{left}/{right}",
+                            max_output=8192, label=f"judge/{task_id}/{trial}/{left}/{right}",
                         )
                     except (BudgetExceeded, ProviderError) as exc:
                         saved["error"] = redact(exc)
