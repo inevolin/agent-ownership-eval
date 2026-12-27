@@ -1,53 +1,63 @@
 # Can You Prompt an AI Agent to Care About Maintainability?
 
-Many developers tell AI coding agents to take long-term ownership of their code, or to stop and rethink when they get stuck. We tested both ideas on 16 coding tasks, then handed each finished codebase to a fresh AI agent with a follow-up requirement to measure how easy the code was to extend.
+**Hypothesis:** Can telling an AI coding agent to act in a certain way, such as caring about long-term ownership or stepping back when it gets stuck, make its code easier to maintain?
+
+To test this, we gave the same AI model (`openai/gpt-6.3-astra`) 16 coding tasks under four different prompts. Then a brand-new, neutral AI agent inherited each finished codebase and had to add a new feature. We checked whether hidden tests passed, how much work (tokens) the second agent needed, and which code blind AI reviewers preferred.
 
 ![Agent ownership evaluation results across v0.1 and v0.2](figures/hero_ownership_eval.png)
 
 ## TL;DR
 
-- **All four setups passed Round 1 on all 16 measured tasks.** Total recorded API spend across both studies was **USD 28.96**.
-- **Ownership framing alone did not outperform the plain prompt in this study.** It won **0 of 24** blind code reviews in the first test, used **10.4% more tokens** in Round 2, and had the **only test failure across all 16 tasks** in Round 2 of the second test.
-- **Combining ownership with the step-back rule used more tokens up front and fewer tokens later.** In the first test, it used **15.9% more tokens** in Round 1, then cut Round 2 tokens by **16.1% overall** and **33.4% on Hard tasks** (and **7.6%** in the second test). Tokens are the units of text that AI services charge for.
-- **The step-back rule alone showed mixed results.** It used **10.1% fewer tokens** in Round 2 of the first test, and **9.2% more tokens** in Round 1 of the second test without changing test pass rates.
+**What we tested:** Four prompt styles on the same AI model (`openai/gpt-6.3-astra`) across 16 coding tasks:
+1. **Plain:** Just solve the task cleanly.
+2. **Ownership:** "You will maintain this code for the next year."
+3. **Step back:** "If your tests keep failing, stop and rethink."
+4. **Both:** Ownership and step back together.
+
+**What happened:**
+- **All 4 passed every first task (16/16).** Correctness on the first task was identical.
+- **Ownership alone did not help.** Blind AI reviewers never picked it over the plain prompt in the first 12 tasks (0 wins, 6 losses, 18 ties). The second agent also needed **10.4% more tokens** (more AI reading and writing work) to update its code, and hit the **only failed test in the whole study** when extending its code on a harder task.
+- **Step back alone did not beat the plain prompt.** Test results stayed the same, and it used **9.2% more tokens** on the harder tasks.
+- **Both together showed a clear trade-off.** It used more tokens on the first task (+15.9% in the first test), then left code that the second agent updated with **16.1% fewer tokens overall** and **33.4% fewer tokens on Hard tasks** (and **7.6% fewer** on the harder second test).
+- **Bottom line:** On this model, simply telling an AI "you own this code" did not make its code easier to maintain. Pairing ownership with a step-back rule lowered follow-up work and is worth testing on more models. Total API cost: **USD 28.96**.
 
 [Why we ran this](#why-we-ran-this-experiment) · [How the test works](#how-the-test-works) · [Trade-offs and downsides](#observed-trade-offs-and-downsides) · [First test](#results-v01-pilot-12-tasks) · [Second test](#results-v02-brutal-tier-4-measured-tasks) · [Conclusion](#conclusion) · [Try it](#quickstart-3-commands-usd-0)
 
 ## Why we ran this experiment
 
-AI agents can write code that passes its tests today but is hard to change tomorrow. Most tests only check the first result.
+AI coding agents can write code that passes today's tests while leaving a mess that is hard to change tomorrow. Most coding benchmarks only test the first pull request, so they never measure what happens when someone has to build on that code later.
 
-We wanted to know whether two common pieces of advice help the next developer or AI agent:
+We wanted to test a simple open question: can changing how we instruct an agent improve the code it leaves behind for the next developer or agent? Specifically, we tested two ideas, alone and together:
 
 - Tell the agent it will maintain the code for the next year.
-- Tell the agent to step back and rethink when it keeps failing.
+- Tell the agent to pause and rethink if its tests keep failing.
 
-We wrote down our [test plan](PREREGISTRATION.md) before running the experiment. Anyone can run the same test on other models and tasks.
+We wrote down our [test plan](PREREGISTRATION.md) before running the experiment so the rules stayed fixed. Anyone can run the same harness on other models and tasks.
 
 ## How the test works
 
 ![Four prompt setups, two rounds of coding, and two ways to check the result](figures/protocol_round2.png)
 
-We compared four prompt setups, called "arms" in the charts and data:
+We compared four prompt setups (called "arms" in the charts and data):
 
 | Prompt setup | What the agent was told |
 | --- | --- |
 | A: Plain prompt (`A_baseline`) | Write correct, clear code. |
 | B: Ownership (`B_ownership`) | You will maintain this code for the next year. |
-| C: Step back (`C_affective`) | Stop and rethink if you keep failing. |
-| D: Both (`D_combined`) | Take ownership and step back if you keep failing. |
+| C: Step back (`C_affective`) | Stop and rethink if your tests keep failing. |
+| D: Both (`D_combined`) | Take ownership and stop and rethink if your tests keep failing. |
 
-- All four setups used the same AI model, `openai/gpt-6.3-astra`, with the same tools and limits.
-- In Round 1, the agent solved the task. In Round 2, a fresh agent with the plain prompt had to add a new feature to that code.
-- Tests that the agents could not see were the main measure of success.
-- Two AI reviewers then compared the code without knowing which prompt produced it. Each reviewer saw every pair twice in both orders, and a win or loss only counted when the reviewer stayed consistent.
+- All four setups used the same AI model (`openai/gpt-6.3-astra`), the same tools, and the same turn limits.
+- In Round 1, the agent solved the initial task. In Round 2, a brand-new agent with the plain prompt inherited that code and had to add a new feature.
+- Hidden tests that the agents never saw were the main measure of success.
+- Two AI reviewers then compared each setup's code against the plain prompt without knowing which prompt wrote which version. Each reviewer saw every pair twice in both orders, and a win or loss only counted when the reviewer gave the same answer both times.
 
 ## Observed trade-offs and downsides
 
-- **Ownership alone (`B_ownership`) in the first test:** **0 wins, 6 losses, and 18 ties** out of 24 blind reviews, and **10.4% more tokens** in Round 2 than the plain prompt.
-- **Ownership alone (`B_ownership`) in the second test:** the **only test failure across all 16 tasks**, where the fresh Round 2 agent reached its token limit on `replicated-ledger-sync` and left a `NameError`.
-- **Step-back rule alone (`C_affective`) in the second test:** **9.2% more tokens** in Round 1 than the plain prompt, with reviewers preferring the plain prompt in **3 of 8** reviews.
-- **Combined setup (`D_combined`) in the first test:** **15.9% more tokens** in Round 1 than the plain prompt before reducing Round 2 token usage.
+- **Ownership alone (`B_ownership`) in the first test:** **0 wins, 6 losses, and 18 ties** out of 24 blind reviews, and **10.4% more tokens** for the second agent than with the plain prompt.
+- **Ownership alone (`B_ownership`) in the second test:** the **only failed test across all 16 tasks**, where the second agent ran out of tokens on `replicated-ledger-sync` and left a `NameError`.
+- **Step back alone (`C_affective`) in the second test:** **9.2% more tokens** on the first task than the plain prompt, with reviewers preferring the plain prompt in **3 of 8** reviews.
+- **Both together (`D_combined`) in the first test:** **15.9% more tokens** on the first task than the plain prompt before lowering Round 2 token usage.
 
 ## Results: v0.1 pilot (12 tasks)
 
@@ -227,11 +237,12 @@ Two AI reviewers compared each new prompt setup with the plain prompt. Each revi
 
 ## Conclusion
 
-In this study on `openai/gpt-6.3-astra`, adding ownership framing alone did not improve pass rates, blind review scores, or follow-up token usage compared with a plain prompt.
+Our hypothesis test on `openai/gpt-6.3-astra` gave a clear, mixed result:
 
-Pairing ownership framing with a deterministic step-back rule (`D_combined`) showed a repeatable trade-off worth testing further: higher Round 1 token usage paired with lower Round 2 token usage in both studies (16.1% lower overall and 33.4% lower on Hard tasks in v0.1, and 7.6% lower in v0.2).
+- Simply telling the agent "you will maintain this code for the next year" did not improve test pass rates, blind review scores, or the work needed by the next agent.
+- Pairing that ownership prompt with a rule to stop and rethink after repeated failures showed a consistent trade-off: more tokens spent on the first task, and fewer tokens needed by the next agent in both tests (16.1% fewer overall and 33.4% fewer on Hard tasks in v0.1, and 7.6% fewer in v0.2).
 
-Testing a prompt only on the first pull request misses how easy the resulting code is to extend. Running this same harness across more models, especially smaller and open-weights models where Round 1 pass rates separate, is the clearest next step.
+Because every setup passed 100% of Round 1 tasks on this model, the main open question is how these prompts behave on other models, especially smaller and open-weights models where first-round pass rates differ. The harness and all 16 tasks are open so anyone can run that test.
 
 ## Quickstart (3 commands, USD 0)
 
