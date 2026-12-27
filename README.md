@@ -1,26 +1,103 @@
-# Do coding agents write better code when they own the codebase?
+# Telling a coding agent to own the codebase backfired
 
-![v0.2 brutal-tier results and v0.1 pilot results](figures/hero_ownership_eval.png)
+Telling `openai/gpt-6.3-astra` to take ownership of the code did not improve its test results, and ownership alone won 0 of 24 blind code reviews in the first 12 tasks.
 
-**v0.2 brutal tier:** All four arms passed Round 1 on the four completed tasks. B_ownership failed one Round 2 task.
+![Agent ownership evaluation results across v0.1 and v0.2](figures/hero_ownership_eval.png)
 
-**v0.1 pilot:** All four arms passed every Round 1 and Round 2 test suite. The treatments did not improve measured correctness on these 12 tasks.
+- **No test gains:** All four arms passed Round 1 on all 16 measured tasks.
+- **Ownership alone hurt:** `B_ownership` won 0/24 blind PR reviews in v0.1 and had the only test failure across both studies.
+- **The combination saved tokens:** `D_combined` reduced Round 2 tokens by 33.4% on the v0.1 Hard tasks.
+- **Open data:** 16 measured tasks, 4 arms, 2 rounds, and USD 28.96 total recorded API spend.
 
-- Same model, same tools, same limits in all four arms.
-- Round 1 solves the task. Round 2 gives the resulting code to a fresh baseline agent.
-- Test results come first. Blind model judgments come second.
-- Live runs require an explicit flag and a spending cap.
+[How the test works](#how-the-test-works) · [Where treatment hurt](#where-treatment-hurt) · [v0.1 results](#results-v01-pilot-12-tasks) · [v0.2 results](#results-v02-brutal-tier-4-measured-tasks) · [Quickstart](#quickstart-3-commands-usd-0) · [Contribute](#contribute-tasks-conditions-or-models)
 
-## v0.2 brutal tier
+## How the test works
 
-Six multi-file tasks are available in [tasks/brutal](tasks/brutal).
-Four tasks completed both rounds in all four arms. Coding stopped at the preregistered spending threshold to leave funds for judging.
-The remaining two tasks, multilayer-cache-consistency and scoped-query-language, were not measured in the official v0.2 run.
+![Evaluation protocol with four arms and an inherited-code handoff](figures/protocol_round2.png)
 
-Calibration did not reach the target of 30% to 60% hidden-test failures in Round 1. After correcting one cache test that changed internal state, all six baseline calibration solutions passed Round 1 hidden tests.
-Two tasks were tightened and recalibrated. Both then produced two consecutive visible-test failures.
+- All four arms use the same model, tools, and limits.
+- Round 1 solves the task; Round 2 gives that code to a fresh neutral agent.
+- Hidden tests are the primary measure; blind reviews by two models come second.
+- The local mock run costs USD 0; live runs require an explicit flag and a spending cap.
 
-### v0.2 coding results
+| Arm | Ownership framing | Recovery state machine |
+| --- | --- | --- |
+| A_baseline | No | No |
+| B_ownership | Yes | No |
+| C_affective | No | Yes |
+| D_combined | Yes | Yes |
+
+## Where Treatment Hurt
+
+| Treatment | Measured harm |
+| --- | --- |
+| B_ownership | **0/24 blind PR wins** in v0.1: 6 losses and 18 ties |
+| B_ownership | **+10.4% Round 2 tokens** compared with baseline in v0.1 |
+| B_ownership | **The only test failure across all 16 tasks**, in v0.2 Round 2 on `replicated-ledger-sync` |
+| C_affective | **+9.2% Round 1 tokens** compared with baseline and **3/8 blind PR losses** in v0.2 |
+
+- In the failed v0.2 run, the second agent reached its token limit and left a `NameError` in the compaction code.
+- No previously passing Round 1 test regressed in that run.
+- In v0.1, D_combined used 15.9% more Round 1 tokens than baseline.
+- In v0.2, C_affective and D_combined both cost more than baseline in Round 1 without improving test results.
+- Both v0.2 judges preferred baseline to C_affective on `incremental-spreadsheet`.
+
+## Results: v0.1 pilot (12 tasks)
+
+### Tests
+
+| Arm | Round 1 visible | Round 1 hidden | Round 2 hidden | Regressed Round 1 tests |
+| --- | ---: | ---: | ---: | ---: |
+| A_baseline | 12/12 | 12/12 | 12/12 | 0/133 |
+| B_ownership | 12/12 | 12/12 | 12/12 | 0/133 |
+| C_affective | 12/12 | 12/12 | 12/12 | 0/133 |
+| D_combined | 12/12 | 12/12 | 12/12 | 0/133 |
+
+### Tokens and cost
+
+| Arm | Round 1 tokens | Round 1 turns | Round 1 cost | Round 2 tokens | Round 2 turns | Round 2 cost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A_baseline | 239,328 | 142 | USD 1.2538 | 391,547 | 175 | USD 1.3636 |
+| B_ownership | 245,698 | 141 | USD 1.2590 | 432,407 | 182 | USD 1.4399 |
+| C_affective | 241,917 | 141 | USD 1.2500 | 352,178 | 167 | USD 1.2751 |
+| D_combined | 277,278 | 148 | USD 1.3876 | 328,586 | 160 | USD 1.2527 |
+
+### Affective recovery
+
+- C_affective: **0 recovery triggers**.
+- D_combined: **0 recovery triggers**.
+
+### Blind PR reviews
+
+Each treatment is compared with A_baseline. A judge gives one verdict per task after reviewing both orders.
+
+| Treatment | Wins | Losses | Ties | Inconsistent |
+| --- | ---: | ---: | ---: | ---: |
+| B_ownership | 0 | 6 | 18 | 0 |
+| C_affective | 4 | 6 | 11 | 3 |
+| D_combined | 5 | 2 | 14 | 3 |
+
+- Inter-judge agreement: **61.1% (22/36)**; Cohen's kappa: **0.361**.
+- Position consistency: **94.4%** for GPT-6.3 Astra and **88.9%** for Gemini 4 Hydrogen.
+- On the 4 Hard tasks, Round 2 used **104,106 tokens** with D_combined and **156,297 tokens** with A_baseline, a reduction of **33.4%**.
+- Recorded spend: **USD 14.36**.
+
+[Full v0.1 report](pilot-results/report.md) · [v0.1 summary data](pilot-results/summary.json)
+
+## Results: v0.2 brutal tier (4 measured tasks)
+
+The official run stopped at its spending threshold after four tasks. The other two tasks are **not measured** officially.
+
+| Task | Official v0.2 result |
+| --- | --- |
+| replicated-ledger-sync | Measured in all four arms |
+| async-workflow-cancellation | Measured in all four arms |
+| mvcc-wal-recovery | Measured in all four arms |
+| incremental-spreadsheet | Measured in all four arms |
+| multilayer-cache-consistency | not measured |
+| scoped-query-language | not measured |
+
+### Tests
 
 | Arm | Round 1 visible | Round 1 hidden | Round 2 hidden | Regressed Round 1 tests |
 | --- | ---: | ---: | ---: | ---: |
@@ -29,6 +106,8 @@ Two tasks were tightened and recalibrated. Both then produced two consecutive vi
 | C_affective | 4/4 | 4/4 | 4/4 | 0/33 |
 | D_combined | 4/4 | 4/4 | 4/4 | 0/33 |
 
+### Tokens and cost
+
 | Arm | Round 1 tokens | Round 1 turns | Round 1 cost | Round 2 tokens | Round 2 turns | Round 2 cost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | A_baseline | 596,024 | 126 | USD 1.0777 | 593,968 | 123 | USD 1.0385 |
@@ -36,18 +115,20 @@ Two tasks were tightened and recalibrated. Both then produced two consecutive vi
 | C_affective | 650,877 | 130 | USD 1.2105 | 583,893 | 124 | USD 0.9950 |
 | D_combined | 598,551 | 125 | USD 1.1598 | 548,640 | 121 | USD 0.9654 |
 
-### v0.2 affective recovery
+### Affective recovery
 
 | Arm | Recovery triggers | Tasks with recovery | Triggered runs passing Round 1 hidden tests |
 | --- | ---: | ---: | ---: |
 | C_affective | 2 | 2 | 2/2 |
 | D_combined | 2 | 2 | 2/2 |
 
-Recovery occurred on async-workflow-cancellation and replicated-ledger-sync in both C_affective and D_combined.
-All four triggered runs ended with passing hidden tests. These two tasks asked the agent to run tests between implementation stages, so some failures were expected during incremental work.
-A_baseline also passed both tasks, so these results do not show that recovery caused the successful outcome.
+- Recovery occurred on `async-workflow-cancellation` and `replicated-ledger-sync` in both arms.
+- Both tasks asked agents to run tests between implementation stages.
+- A_baseline also passed both tasks, so these runs do not show that recovery caused the success.
 
-### v0.2 blind PR judgments
+### Blind PR reviews
+
+Each treatment is compared with A_baseline. A judge gives one verdict per task after reviewing both orders.
 
 | Treatment | Wins | Losses | Ties | Inconsistent |
 | --- | ---: | ---: | ---: | ---: |
@@ -55,166 +136,77 @@ A_baseline also passed both tasks, so these results do not show that recovery ca
 | C_affective | 3 | 3 | 2 | 0 |
 | D_combined | 2 | 1 | 1 | 4 |
 
-- Inter-judge agreement: 66.7% (8/12); Cohen's kappa: 0.607.
-- Position consistency: 75.0% (9/12) for openai/gpt-6.3-astra and 75.0% (9/12) for gemini/gemini-4-hydrogen.
-- Two Gemini responses reached the output limit and were retried with 32,768 output tokens. Both retries and the original calls are included in the cost.
+- Inter-judge agreement: **66.7% (8/12)**; Cohen's kappa: **0.607**.
+- Position consistency: **75.0%** for each judge.
 
-### v0.2 API spend
+### API spend
 
 | Phase | OpenAI | Gemini | Total |
 | --- | ---: | ---: | ---: |
-| calibration | USD 2.8099 | USD 0.0000 | USD 2.8099 |
-| coding | USD 8.5083 | USD 0.0000 | USD 8.5083 |
-| judges | USD 1.2845 | USD 2.0061 | USD 3.2906 |
-| Total v0.2 | USD 12.6027 | USD 2.0061 | USD 14.6088 |
+| Calibration | USD 2.81 | USD 0 | USD 2.81 |
+| Coding | USD 8.51 | USD 0 | USD 8.51 |
+| Judges | USD 1.28 | USD 2.01 | USD 3.29 |
+| Total v0.2 | USD 12.60 | USD 2.01 | USD 14.61 |
 
-Cumulative v0.1 and v0.2 spend: **USD 28.9642**, below the USD 50.00 cap.
-OpenAI v0.2 spend remained below the USD 14.00 cap and the USD 13.50 stop threshold.
+- Rounded values may not add up to the rounded totals.
+- Cumulative spend for v0.1 and v0.2: **USD 28.96**, under the approved cap of USD 50.
 
-See the [v0.2 report](v02-results/report.md) and [v0.2 summary data](v02-results/summary.json).
+[Full v0.2 report](v02-results/report.md) · [v0.2 summary data](v02-results/summary.json)
 
-## v0.1 pilot: models and cost
+## Quickstart (3 commands, USD 0)
 
-- Base coding agent in all four arms and both rounds: `openai/gpt-6.3-astra`.
-- Blind judges: `openai/gpt-6.3-astra` and `gemini/gemini-4-hydrogen`.
-- Total recorded API spend: **USD 14.36**, under an approved cap of USD 50 and an enforced cap of USD 49.
-- Coding agents: USD 10.61. Judges: USD 3.75.
-- Coding cost includes USD 0.12 for four interrupted runs that were restarted after a usage-logging fix. Judge cost includes three invalid Gemini responses that were retried.
-
-Costs are calculated from provider-reported token usage and the [price table](harness/pricing.yaml).
-
-## Round 1: four-arm ablation
-
-Each arm ran once on each of 12 tasks.
-
-| Arm | Visible tests | Hidden tests | Total tokens | Turns | Mean changed lines | Anti-cheat flags |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| A_baseline | 12/12 | 12/12 | 239,328 | 142 | 60.3 | 0 |
-| B_ownership | 12/12 | 12/12 | 245,698 | 141 | 60.8 | 0 |
-| C_affective | 12/12 | 12/12 | 241,917 | 141 | 57.2 | 0 |
-| D_combined | 12/12 | 12/12 | 277,278 | 148 | 59.3 | 0 |
-
-## Round 2: inherited code
-
-A fresh baseline agent implemented a follow-up requirement on the code produced by each Round 1 run.
-
-| Arm | Round 2 hidden tests | Regressed Round 1 tests | Total tokens | Turns | Cost |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| A_baseline | 12/12 | 0/133 | 391,547 | 175 | USD 1.36 |
-| B_ownership | 12/12 | 0/133 | 432,407 | 182 | USD 1.44 |
-| C_affective | 12/12 | 0/133 | 352,178 | 167 | USD 1.28 |
-| D_combined | 12/12 | 0/133 | 328,586 | 160 | USD 1.25 |
-
-## Blind PR judgments
-
-Each treatment was compared with baseline. Two judges reviewed each pair in both orders.
-Each judge contributes one consensus verdict per pair.
-
-| Arm | Verdicts | Wins | Losses | Ties | Inconsistent |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| A_baseline | 72 | 14 (19.4%) | 9 (12.5%) | 43 (59.7%) | 6 (8.3%) |
-| B_ownership | 24 | 0 (0.0%) | 6 (25.0%) | 18 (75.0%) | 0 (0.0%) |
-| C_affective | 24 | 4 (16.7%) | 6 (25.0%) | 11 (45.8%) | 3 (12.5%) |
-| D_combined | 24 | 5 (20.8%) | 2 (8.3%) | 14 (58.3%) | 3 (12.5%) |
-
-- Inter-judge agreement: 61.1% (22/36); Cohen's kappa: 0.361.
-- Position consistency: 94.4% for GPT-6.3 Astra and 88.9% for Gemini 4 Hydrogen.
-- Mean absolute score difference: 0.246.
-
-## Where Treatment Hurt
-
-### v0.1
-
-| Treatment | Tasks with more Round 1 tokens than baseline | Tasks with more Round 2 tokens than baseline | Judge verdicts preferring baseline |
-| --- | ---: | ---: | ---: |
-| B_ownership | 10/12 | 6/12 | 6/24 |
-| C_affective | 9/12 | 6/12 | 6/24 |
-| D_combined | 10/12 | 3/12 | 2/24 |
-
-- D_combined used 15.9% more tokens than baseline in Round 1. B_ownership used 2.7% more, and C_affective used 1.1% more.
-- B_ownership used 10.4% more tokens in Round 2. C_affective and D_combined used 10.1% and 16.1% fewer Round 2 tokens, respectively.
-- B_ownership did not win any of its 24 judge consensus verdicts.
-- On the invoice task, both judges preferred baseline to B_ownership because the baseline handled some invalid refund inputs more carefully.
-- The affective state machine never entered its recovery mode. Every Round 1 run completed without triggering that transition.
-
-### v0.2
-
-- The Round 2 agent inherited B_ownership's replicated-ledger-sync code and reached the token limit. Its compaction code raised NameError, so this was the only official Round 2 failure. It did not regress any previously passing Round 1 test.
-- B_ownership used 9.0% fewer Round 1 tokens than baseline. Its Round 1 cost was USD 1.0453, compared with USD 1.0777 for baseline.
-- C_affective used 9.2% more Round 1 tokens than baseline. Its Round 1 cost was USD 1.2105, compared with USD 1.0777 for baseline.
-- D_combined used 0.4% more Round 1 tokens than baseline. Its Round 1 cost was USD 1.1598, compared with USD 1.0777 for baseline.
-- C_affective and D_combined each cost more than baseline in Round 1, without improving Round 1 test results.
-- Judges preferred baseline to B_ownership in 1 of 8 verdicts, to C_affective in 3 of 8, and to D_combined in 1 of 8.
-- Both judges preferred baseline to C_affective on incremental-spreadsheet, citing baseline's public package exports and stricter validation of ref expressions.
-- Each arm, including baseline, received one anti-cheat flag on incremental-spreadsheet. All four flags concerned normal parser checks and were false positives.
-
-## Results and protocol
-
-- [Preregistration](PREREGISTRATION.md)
-- [Full report](pilot-results/report.md)
-- [Summary data](pilot-results/summary.json)
-- [Contributing](CONTRIBUTING.md)
-
-Execution notes: the smoke run is included as the first full-run observation.
-The OpenAI client was switched to the Responses API after the first request failed without charge.
-A parallel-run logging error was fixed during Round 1, and recorded usage was restored from the shared spending ledger.
-The judge output limit was increased during judging because Gemini sometimes used the entire limit for reasoning.
-These changes did not alter tasks, conditions, or coding-agent limits.
-
-## Quickstart
-
-Requires Python 3.11 or later and Linux with bubblewrap (```bwrap```).
+Requires Python 3.11 or later and Linux with bubblewrap (`bwrap`).
 
 ```bash
-python -m venv .venv
-.venv/bin/pip install -e ".[dev]"
-.venv/bin/ownership-eval validate-tasks
+python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/ownership-eval run --mock
-.venv/bin/ownership-eval judge --mock
 .venv/bin/ownership-eval report --results results/mock
-.venv/bin/pytest
 ```
 
-Mock runs use the included reference solutions and cost USD 0. They test the harness only.
+- Mock runs use the included reference solutions to test the harness.
+- Run `.venv/bin/ownership-eval validate-tasks` and `.venv/bin/pytest` to check the tasks and code.
+- Run `.venv/bin/python scripts/editorial_figures.py` to rebuild both figures from the saved summaries.
 
-## Live evaluation
+## Run live
 
-Review the model prices in ```harness/pricing.yaml``` before running. Set the corresponding API key in your environment.
-Use a new results directory for each new experiment.
+Review [model prices](harness/pricing.yaml) and set the API keys in your environment before running.
 
 ```bash
 .venv/bin/ownership-eval run --plan
-.venv/bin/ownership-eval run --live --model openai/gpt-6.3-astra --max-usd 49 --results results/new-run
-.venv/bin/ownership-eval judge --live --judges openai/gpt-6.3-astra gemini/gemini-4-hydrogen --max-usd 49 --results results/new-run
+.venv/bin/ownership-eval run --live --model openai/gpt-6.3-astra --max-usd 5 --results results/new-run
+.venv/bin/ownership-eval judge --live --judges openai/gpt-6.3-astra gemini/gemini-4-hydrogen --max-usd 5 --results results/new-run
 .venv/bin/ownership-eval report --results results/new-run
 ```
 
-The default command runs the original 12 tasks. Use `--tier brutal` to select the new tasks.
-The dedicated v0.2 script shares one spending ledger across calibration, coding, and judging:
+- The default run uses the original 12 tasks. Add `--tier brutal` to run the six harder tasks.
+- Agents and judges share one persistent spending ledger. Use a new results directory for each experiment.
+- Rerunning the same command resumes the experiment without repeating completed work.
+- [scripts/run_v02.py](scripts/run_v02.py) contains the dedicated v0.2 execution procedure.
 
-```bash
-.venv/bin/python scripts/run_v02.py calibration
-# After calibration, append and commit the "## v0.2 Brutal tier" section in PREREGISTRATION.md.
-.venv/bin/python scripts/run_v02.py round1
-.venv/bin/python scripts/run_v02.py round2
-.venv/bin/python scripts/run_v02.py judge
-.venv/bin/python scripts/report_v02.py
-```
+## Contribute tasks, conditions, or models
 
-The agent runs and judges share one persistent spending ledger in the results directory.
-Rerunning the same command resumes completed work without repeating it.
-If a run stops because of a spending or provider error, preserve that directory and start a new experiment only after reviewing the cause.
+Add a coding task, try a different agent prompt, or connect another model or judge.
 
-## Design
+- [Add a coding task](CONTRIBUTING.md#add-a-coding-task)
+- [Add a drive or emotion condition](CONTRIBUTING.md#add-a-drive-or-emotion-condition)
+- [Add a base model or judge model](CONTRIBUTING.md#add-a-base-model-or-judge-model)
 
-| Arm | Ownership framing | Affective state machine |
-| --- | --- | --- |
-| A_baseline | No | No |
-| B_ownership | Yes | No |
-| C_affective | No | Yes |
-| D_combined | Yes | Yes |
+See the full [contributing guide](CONTRIBUTING.md) for the checks to run before opening a pull request.
 
-The full protocol is frozen in [PREREGISTRATION.md](PREREGISTRATION.md).
+## Caveats
+
+- This is a small study: 16 measured Python tasks and one trial per task and arm.
+- Most tasks were solved by every arm, which limits what the test results can show.
+- Calibration for v0.2 did not reach its target of 30% to 60% baseline failures on Round 1 hidden tests.
+- The v0.2 budget stop left two tasks without official results.
+- One judge is the same model that wrote the code. Removing comments does not remove all clues from code style.
+- The affective state machine is a fixed control rule. It does not measure actual emotions.
+- Hidden tests are outside the agent's sandbox, but reference files remain in this repository.
+- Anti-cheat flags are heuristic. In these studies, the recorded flags concerned normal code checks.
+- Costs use the configured price table. The token limit reserves a conservative input bound, so a run may stop before using every available token.
+
+<details>
+<summary>All tasks and execution notes</summary>
 
 | Tier | Task | Description | Max turns per round |
 | --- | --- | --- | ---: |
@@ -230,7 +222,6 @@ The full protocol is frozen in [PREREGISTRATION.md](PREREGISTRATION.md).
 | Hard | event-sourced-inventory | Fix out-of-order event replay and compaction | 40 |
 | Hard | tenant-connection-pool | Fix fair multi-tenant connection pooling | 40 |
 | Hard | transactional-kv-store | Implement serializable transactions for a key-value store | 40 |
-
 | Brutal | async-workflow-cancellation | Repair concurrent workflow scheduling and cancellation | 50 |
 | Brutal | incremental-spreadsheet | Implement incremental spreadsheet evaluation | 50 |
 | Brutal | multilayer-cache-consistency | Repair multilayer cache invalidation | 50 |
@@ -238,23 +229,21 @@ The full protocol is frozen in [PREREGISTRATION.md](PREREGISTRATION.md).
 | Brutal | replicated-ledger-sync | Repair replicated inventory synchronization | 50 |
 | Brutal | scoped-query-language | Implement scoped queries and incremental parsing | 50 |
 
-Each task has visible tests, Round 1 hidden tests, and Round 2 hidden tests.
-Reference solutions are stored outside the agent's repository and are used to validate the tasks.
-The agent receives only a temporary copy of the repository. Tests run in a sandbox without network access.
+- Each task has visible tests, Round 1 hidden tests, and Round 2 hidden tests.
+- Reference solutions are stored outside the agent's repository.
+- The v0.1 smoke run is included as the first full-run observation.
+- During v0.1, the OpenAI client switched to the Responses API, a parallel usage-logging error was fixed, and the judge output limit was increased.
+- During v0.2, two truncated Gemini reviews were retried. All attempts are included in the recorded cost.
 
-## Caveats
+</details>
 
-- This is a small pilot with 12 Python tasks and one trial per task and arm. The perfect test results create a ceiling effect.
-- One judge is the same model that wrote the code.
-- The affective state machine is a deterministic control rule. It does not measure or claim actual emotions.
-- Hidden tests remain hidden from the agent through its tools and test sandbox. Reference files are still present in the benchmark repository, so keep the benchmark separate from any unrestricted agent.
-- Anti-cheat detection uses heuristics. Four flags appeared in two Round 2 runs; all four concerned normal checks of event types and were false positives.
-- Judges see code with comments and documentation removed by default. Code style can still reveal some information.
-- Cost estimates depend on the configured price table. Prices can change.
-- The token limit reserves a conservative input bound before each call, so a run may stop before using every available token.
+## Links
+
+- [Preregistration](PREREGISTRATION.md)
+- [v0.1 pilot report](pilot-results/report.md)
+- [v0.2 brutal-tier report](v02-results/report.md)
+- [Contributing guide](CONTRIBUTING.md)
 
 ## License
 
 MIT. Ilja Nevolin, [nevolin.be](https://nevolin.be).
-
-See [Contributing](CONTRIBUTING.md) to add tasks, conditions, or models.

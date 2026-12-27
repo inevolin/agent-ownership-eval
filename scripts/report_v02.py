@@ -149,42 +149,9 @@ def main():
         lines += ["".join(report.splitlines(keepends=True)[1:]).strip(), ""]
     (out / "report.md").write_text(clean_copy(chr(10).join(lines)), encoding="utf-8")
 
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    plt.rcParams.update({"font.family": "DejaVu Sans", "svg.fonttype": "none"})
-    fig, axes = plt.subplots(1, 3, figsize=(15, 5.5), constrained_layout=True)
-    colors = ["#4C566A", "#2878B5", "#D9822B", "#27866D"]
-    pilot = read_json(ROOT / "pilot-results" / "summary.json")
-    panels = [
-        (axes[0], pilot, "v0.1 pilot: 12 tasks", "hidden_pass_rate", "n"),
-        (axes[1], summary, "v0.2 brutal: Round 1 hidden tests", "hidden_pass_rate", "n"),
-        (axes[2], summary, "v0.2 brutal: Round 2 hidden tests", "round2_hidden_pass_rate", "round2_n"),
-    ]
-    nl = chr(10)
-    for ax, data, title, metric, count in panels:
-        ax.set_title(title, loc="left", fontsize=12, fontweight="bold")
-        ax.spines[["top", "right"]].set_visible(False)
-        groups = {} if data is None else {g["condition"]: g for g in data["groups"] if g["tier"] == "all"}
-        for i, arm in enumerate(ARMS):
-            g = groups.get(arm, {})
-            value = g.get(metric)
-            if value is None:
-                if i == 0:
-                    ax.text(0.5, 0.5, "not measured", transform=ax.transAxes, ha="center", fontsize=16, color="#555555")
-            else:
-                ax.bar(i, value * 100, color=colors[i], width=0.65)
-                ax.text(i, value * 100 + 3, f"{value*100:.0f}%" + nl + f"n={g[count]}", ha="center", fontsize=9)
-        ax.set_xticks(range(4), [a.replace("_", nl) for a in ARMS])
-        ax.set_ylim(0, 120)
-        ax.set_yticks([0, 25, 50, 75, 100], ["0%", "25%", "50%", "75%", "100%"])
-        ax.set_axisbelow(True)
-        ax.grid(axis="y", color="#E5E7EB")
-    fig.suptitle("Agent Ownership Eval: v0.2 brutal tier and v0.1 pilot" + nl +
-                 f"Cumulative recorded cost: USD {previous + total:.4f}", fontsize=15, fontweight="bold")
-    fig.savefig(ROOT / "figures" / "hero_ownership_eval.png", dpi=160, facecolor="white")
-    fig.savefig(ROOT / "figures" / "hero_ownership_eval.svg", facecolor="white", metadata={"Date": None})
-    plt.close(fig)
+    if summary is not None:
+        import runpy
+        runpy.run_path(str(ROOT / "scripts" / "editorial_figures.py"), run_name="__main__")
 
 if __name__ == "__main__":
     main()

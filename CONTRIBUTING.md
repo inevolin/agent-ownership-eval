@@ -12,7 +12,7 @@ Keep live results separate from mock results.
 
 ## Add a coding task
 
-1. Create ```tasks/<tier>/<slug>/```, where tier is ```easy```, ```medium```, or ```hard```.
+1. Create ```tasks/<tier>/<slug>/```, where tier is ```easy```, ```medium```, ```hard```, or ```brutal```.
 2. Write ```task.yaml``` with ```id```, ```tier```, ```title```, ```problem_statement```,
    ```round2_problem_statement```, ```max_steps```, and ```timeout_sec```. The id must equal the directory name.
 3. Put a multi-file Python package and ```tests/visible/test_*.py``` in ```repo/```.
