@@ -146,7 +146,7 @@ Each row compares a treatment with baseline on the same task and trial. Higher t
 
 ## Limitations
 
-This v0.2 study contains six multi-file Python tasks. It cannot establish general effects on software development.
+This v0.2 study planned six multi-file Python tasks, of which four were measured officially. It cannot establish general effects on software development.
 Anti-cheat checks are heuristic flags and require manual review. Judge scores are secondary to test results.
 
 ## v0.2 treatment findings

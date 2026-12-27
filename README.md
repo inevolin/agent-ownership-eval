@@ -1,69 +1,62 @@
 # Can You Prompt an AI Agent to Care About Maintainability?
 
-**Hypothesis:** Can telling an AI coding agent to act in a certain way, such as caring about long-term ownership or stepping back when it gets stuck, make its code easier to maintain?
-
-To test this, we gave the same AI model (`openai/gpt-6.3-astra`) 16 coding tasks under four different prompts. Then a brand-new, neutral AI agent inherited each finished codebase and had to add a new feature. We checked whether hidden tests passed, how much work (tokens) the second agent needed, and which code blind AI reviewers preferred.
-
-![Agent ownership evaluation results across v0.1 and v0.2](figures/hero_ownership_eval.png)
+We tested whether changing the instructions given to an AI coding agent makes the code it writes easier to change later. An AI coding agent is a language model that can read files, edit code, and run tests.
 
 ## TL;DR
 
-**What we tested:** Four prompt styles on the same AI model (`openai/gpt-6.3-astra`) across 16 coding tasks:
-1. **Plain:** Just solve the task cleanly.
-2. **Ownership:** "You will maintain this code for the next year."
-3. **Step back:** "If your tests keep failing, stop and rethink."
-4. **Both:** Ownership and step back together.
+- **Experiment:** We ran one coding model, `openai/gpt-6.3-astra`, on 16 Python tasks with four prompt setups. A fresh agent then had to add a feature to the resulting code.
+- **Ownership alone:** It did not improve the results. In the first 12 tasks, blind reviewers, who were not told which prompt wrote the code, never preferred it to the plain prompt (**0/24** wins). The second agent also used **10.4% more tokens**, the units of text that AI services count for billing.
+- **Step back alone:** It did not improve test results and used **9.2% more tokens** in the first round of the harder tasks.
+- **Both together:** The second agent used fewer tokens than with the plain prompt: **16.1% fewer** in the first experiment (**33.4% fewer** on Hard tasks) and **7.6% fewer** in the second.
+- **Scope:** All four setups passed the first round of every task. These results come from one coding model and one run per task and setup. The total recorded cost was **USD 28.96**.
 
-**What happened:**
-- **All 4 passed every first task (16/16).** Correctness on the first task was identical.
-- **Ownership alone did not help.** Blind AI reviewers never picked it over the plain prompt in the first 12 tasks (0 wins, 6 losses, 18 ties). The second agent also needed **10.4% more tokens** (more AI reading and writing work) to update its code, and hit the **only failed test in the whole study** when extending its code on a harder task.
-- **Step back alone did not beat the plain prompt.** Test results stayed the same, and it used **9.2% more tokens** on the harder tasks.
-- **Both together showed a clear trade-off.** It used more tokens on the first task (+15.9% in the first test), then left code that the second agent updated with **16.1% fewer tokens overall** and **33.4% fewer tokens on Hard tasks** (and **7.6% fewer** on the harder second test).
-- **Bottom line:** On this model, simply telling an AI "you own this code" did not make its code easier to maintain. Pairing ownership with a step-back rule lowered follow-up work and is worth testing on more models. Total API cost: **USD 28.96**.
+![Results of the four prompt setups across both experiments](figures/hero_ownership_eval.png)
 
-[Why we ran this](#why-we-ran-this-experiment) · [How the test works](#how-the-test-works) · [Trade-offs and downsides](#observed-trade-offs-and-downsides) · [First test](#results-v01-pilot-12-tasks) · [Second test](#results-v02-brutal-tier-4-measured-tasks) · [Conclusion](#conclusion) · [Try it](#quickstart-3-commands-usd-0)
+[Research question](#research-question) · [How the test works](#how-the-test-works) · [Results](#results-v01-pilot-12-tasks) · [What we can conclude](#conclusion) · [Try it](#quickstart-3-commands-usd-0)
 
-## Why we ran this experiment
+## Research question
 
-AI coding agents can write code that passes today's tests while leaving a mess that is hard to change tomorrow. Most coding benchmarks only test the first pull request, so they never measure what happens when someone has to build on that code later.
+Code is maintainable when another developer or agent can understand it and change it without introducing errors. A program can pass all of its current tests and still be difficult to extend.
 
-We wanted to test a simple open question: can changing how we instruct an agent improve the code it leaves behind for the next developer or agent? Specifically, we tested two ideas, alone and together:
+We tested two instructions that might improve maintainability:
 
-- Tell the agent it will maintain the code for the next year.
-- Tell the agent to pause and rethink if its tests keep failing.
+- **Ownership:** Tell the agent that it will maintain the code for the next year.
+- **Step back:** When the agent repeatedly fails or gets stuck, tell it to pause and reconsider its approach.
 
-We wrote down our [test plan](PREREGISTRATION.md) before running the experiment so the rules stayed fixed. Anyone can run the same harness on other models and tasks.
+A hypothesis is a prediction that an experiment can test. We predicted that each instruction, and especially both together, would lead to more correct code, and that ownership would reduce the work needed by the next agent. We recorded these predictions in a [preregistration](PREREGISTRATION.md), a test plan written before the experiment began.
 
 ## How the test works
 
-![Four prompt setups, two rounds of coding, and two ways to check the result](figures/protocol_round2.png)
+![Two-round experiment with four prompt setups](figures/protocol_round2.png)
 
-We compared four prompt setups (called "arms" in the charts and data):
+A prompt is the instruction given to the model. We compared four prompt setups, called "arms" in the charts and data:
 
-| Prompt setup | What the agent was told |
-| --- | --- |
-| A: Plain prompt (`A_baseline`) | Write correct, clear code. |
-| B: Ownership (`B_ownership`) | You will maintain this code for the next year. |
-| C: Step back (`C_affective`) | Stop and rethink if your tests keep failing. |
-| D: Both (`D_combined`) | Take ownership and stop and rethink if your tests keep failing. |
+| Prompt setup | Ownership instruction | Step-back rule |
+| --- | --- | --- |
+| A: Plain prompt (`A_baseline`) | No | No |
+| B: Ownership (`B_ownership`) | Yes | No |
+| C: Step back (`C_affective`) | No | Yes |
+| D: Both (`D_combined`) | Yes | Yes |
 
-- All four setups used the same AI model (`openai/gpt-6.3-astra`), the same tools, and the same turn limits.
-- In Round 1, the agent solved the initial task. In Round 2, a brand-new agent with the plain prompt inherited that code and had to add a new feature.
-- Hidden tests that the agents never saw were the main measure of success.
-- Two AI reviewers then compared each setup's code against the plain prompt without knowing which prompt wrote which version. Each reviewer saw every pair twice in both orders, and a win or loss only counted when the reviewer gave the same answer both times.
+The plain prompt asks the agent to write correct, clear code. The step-back rule is triggered automatically, for example after two failed test runs in a row. It is a fixed control rule and does not measure emotions.
 
-## Observed trade-offs and downsides
+**Only one coding model has been tested so far:** `openai/gpt-6.3-astra`. It wrote the code in both rounds and under all four setups, with the same tools and limits. Two models, `openai/gpt-6.3-astra` and `gemini/gemini-4-hydrogen`, served as reviewers. Gemini did not write any of the evaluated code.
 
-- **Ownership alone (`B_ownership`) in the first test:** **0 wins, 6 losses, and 18 ties** out of 24 blind reviews, and **10.4% more tokens** for the second agent than with the plain prompt.
-- **Ownership alone (`B_ownership`) in the second test:** the **only failed test across all 16 tasks**, where the second agent ran out of tokens on `replicated-ledger-sync` and left a `NameError`.
-- **Step back alone (`C_affective`) in the second test:** **9.2% more tokens** on the first task than the plain prompt, with reviewers preferring the plain prompt in **3 of 8** reviews.
-- **Both together (`D_combined`) in the first test:** **15.9% more tokens** on the first task than the plain prompt before lowering Round 2 token usage.
+1. **Round 1:** The agent solves the initial task.
+2. **Round 2:** A fresh agent receives the resulting code and a new feature request. It always uses the plain prompt and does not see the first agent's conversation.
+3. **Automated tests:** We first check tests that the agent could not see. We also check for regressions, meaning tests that passed after Round 1 but fail after the changes in Round 2.
+4. **Work and cost:** We count the tokens the model reads and writes. Fewer tokens in Round 2 suggest that the second agent needed less work.
+5. **Blind review:** Two AI reviewers compare each setup's Round 1 code with the code from the plain prompt, without seeing the prompt labels or comments.
+
+Each reviewer saw every pair twice, reversing the order. A win or loss counted only if the reviewer chose the same code both times; otherwise the result was recorded as inconsistent. Ties were also allowed.
+
+The first experiment (v0.1) used 12 tasks. The second (v0.2) used harder tasks spread across several files, called the brutal tier. Each setup ran once per task.
 
 ## Results: v0.1 pilot (12 tasks)
 
 - All four setups passed all 12 tasks in both rounds.
-- Combining ownership with the step-back rule gave the largest savings for the next agent.
-- On the 4 Hard tasks, that combination used **33.4% fewer tokens** in Round 2. The step-back rule itself never activated in this first test.
+- Combining ownership with the step-back rule gave the largest reduction in Round 2 tokens.
+- On the 4 Hard tasks, that combination used **33.4% fewer tokens** in Round 2. The step-back rule itself never activated in this first experiment.
 
 | Prompt setup | Tasks passed in Round 2 | Round 2 tokens vs plain prompt | Blind review wins |
 | --- | ---: | ---: | ---: |
@@ -72,10 +65,14 @@ We compared four prompt setups (called "arms" in the charts and data):
 | C: Step back | 12/12 | -10.1% | 4/24 |
 | D: Both | 12/12 | -16.1% | 5/24 |
 
+Inter-judge agreement is the share of comparisons in which the two reviewers gave the same answer. They agreed in **61.1% (22/36)** of comparisons. Cohen's kappa adjusts this agreement for the agreement expected by chance alone, with 1 meaning perfect agreement and 0 meaning agreement at the level of chance; here it was **0.361**.
+
 <details>
 <summary>Full v0.1 numbers (tokens, costs, and judge breakdown)</summary>
 
 ### Tests
+
+Visible tests are tests the agent can run itself. Hidden tests are additional checks that the agent cannot see.
 
 | Prompt setup | Round 1 visible | Round 1 hidden | Round 2 hidden | Regressed Round 1 tests |
 | --- | ---: | ---: | ---: | ---: |
@@ -85,6 +82,8 @@ We compared four prompt setups (called "arms" in the charts and data):
 | D_combined | 12/12 | 12/12 | 12/12 | 0/133 |
 
 ### Tokens and cost
+
+A turn is one step in which the agent responds or uses a tool.
 
 | Prompt setup | Round 1 tokens | Round 1 turns | Round 1 cost | Round 2 tokens | Round 2 turns | Round 2 cost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -102,7 +101,7 @@ We compared four prompt setups (called "arms" in the charts and data):
 
 Two AI reviewers compared each new prompt setup with the plain prompt. Each reviewer saw every pair twice in both orders, and a win or loss only counted when the reviewer stayed consistent.
 
-| Treatment | Wins | Losses | Ties | Changed with order |
+| Prompt setup | Wins | Losses | Ties | Changed with order |
 | --- | ---: | ---: | ---: | ---: |
 | B_ownership | 0 | 6 | 18 | 0 |
 | C_affective | 4 | 6 | 11 | 3 |
@@ -138,7 +137,7 @@ Two AI reviewers compared each new prompt setup with the plain prompt. Each revi
 
 ## Results: v0.2 brutal tier (4 measured tasks)
 
-- We repeated the experiment with harder tasks. All four setups passed the first round, but ownership alone failed one task in the second round.
+- All four setups passed Round 1 on the four completed tasks. In Round 2, only the code from the ownership setup led to a failed task.
 - The step-back rule activated twice in each of the two setups that used it. All four of those runs passed, but so did the plain prompt.
 - We stopped when we reached our spending limit. Two of the six planned tasks, `multilayer-cache-consistency` and `scoped-query-language`, are **not measured** officially.
 
@@ -148,6 +147,8 @@ Two AI reviewers compared each new prompt setup with the plain prompt. Each revi
 | B: Ownership | 3/4 | -6.1% | 2/8 |
 | C: Step back | 4/4 | -1.7% | 3/8 |
 | D: Both | 4/4 | -7.6% | 2/8 |
+
+The two reviewers agreed in **66.7% (8/12)** of comparisons, with a Cohen's kappa of **0.607**. Half of the combined setup's reviews (**4/8**) changed when the order of the two code versions was reversed.
 
 <details>
 <summary>Full v0.2 brutal-tier numbers and task list</summary>
@@ -183,6 +184,8 @@ The official run stopped at its spending threshold after four tasks. The other t
 
 ### When the agent was told to step back
 
+A recovery trigger is a moment when the harness told the agent to stop and rethink its approach.
+
 | Prompt setup | Recovery triggers | Tasks with recovery | Triggered runs passing Round 1 hidden tests |
 | --- | ---: | ---: | ---: |
 | C_affective | 2 | 2 | 2/2 |
@@ -196,14 +199,14 @@ The official run stopped at its spending threshold after four tasks. The other t
 
 Two AI reviewers compared each new prompt setup with the plain prompt. Each reviewer saw every pair twice in both orders, and a win or loss only counted when the reviewer stayed consistent.
 
-| Treatment | Wins | Losses | Ties | Changed with order |
+| Prompt setup | Wins | Losses | Ties | Changed with order |
 | --- | ---: | ---: | ---: | ---: |
 | B_ownership | 2 | 1 | 3 | 2 |
 | C_affective | 3 | 3 | 2 | 0 |
 | D_combined | 2 | 1 | 1 | 4 |
 
 - The two reviewers agreed in **66.7% (8/12)** of comparisons. Cohen's kappa, which measures agreement beyond chance, was **0.607**.
-- Same answer in both orders: **75.0%** for each judge.
+- Same answer in both orders: **75.0%** for each reviewer.
 
 ### API spend
 
@@ -235,18 +238,36 @@ Two AI reviewers compared each new prompt setup with the plain prompt. Each revi
 
 </details>
 
+## Observed trade-offs and downsides
+
+- **Ownership alone, v0.1:** **0 wins, 6 losses, and 18 ties** out of 24 blind reviews. The second agent used **10.4% more tokens** than with the plain prompt.
+- **Ownership alone, v0.2:** The only failure in the official runs across all 16 tasks. The second agent reached its token limit on `replicated-ledger-sync` and left a `NameError`, a Python error caused by using a name that does not exist.
+- **Step back alone, v0.2:** **9.2% more tokens** in Round 1 than the plain prompt. Reviewers preferred the plain prompt in **3 of 8** reviews.
+- **Both together, v0.1:** **15.9% more tokens** in Round 1 than the plain prompt, followed by fewer tokens in Round 2.
+- **Regressions:** No previously passing test failed after Round 2 in any setup: **0/133** per setup in v0.1 and **0/33** per setup in v0.2.
+
 ## Conclusion
 
-Our hypothesis test on `openai/gpt-6.3-astra` gave a clear, mixed result:
+### What we observed
 
-- Simply telling the agent "you will maintain this code for the next year" did not improve test pass rates, blind review scores, or the work needed by the next agent.
-- Pairing that ownership prompt with a rule to stop and rethink after repeated failures showed a consistent trade-off: more tokens spent on the first task, and fewer tokens needed by the next agent in both tests (16.1% fewer overall and 33.4% fewer on Hard tasks in v0.1, and 7.6% fewer in v0.2).
+With `openai/gpt-6.3-astra`, none of the alternative prompts improved Round 1 test results. Ownership alone did not make the follow-up task easier in the first experiment. In the second experiment, all three alternative prompts used fewer Round 2 tokens than the plain prompt.
 
-Because every setup passed 100% of Round 1 tasks on this model, the main open question is how these prompts behave on other models, especially smaller and open-weights models where first-round pass rates differ. The harness and all 16 tasks are open so anyone can run that test.
+In both experiments, the second agent used fewer tokens on code from the combined setup than on code from the plain prompt. The step-back rule never activated in v0.1, so the v0.1 difference for the combined setup cannot be attributed to that rule activating.
+
+### What we cannot yet conclude
+
+- We cannot conclude that these prompts have the same effects on other coding models, or on human developers who maintain the code.
+- We cannot conclude that the combined prompt reliably improves maintainability. Token use is only an indirect measure, and the reviewers often disagreed.
+- We cannot determine from a single failure whether the ownership prompt generally makes code less reliable.
+- The experiment measures the code an agent produces. It does not measure whether the model cares about maintainability.
+
+### Next step
+
+We plan to replicate the experiment with additional coding models. Replication means repeating the same test to see whether the results hold under new conditions. Those results are **not measured**.
 
 ## Quickstart (3 commands, USD 0)
 
-Requires Python 3.11 or later and Linux with bubblewrap (`bwrap`).
+Requires Python 3.11 or later and Linux with bubblewrap (`bwrap`), a tool that runs code in an isolated environment.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e ".[dev]"
@@ -259,7 +280,7 @@ This free trial uses prepared solutions to check that the tool works. It does no
 <details>
 <summary>Run live with paid AI models</summary>
 
-Review [model prices](harness/pricing.yaml) and set the API keys in your environment before running.
+Review [model prices](harness/pricing.yaml) before running. An API key is a secret value that lets the tool use a paid AI service; set it as an environment variable.
 
 ```bash
 .venv/bin/ownership-eval run --plan
@@ -285,19 +306,22 @@ Review [model prices](harness/pricing.yaml) and set the API keys in your environ
 
 ## Contribute tasks, conditions, or models
 
-Try this with another AI model or add your own coding tasks. The [contributing guide](CONTRIBUTING.md) shows how to add [tasks](CONTRIBUTING.md#add-a-coding-task), [prompt setups](CONTRIBUTING.md#add-a-drive-or-emotion-condition), or [models and reviewers](CONTRIBUTING.md#add-a-base-model-or-judge-model).
+You can add coding tasks, propose another prompt, or connect another model. The [contributing guide](CONTRIBUTING.md) explains how to add [tasks](CONTRIBUTING.md#add-a-coding-task), [prompt setups](CONTRIBUTING.md#add-a-drive-or-emotion-condition), or [models and reviewers](CONTRIBUTING.md#add-a-base-model-or-judge-model).
 
 ## Caveats
 
-- This is a small study: 16 Python tasks, one AI model, and one run per task and prompt setup.
-- In the first test, every setup passed 100% of the tasks, so test pass rates could not separate them.
-- One of the two AI reviewers was the same model that wrote the code. The reviewers did not always agree with each other.
-- The step-back rule is a fixed instruction. It does not measure or show that the AI has emotions.
+- **One coding model:** Only `openai/gpt-6.3-astra` has written code in this study.
+- **Small sample:** We measured 16 Python tasks with one run per task and prompt setup. We did not test whether the differences are statistically significant, meaning unlikely to be explained by random variation.
+- **Limited separation between setups:** In v0.1, every setup passed 100% of the tasks, so test pass rates could not distinguish between them.
+- **Incomplete second experiment:** Two of the six planned brutal tasks are **not measured** officially because of the spending limit.
+- **Calibration failures:** The statement about one failure refers to official runs. During preliminary calibration, the plain prompt also failed Round 2 on one task.
+- **Reviewer bias:** One reviewer, `openai/gpt-6.3-astra`, was the same model that wrote the code.
 
 <details>
 <summary>More technical notes</summary>
 
-- Before the second test, we tried to make the tasks hard enough for the plain prompt to fail 30% to 60% of the time. The plain prompt still passed every trial task.
+- Calibration is a set of preliminary runs used to adjust the tasks. Before the second experiment, we tried to make the tasks hard enough for the plain prompt to fail 30% to 60% of the time in Round 1. After correcting one faulty cache test, the plain prompt passed Round 1 on every calibration task.
+- During Round 2 calibration, the plain prompt also reached its token limit and failed on `replicated-ledger-sync`. The ownership failure described above was the only failure in the official runs.
 - The second test stopped at its spending limit, leaving two tasks not measured officially.
 - Reviewers saw code without comments, but coding style could still reveal which setup wrote it.
 - Agents could not access hidden tests through their tools. The hidden tests and reference solutions are still available in this public repository.
@@ -313,7 +337,7 @@ Try this with another AI model or add your own coding tasks. The [contributing g
 
 ## Links
 
-[Test plan](PREREGISTRATION.md) · [First test report](pilot-results/report.md) · [Second test report](v02-results/report.md) · [Contributing guide](CONTRIBUTING.md)
+[Preregistration](PREREGISTRATION.md) · [v0.1 report](pilot-results/report.md) · [v0.2 report](v02-results/report.md) · [Contributing guide](CONTRIBUTING.md)
 
 ## License
 

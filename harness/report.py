@@ -249,7 +249,7 @@ def generate_report(results, charts=True):
             lines.append(f"| {h['task_id']} | {h['trial']} | {h['condition']} | {h['metric']} | {h['baseline']} | {h['treatment']} |")
     lines += [
         "", "## Limitations", "",
-        ("This v0.2 study contains six multi-file Python tasks. It cannot establish general effects on software development."
+        (f"This v0.2 study measured {next((g['n'] for g in summary['groups'] if g['tier'] == 'all' and g['condition'] == 'A_baseline'), 0)} multi-file Python tasks officially. It cannot establish general effects on software development."
          if summary["study"] == "v0.2 brutal tier" else
          "This v0.1 pilot contains 12 small Python tasks. It cannot establish general effects on software development."),
         "Anti-cheat checks are heuristic flags and require manual review. Judge scores are secondary to test results.", "",
