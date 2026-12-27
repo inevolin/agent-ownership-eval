@@ -63,6 +63,13 @@ class PacedClient(Client):
             try:
                 return super().complete(system, messages, tools, max_output=max_output, label=label)
             except ProviderError as exc:
+                transient = any(k in str(exc) for k in ("RemoteProtocolError", "ReadTimeout", "ConnectError", "ConnectTimeout", "ReadError", "WriteError", "PoolTimeout", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504"))
+                if transient and attempt < 5:
+                    attempt += 1
+                    delay = min(120, 20 * attempt)
+                    print(json.dumps({"transient_error": redact(exc), "label": label, "attempt": attempt, "sleep_sec": delay}), flush=True)
+                    time.sleep(delay)
+                    continue
                 if "HTTP 429" in str(exc) and attempt < 8:
                     attempt += 1
                     delay = min(120, 15 * attempt)
