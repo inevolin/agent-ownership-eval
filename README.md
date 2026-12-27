@@ -1,13 +1,15 @@
 # Telling a coding agent to own the codebase backfired
 
-Telling `openai/gpt-6.3-astra` to take ownership of the code did not improve its test results, and ownership alone won 0 of 24 blind code reviews in the first 12 tasks.
+Many developers try to get better code from AI agents by giving them a sense of long-term ownership ("you maintain this codebase for the next year") or a frustration-style loop breaker that tells them to step back after repeated failures. Does that actually produce cleaner software, or just more boilerplate? We tested both ideas head-to-head across 16 multi-file coding tasks, then handed every finished codebase to a fresh, neutral AI maintainer with a surprise follow-up requirement to see whose code was actually easiest to live with.
 
 ![Agent ownership evaluation results across v0.1 and v0.2](figures/hero_ownership_eval.png)
 
-- **No test gains:** All four arms passed Round 1 on all 16 measured tasks.
-- **Ownership alone hurt:** `B_ownership` won 0/24 blind PR reviews in v0.1 and had the only test failure across both studies.
-- **The combination saved tokens:** `D_combined` reduced Round 2 tokens by 33.4% on the v0.1 Hard tasks.
-- **Open data:** 16 measured tasks, 4 arms, 2 rounds, and USD 28.96 total recorded API spend.
+## TL;DR
+
+- **Telling an AI agent "you own this codebase" backfired.** Ownership framing alone (`B_ownership`) won **0 of 24** blind PR reviews against a plain prompt in v0.1, made follow-up maintenance **10.4% more expensive**, and caused the **only test failure across all 16 tasks** when a fresh agent tried to extend its code in v0.2.
+- **Pairing ownership with a failure-tracking rule helped on hard code.** The combined setup (`D_combined`) spent more tokens up front (+15.9% in v0.1), then cut follow-up maintenance tokens by **16.1% overall** and **33.4% on Hard tasks** (and **7.6%** on brutal tasks), with the best blind review record (5 wins vs 2 losses in v0.1).
+- **The loop-breaker rule alone (`C_affective`) did not beat baseline.** It added Round 1 token cost (+9.2% in v0.2) without improving test pass rates or blind code reviews.
+- **All four setups passed 100% of Round 1 tests on `openai/gpt-6.3-astra`.** The real difference showed up only when another agent inherited the code. Full open dataset and raw runs: **USD 28.96** total recorded API spend.
 
 [How the test works](#how-the-test-works) · [Where treatment hurt](#where-treatment-hurt) · [v0.1 results](#results-v01-pilot-12-tasks) · [v0.2 results](#results-v02-brutal-tier-4-measured-tasks) · [Quickstart](#quickstart-3-commands-usd-0) · [Contribute](#contribute-tasks-conditions-or-models)
 
