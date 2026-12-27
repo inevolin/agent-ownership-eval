@@ -179,7 +179,11 @@ class Client:
         p = self.pricing[self.spec]
         base = self.cost(bound, max_output)
         multiplier = decimal(p.get("input_reservation_multiplier", "1.5" if self.provider == "openai" else "1"))
-        return base + self.cost(bound, 0) * (multiplier - 1)
+        reserved = base + self.cost(bound, 0) * (multiplier - 1)
+        if self.provider == "xai":
+            # xAI reasoning tokens can exceed max_tokens, so reserve extra output.
+            reserved += self.cost(0, max_output * 7)
+        return reserved
 
     def complete(self, system, messages, tools=None, max_output=4096, label=""):
         self.preflight()
