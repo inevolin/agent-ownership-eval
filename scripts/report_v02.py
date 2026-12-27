@@ -81,15 +81,22 @@ def main():
             if (official / name).exists():
                 shutil.copy2(official / name, out / name)
         if (official / "runs").exists():
-            shutil.copytree(official / "runs", out / "runs", dirs_exist_ok=True)
+            shutil.copytree(official / "runs", out / "runs", dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("snapshot", "initial_snapshot", "__pycache__", ".pytest_cache"))
 
     lines = [
         "# v0.2 Brutal tier", "",
         "## API spend", "",
-        "| Phase | Cost |", "| --- | ---: |",
+        "| Phase | OpenAI | Gemini | Total |", "| --- | ---: | ---: | ---: |",
     ]
     for key, value in costs.items():
-        lines.append(f"| {key} | USD {value:.7f} |")
+        split = [sum((Decimal(c["cost_usd"]) for c in ledger["calls"]
+                      if c["label"].startswith(key + "/") and c["model"].startswith(provider + "/")),
+                     Decimal("0")) for provider in ("openai", "gemini")]
+        lines.append(f"| {key} | USD {split[0]:.7f} | USD {split[1]:.7f} | USD {value:.7f} |")
+    providers = ledger.get("providers_usd", {})
+    lines.append("| Total by provider | USD " + f"{Decimal(providers.get('openai', '0')):.7f}" +
+                 " | USD " + f"{Decimal(providers.get('gemini', '0')):.7f}" + f" | USD {total:.7f} |")
     lines += [
         f"| Total v0.2 | USD {total:.7f} |",
         f"| Cumulative v0.1 and v0.2 | USD {previous + total:.7f} |", "",
@@ -107,6 +114,25 @@ def main():
             else:
                 lines.append(f"| {c['task']} | {c['attempt']} | {c['status']} | {c['visible']} | {c['hidden']} | {c['max_consecutive_test_failures']} |")
         lines.append("")
+
+    lines += [
+        "The initial cache failure came from a hidden test that changed an internal data structure. "
+        "After correcting that test, the saved cache solution passed all Round 1 hidden tests.", "",
+        "### Round 2 calibration", "",
+        "| Task | Status | Round 2 hidden | Regressed tests | Cost |",
+        "| --- | --- | --- | ---: | ---: |",
+    ]
+    cal2 = []
+    for p in sorted(calibration.glob("*/attempt-*/round2/result.json")):
+        r = read_json(p)
+        cal2.append({"task": r["task_id"], "status": r["status"],
+                     "round2_hidden": r["round2_hidden"]["passed"],
+                     "regression": r["regression"], "cost_usd": r["usage"]["cost_usd"]})
+        lines.append(f"| {r['task_id']} | {r['status']} | {r['round2_hidden']['passed']} | "
+                     f"{r['regression']['regressed']} | USD {r['usage']['cost_usd']:.4f} |")
+    lines.append("")
+    write_json(out / "calibration.json", {"runs": cal, "round2": cal2,
+               "cache_regrade": read_json(calibration / "multilayer-cache-consistency" / "attempt-1" / "regrade.json")})
 
     lines += ["## Affective recovery", "",
               "| Arm | Total triggers | Tasks triggering recovery | Triggered runs passing hidden tests |",
