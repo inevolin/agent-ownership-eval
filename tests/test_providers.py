@@ -110,3 +110,29 @@ def test_openai_responses_tool_loop(fake_keys):
     inputs = requests[1][1]["input"]
     assert inputs[1]["encrypted_content"] == "encrypted"
     assert inputs[-1] == {"type": "function_call_output", "call_id": "c1", "output": "files"}
+
+def test_parallel_runs_keep_separate_usage(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    import threading
+    from harness.affective import load_condition
+    from harness.mock import MockClient
+    from harness.runner import run_round
+    from harness.tasks import load_tasks
+    from harness.util import ROOT
+
+    barrier = threading.Barrier(2)
+    class ParallelMock(MockClient):
+        def complete(self, *args, **kwargs):
+            barrier.wait(timeout=30)
+            return super().complete(*args, **kwargs)
+
+    budget = Budget(0)
+    task = load_tasks(selected=["currency-rounding-ledger"])[0]
+    condition = load_condition(ROOT / "conditions" / "A_baseline.yaml")
+    def run(i):
+        client = ParallelMock(budget=budget, actions=[("list_files", {}), ("finish", {"summary": "done"})])
+        return run_round(task, condition, client, tmp_path / str(i))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(run, range(2)))
+    assert [r["usage"]["turns"] for r in results] == [2, 2]
+    assert sum(r["usage"]["total_tokens"] for r in results) == sum(c["total_tokens"] for c in budget.calls)

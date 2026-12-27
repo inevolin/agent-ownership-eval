@@ -50,8 +50,12 @@ class MockClient:
             "total_tokens": response.input_tokens + response.output_tokens,
             "cost_usd": "0", "estimated_usage": False, "mock": True,
         }
-        self.budget.calls.append(record)
-        self.budget.save()
+        with self.budget.lock:
+            self.budget.calls.append(record)
+            capture = getattr(self.budget._local, "capture", None)
+            if capture is not None:
+                capture.append(record)
+            self.budget.save()
         return response
 
 def reference_actions(task, round_number=1, arm="A_baseline"):

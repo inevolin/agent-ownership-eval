@@ -210,19 +210,20 @@ def run_round(task, condition, client, output, limits=None, inherited=None, roun
                 status = "token_limit"
                 break
             label = f"{task['id']}/{condition['id']}/round{round_number}/{output.parent.name if round_number == 2 else output.name}"
-            ledger_start = len(client.budget.calls)
+            captured = []
+            client.budget._local.capture = captured
             try:
                 response = client.complete(system, messages, TOOLS, max_output=max_output, label=label)
             except BudgetExceeded as exc:
                 status, error = "spend_limit", redact(exc)
-                calls.extend(client.budget.calls[ledger_start:])
+                calls.extend(captured)
                 break
             except (ProviderError, TokenLimitExceeded) as exc:
                 status, error = "provider_error", redact(exc)
-                calls.extend(client.budget.calls[ledger_start:])
+                calls.extend(captured)
                 break
 
-            calls.extend(client.budget.calls[ledger_start:])
+            calls.extend(captured)
             message = {
                 "role": "assistant", "content": response.text,
                 "tool_calls": [asdict(c) for c in response.tool_calls],

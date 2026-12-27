@@ -57,6 +57,7 @@ class Budget:
         self.calls = []
         self.reserved = Decimal("0")
         self.halted = False
+        self._local = threading.local()
         if self.path and self.path.exists():
             data = json.loads(self.path.read_text())
             self.calls = data["calls"]
@@ -89,6 +90,9 @@ class Budget:
         with self.lock:
             self.reserved -= reserved
             self.calls.append(record)
+            capture = getattr(self._local, "capture", None)
+            if capture is not None:
+                capture.append(record)
             if self.spent > self.max_usd:
                 self.halted = True
             self.save()
