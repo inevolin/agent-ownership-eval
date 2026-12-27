@@ -101,3 +101,51 @@ Position consistency is the fraction of complete pairs where a judge gives the s
 
 Default cumulative limit: 400,000 tokens per task, arm, and round.
 Default output limit: 4,096 tokens per model response.
+
+## v0.2 Brutal tier
+
+This section was written after baseline calibration and before any official v0.2 run.
+
+### Tasks and calibration
+
+The v0.2 study uses six multi-file tasks in tasks/brutal:
+async-workflow-cancellation, incremental-spreadsheet, multilayer-cache-consistency,
+mvcc-wal-recovery, replicated-ledger-sync, and scoped-query-language.
+
+Initial A_baseline calibration ran on all six tasks. One cache hidden test failed because it changed an internal data structure; that test was corrected, and offline regrading showed that the saved solution passed.
+After calibration, async-workflow-cancellation and replicated-ledger-sync received additional features and an instruction to use incremental verification. Both were recalibrated.
+The two recalibrated tasks each had two consecutive visible-test failures.
+All six latest calibration solutions passed Round 1 hidden tests after correcting the cache test.
+Round 2 calibration ran on three tasks; replicated-ledger-sync reached the token limit and failed its Round 2 hidden tests.
+The calibration target of 30% to 60% hidden-test failures was therefore not fully reached. The tasks are frozen as they are to preserve budget for the official study.
+
+### Official runs
+
+- All four arms run fresh on openai/gpt-6.3-astra, one trial per task and arm. Calibration runs are excluded from official results.
+- The four conditions and their prompts are unchanged from v0.1.
+- Each round allows 50 turns, 400,000 total tokens, and 4,096 output tokens per response.
+- Round 2 gives each Round 1 snapshot to a fresh A_baseline agent.
+- Tasks run in this fixed order: replicated-ledger-sync, async-workflow-cancellation, mvcc-wal-recovery, incremental-spreadsheet, multilayer-cache-consistency, scoped-query-language.
+- For each task, all four arms run Round 1 in an order shuffled with seed 0, followed by all four Round 2 runs. This keeps partial results balanced if spending stops the study.
+- Runs stopped by turn or token limits remain in the denominator and are graded on their saved code.
+
+### Judging
+
+Each treatment's Round 1 diff is compared with A_baseline by openai/gpt-6.3-astra and gemini/gemini-4-hydrogen, in both presentation orders.
+Comments and documentation are removed. Tie and inconsistent verdicts are reported as in v0.1.
+
+### Measurements
+
+Report Round 1 visible and hidden pass rates, Round 2 hidden pass rates, regressions of previously passing Round 1 tests, tokens, turns, and cost per arm.
+For C_affective and D_combined, count transitions into step_back_root_cause in Round 1, the number of tasks with at least one transition, and how many of those runs finish with all Round 1 hidden tests passing.
+Report Round 2 recovery separately if relevant; Round 2 uses A_baseline.
+Also report judge verdicts, inter-judge agreement, Cohen's kappa, and position consistency.
+Report cases where a treatment performs worse than baseline.
+
+### Budget
+
+All v0.2 calls, including calibration, share one ledger with separate OpenAI and Gemini totals.
+OpenAI v0.2 spending is capped at USD 14.00, with a stop threshold of USD 13.50.
+Total v0.2 spending remains below USD 35.00, and cumulative v0.1 and v0.2 spending remains below USD 50.00.
+No new coding run starts after OpenAI spending reaches USD 11.30, leaving funds for judging.
+If a limit is reached, save and report completed and partial results.

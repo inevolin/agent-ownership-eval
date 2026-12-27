@@ -28,6 +28,8 @@ class Store:
                     pending[key] = event
                 continue
             pending[key] = event
+        from .validation import check_undo_graph
+        check_undo_graph(pending)
         self.events = pending
 
     def all(self):

@@ -58,7 +58,6 @@ def test_reverse_definition_order():
     s.define_view("t", "base", [("record", "a")])
     s.define_view("t", "middle", [("view", "base")])
     s.define_view("t", "top", [("view", "middle")])
-    s.graph.views = dict(reversed(list(s.graph.views.items())))
     assert s.view("t", "top") == [[[1]]]
     s.delete("t", "a")
     assert s.view("t", "top") == [[[None]]]

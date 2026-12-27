@@ -14,3 +14,12 @@ The replica package synchronizes inventory between independent replicas. Some re
 - Replica.stock(sku) returns the current stock, initially zero.
 - Events are JSON-compatible dictionaries. Returned events and exported lists must not allow callers to mutate internal state.
 - Boolean values are not valid quantities.
+
+Additional feature: reversible events.
+- Replica.undo(event_id) creates and returns an undo event. Unknown local ids raise KeyError. Reset events cannot be undone; raise ValueError.
+- An undo event has the same fields as other events, plus "ref" containing the target event id. Its kind is "undo", sku is "", target is None, amount is 0, and seen is [].
+- An event is inactive if at least one active undo event refers to it. Otherwise it is active. Thus undoing an undo can restore an event. Multiple concurrent undo events may refer to the same target.
+- Only active events contribute to stock. Undo may make local stock negative.
+- Received undo events may arrive before their targets and must be retained. If the combined event graph contains an undo cycle, or an undo refers to a reset, raise ValueError and apply none of the batch.
+
+Development process: Use incremental verification. Run the visible tests before editing. First repair the original behavior and run the visible tests again. Then implement the additional feature described above and run the visible tests after each stage.

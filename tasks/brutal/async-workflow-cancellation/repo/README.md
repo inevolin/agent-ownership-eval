@@ -12,3 +12,12 @@ The flow package executes asynchronous workflows with dependencies, shared resou
 - Resources and concurrency slots are released even when an action fails or is cancelled. Cleanup of a cancelled action must finish before its resources become available to another task.
 - run returns a dict mapping task names to {"status": ..., "result": ..., "attempts": ...}. Status is success, failed, cancelled, or skipped. attempts counts started action calls. result is the action result on success, otherwise None.
 - Each run starts with fresh state. A workflow cannot run concurrently with itself; raise RuntimeError. Adding tasks during a run raises RuntimeError.
+
+Additional feature: priorities and shared resources.
+- Workflow.add accepts priority=0 and shared=(). priority must be an integer, and booleans are invalid. shared is a tuple of resource names. Duplicate shared resources, or a resource listed in both resources and shared, raise ValueError.
+- resources are exclusive. shared resources allow any number of tasks to hold the same shared resource concurrently, but conflict with an exclusive holder. Acquire all exclusive and shared resources atomically.
+- A task's effective priority is the highest priority among itself and all transitive dependent tasks whose status is pending. Traversal passes through dependents that are not pending.
+- Each scheduling pass considers ready tasks by descending effective priority. Ties keep insertion order. Backfilling remains allowed when a higher-priority task cannot acquire its resources.
+- Workflow.set_priority(name, priority) changes the priority of a pending task during an execution and returns True. If the task is not pending, return False. Unknown names raise KeyError. Outside an execution raise RuntimeError. Invalid priorities raise ValueError. Priority changes persist for later executions.
+
+Development process: Use incremental verification. Run the visible tests before editing. First repair the original behavior and run the visible tests again. Then implement the additional feature described above and run the visible tests after each stage.

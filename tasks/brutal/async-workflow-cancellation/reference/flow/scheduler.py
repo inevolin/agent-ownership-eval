@@ -15,8 +15,18 @@ class Scheduler:
 
     def release(self, name):
         if name not in self.released:
-            self.resources.release(self.tasks[name].resources)
+            self.resources.release(self.tasks[name].resources, owner=name)
             self.released.add(name)
+
+    def set_priority(self, name, priority):
+        if name not in self.tasks:
+            raise KeyError(name)
+        if isinstance(priority, bool) or not isinstance(priority, int):
+            raise ValueError("Invalid priority")
+        if self.states[name].status != "pending":
+            return False
+        self.tasks[name].priority = priority
+        return True
 
     def cancel(self, name):
         if name not in self.states:
@@ -36,10 +46,13 @@ class Scheduler:
         try:
             while True:
                 propagate(self.tasks, self.states)
-                for name, task in self.tasks.items():
+                from .priority import effective_priorities
+                priorities = effective_priorities(self.tasks, self.states)
+                ordered = sorted(self.tasks.items(), key=lambda item: -priorities[item[0]])
+                for name, task in ordered:
                     state = self.states[name]
                     if state.status == "pending" and all(self.states[d].status == "success" for d in task.deps):
-                        if self.resources.acquire(task.resources):
+                        if self.resources.acquire(task.resources, task.shared, owner=name):
                             state.status = "running"
                             self.released.discard(name)
                             self.running[name] = asyncio.create_task(execute(task, state, self.states))

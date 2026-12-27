@@ -19,6 +19,10 @@ class Store:
                     raise ConflictError("Conflicting event: " + key)
                 continue
             pending[key] = event
+        combined = dict(self.events)
+        combined.update(pending)
+        from .validation import check_undo_graph
+        check_undo_graph(combined)
         self.events.update(pending)
 
     def all(self):

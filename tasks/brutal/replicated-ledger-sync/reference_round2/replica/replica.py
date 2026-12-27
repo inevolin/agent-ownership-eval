@@ -44,6 +44,22 @@ class Replica(object):
         quantity(amount, zero=True)
         return self._emit("reset", sku, amount)
 
+    def undo(self, event_id):
+        if event_id not in self.store.events:
+            raise KeyError(event_id)
+        target = self.store.events[event_id]
+        if target["kind"] == "reset":
+            raise ValueError("Reset events cannot be undone")
+        events = self.store.all()
+        counter, lamport = self.clock.next(events)
+        event = {
+            "id": f"{self.node}:{counter}", "node": self.node, "counter": counter,
+            "lamport": lamport, "kind": "undo", "sku": "", "target": None,
+            "amount": 0, "seen": [], "ref": event_id,
+        }
+        self.store.merge([event])
+        return copy.deepcopy(event)
+
     def receive(self, events):
         self.store.merge(events)
 

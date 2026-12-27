@@ -9,6 +9,8 @@ class Task:
     retries: int = 0
     timeout: object = None
     fallback: bool = False
+    priority: int = 0
+    shared: tuple = ()
 
 @dataclass
 class State:
@@ -19,3 +21,4 @@ class State:
     def public(self):
         return {"status": self.status, "result": self.result if self.status == "success" else None,
                 "attempts": self.attempts}
+
