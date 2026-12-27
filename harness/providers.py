@@ -36,6 +36,7 @@ class Response:
     reasoning_tokens: int = 0
     cost_usd: float = 0.0
     raw: dict | None = None
+    cache_write_tokens: int = 0
 
 def decimal(value):
     try:
@@ -129,7 +130,7 @@ def _int(value):
     return value
 
 class Client:
-    def __init__(self, spec, budget=None, pricing=None, allow_live=False, transport=None, timeout=120):
+    def __init__(self, spec, budget=None, pricing=None, allow_live=False, transport=None, timeout=300):
         self.spec = spec
         self.provider, self.model = parse_model(spec)
         self.budget = budget if budget is not None else Budget(0)
@@ -209,7 +210,14 @@ class Client:
                 self.budget.cancel(reserved)
             else:
                 self._uncertain(reserved, label, f"HTTP {response.status_code}")
-            raise ProviderError(f"{self.provider} returned HTTP {response.status_code}")
+            detail = ""
+            try:
+                error = response.json().get("error", {})
+                if isinstance(error, dict):
+                    detail = ": " + redact(str(error.get("message", "")))[:500]
+            except Exception:
+                pass
+            raise ProviderError(f"{self.provider} returned HTTP {response.status_code}{detail}")
 
         try:
             data = response.json()
@@ -221,11 +229,19 @@ class Client:
             raise ProviderError(f"{self.provider} returned an invalid response or missing token usage") from None
 
         cost = self.cost(result.input_tokens, result.output_tokens, result.cached_tokens)
+        p = self.pricing[self.spec]
+        if "cache_write" in p:
+            threshold = p.get("long_context_threshold")
+            prefix = "long_" if threshold is not None and result.input_tokens > threshold else ""
+            a, _, _ = self._rates(result.input_tokens)
+            write_rate = decimal(p[prefix + "cache_write"])
+            cost += Decimal(result.cache_write_tokens) * (write_rate - a) / Decimal(1_000_000)
         result.cost_usd = float(cost)
         record = {
             "label": label, "model": self.spec,
             "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
             "cached_tokens": result.cached_tokens, "reasoning_tokens": result.reasoning_tokens,
+            "cache_write_tokens": result.cache_write_tokens,
             "total_tokens": result.input_tokens + result.output_tokens,
             "cost_usd": str(cost), "estimated_usage": False,
         }
@@ -278,6 +294,13 @@ class Client:
         reasoning = _int((usage.get("completion_tokens_details") or {}).get("reasoning_tokens", 0) or 0)
         if cached > inp:
             raise ValueError("Invalid cached token count")
+        writes = details.get("cache_write_tokens")
+        if writes is None:
+            # Conservatively count uncached input as cache writes if usage omits this field.
+            writes = inp - cached if "cache_write" in self.pricing.get(self.spec, {}) else 0
+        writes = _int(writes)
+        if writes + cached > inp:
+            raise ValueError("Invalid cache write token count")
         message = data["choices"][0]["message"]
         calls = []
         for i, c in enumerate(message.get("tool_calls") or []):
@@ -292,7 +315,8 @@ class Client:
         raw = {}
         if message.get("reasoning_content") is not None:
             raw["reasoning_content"] = message["reasoning_content"]
-        return Response(message.get("content") or "", calls, inp, out, cached, reasoning, raw=raw)
+        return Response(message.get("content") or "", calls, inp, out, cached, reasoning, raw=raw,
+                        cache_write_tokens=writes)
 
     def _gemini_body(self, system, messages, tools, max_output):
         contents = []

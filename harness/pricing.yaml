@@ -53,3 +53,17 @@ xai/grok-4.7:
   long_input: 4.00
   long_output: 12.00
   long_cached_input: 1.00
+openai/gpt-6.3-astra:
+  input: 8.00
+  output: 40.00
+  cached_input: 0.40
+  cache_write: 10.00
+  long_context_threshold: 272000
+  long_input: 16.00
+  long_output: 60.00
+  long_cached_input: 0.80
+  long_cache_write: 20.00
+gemini/gemini-4-hydrogen:
+  input: 1.50
+  output: 7.50
+  cached_input: 0.075
