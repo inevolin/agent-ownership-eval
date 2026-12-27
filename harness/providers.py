@@ -249,6 +249,14 @@ class Client:
             a, _, _ = self._rates(result.input_tokens)
             write_rate = decimal(p[prefix + "cache_write"])
             cost += Decimal(result.cache_write_tokens) * (write_rate - a) / Decimal(1_000_000)
+        ticks = None
+        if self.provider == "xai":
+            # xAI reports the exact billed cost: 1 USD = 10,000,000,000 ticks.
+            ticks = (data.get("usage") or {}).get("cost_in_usd_ticks")
+            if isinstance(ticks, int) and not isinstance(ticks, bool) and ticks >= 0:
+                cost = Decimal(ticks) / Decimal(10_000_000_000)
+            else:
+                ticks = None
         result.cost_usd = float(cost)
         record = {
             "label": label, "model": self.spec,
@@ -258,6 +266,10 @@ class Client:
             "total_tokens": result.input_tokens + result.output_tokens,
             "cost_usd": str(cost), "estimated_usage": False,
         }
+        if self.provider == "xai":
+            record["cost_in_usd_ticks"] = ticks
+            record["cost_source"] = "cost_in_usd_ticks" if ticks is not None else "pricing_table"
+
         self.budget.settle(reserved, record)
         if cost > reserved:
             self.budget.halted = True
@@ -314,6 +326,10 @@ class Client:
         writes = _int(writes)
         if writes + cached > inp:
             raise ValueError("Invalid cache write token count")
+        if self.provider == "xai" and usage.get("total_tokens") is not None:
+            # xAI reports reasoning tokens outside completion_tokens on most calls.
+            if _int(usage["total_tokens"]) == inp + out + reasoning:
+                out = out + reasoning
         message = data["choices"][0]["message"]
         calls = []
         for i, c in enumerate(message.get("tool_calls") or []):
