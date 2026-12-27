@@ -52,6 +52,27 @@ class PacedClient(Client):
     _lock = threading.Lock()
     _last = 0.0
 
+    def _openai_body(self, system, messages, tools, max_output):
+        body = super()._openai_body(system, messages, tools, max_output)
+        if self.spec == GROK47:
+            # Same coding setting as the imported multimodel grok-4.7 cells.
+            body["reasoning_effort"] = "low"
+        return body
+
+    def _uncertain(self, reserved, label, reason):
+        # A dropped connection may still have been billed. Charge the largest successful
+        # call cost seen so far for this model (at least USD 0.05), capped by the reservation.
+        seen = [Decimal(c["cost_usd"]) for c in self.budget.calls
+                if c.get("model") == self.spec and not c.get("estimated_usage")]
+        estimate = min(Decimal(str(reserved)), max([Decimal("0.05")] + seen))
+        self.budget.settle(reserved, {
+            "label": label, "model": self.spec, "input_tokens": None, "output_tokens": None,
+            "cached_tokens": None, "reasoning_tokens": None, "total_tokens": None,
+            "cost_usd": str(estimate), "reserved_usd": str(reserved), "estimated_usage": True,
+            "estimate_method": "max successful call cost for this model, minimum USD 0.05",
+            "error": redact(reason),
+        })
+
     def complete(self, system, messages, tools=None, max_output=4096, label=""):
         attempt = 0
         while True:
