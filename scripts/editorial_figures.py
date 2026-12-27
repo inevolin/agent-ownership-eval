@@ -61,7 +61,7 @@ def hero():
     fig = plt.figure(figsize=(14, 13.4), facecolor=BG)
     fig.add_artist(Rectangle((0.055, 0.962), 0.055, 0.005, transform=fig.transFigure, color=INK))
     fig.text(0.055, 0.936, "AGENT OWNERSHIP EVAL", fontsize=13, weight="bold", color=MUTED)
-    fig.text(0.055, 0.892, "Ownership alone did not produce better code", fontsize=31, weight="bold", color=INK)
+    fig.text(0.055, 0.892, "Can you prompt an AI agent to care about maintainability?", fontsize=25.5, weight="bold", color=INK)
     fig.text(0.055, 0.858, f"openai/gpt-6.3-astra  |  {tasks} measured tasks across v0.1 + v0.2  |  4 arms  |  Round 1 + Round 2  |  USD {total:.2f} total recorded spend",
              fontsize=13.5, color=MUTED)
     for i, arm in enumerate(ARMS):

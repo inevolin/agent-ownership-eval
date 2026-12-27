@@ -1,17 +1,17 @@
-# Telling a coding agent to own the codebase backfired
+# Can You Prompt an AI Agent to Care About Maintainability?
 
-Many developers tell AI coding agents to take long-term ownership of their code, or to stop and rethink when they get stuck. We tested both ideas on 16 coding tasks, then gave the resulting code to a fresh AI agent with a new change to make. Telling the agent to own the code did not make its work better.
+Many developers tell AI coding agents to take long-term ownership of their code, or to stop and rethink when they get stuck. We tested both ideas on 16 coding tasks, then handed each finished codebase to a fresh AI agent with a follow-up requirement to measure how easy the code was to extend.
 
 ![Agent ownership evaluation results across v0.1 and v0.2](figures/hero_ownership_eval.png)
 
 ## TL;DR
 
-- **Ownership alone backfired.** It won **0 of 24** blind code reviews against the plain prompt in the first test, and it had the **only test failure across all 16 tasks**.
-- **Combining both ideas saved work later.** In the first test, the next agent used **16.1% fewer tokens** overall and **33.4% fewer** on Hard tasks. Tokens are the units of text that AI services charge for.
-- **The step-back rule alone did not help.** In the second test, it used **9.2% more tokens** at the start without improving test results.
-- **Every setup passed the first round of all 16 tasks.** The total recorded cost of both tests was **USD 28.96**.
+- **All four setups passed Round 1 on all 16 measured tasks.** Total recorded API spend across both studies was **USD 28.96**.
+- **Ownership framing alone did not outperform the plain prompt in this study.** It won **0 of 24** blind code reviews in the first test, used **10.4% more tokens** in Round 2, and had the **only test failure across all 16 tasks** in Round 2 of the second test.
+- **Combining ownership with the step-back rule used more tokens up front and fewer tokens later.** In the first test, it used **15.9% more tokens** in Round 1, then cut Round 2 tokens by **16.1% overall** and **33.4% on Hard tasks** (and **7.6%** in the second test). Tokens are the units of text that AI services charge for.
+- **The step-back rule alone showed mixed results.** It used **10.1% fewer tokens** in Round 2 of the first test, and **9.2% more tokens** in Round 1 of the second test without changing test pass rates.
 
-[Why we ran this](#why-we-ran-this-experiment) · [How the test works](#how-the-test-works) · [What went wrong](#where-treatment-hurt) · [First test](#results-v01-pilot-12-tasks) · [Second test](#results-v02-brutal-tier-4-measured-tasks) · [Conclusion](#conclusion) · [Try it](#quickstart-3-commands-usd-0)
+[Why we ran this](#why-we-ran-this-experiment) · [How the test works](#how-the-test-works) · [Trade-offs and downsides](#observed-trade-offs-and-downsides) · [First test](#results-v01-pilot-12-tasks) · [Second test](#results-v02-brutal-tier-4-measured-tasks) · [Conclusion](#conclusion) · [Try it](#quickstart-3-commands-usd-0)
 
 ## Why we ran this experiment
 
@@ -42,12 +42,12 @@ We compared four prompt setups, called "arms" in the charts and data:
 - Tests that the agents could not see were the main measure of success.
 - Two AI reviewers then compared the code without knowing which prompt produced it. Each reviewer saw every pair twice in both orders, and a win or loss only counted when the reviewer stayed consistent.
 
-## Where Treatment Hurt
+## Observed trade-offs and downsides
 
-- **Reviewers never preferred ownership alone in the first test.** It had **0 wins, 6 losses, and 18 ties** out of 24 reviews.
-- **Ownership alone used more tokens later.** In the first test, the next agent used **10.4% more tokens** than with the plain prompt.
-- **Ownership alone had the only test failure across all 16 tasks.** In the second test, the next agent ran out of tokens on an inventory task (`replicated-ledger-sync`) and left a coding error.
-- **The step-back rule alone added cost.** In the second test, it used **9.2% more tokens** in Round 1, and reviewers preferred the plain prompt in **3 of 8** reviews.
+- **Ownership alone (`B_ownership`) in the first test:** **0 wins, 6 losses, and 18 ties** out of 24 blind reviews, and **10.4% more tokens** in Round 2 than the plain prompt.
+- **Ownership alone (`B_ownership`) in the second test:** the **only test failure across all 16 tasks**, where the fresh Round 2 agent reached its token limit on `replicated-ledger-sync` and left a `NameError`.
+- **Step-back rule alone (`C_affective`) in the second test:** **9.2% more tokens** in Round 1 than the plain prompt, with reviewers preferring the plain prompt in **3 of 8** reviews.
+- **Combined setup (`D_combined`) in the first test:** **15.9% more tokens** in Round 1 than the plain prompt before reducing Round 2 token usage.
 
 ## Results: v0.1 pilot (12 tasks)
 
@@ -227,11 +227,11 @@ Two AI reviewers compared each new prompt setup with the plain prompt. Each revi
 
 ## Conclusion
 
-Advice that sounds responsible does not always produce better software. With this model, telling the AI agent to own the code did not help.
+In this study on `openai/gpt-6.3-astra`, adding ownership framing alone did not improve pass rates, blind review scores, or follow-up token usage compared with a plain prompt.
 
-Combining ownership with the step-back rule is worth testing further. It used more tokens at first, but the next agent used fewer tokens in both tests.
+Pairing ownership framing with a deterministic step-back rule (`D_combined`) showed a repeatable trade-off worth testing further: higher Round 1 token usage paired with lower Round 2 token usage in both studies (16.1% lower overall and 33.4% lower on Hard tasks in v0.1, and 7.6% lower in v0.2).
 
-**Do not judge an AI agent only by its first result.** Give its code to a fresh agent and see whether that agent can change it safely and cheaply.
+Testing a prompt only on the first pull request misses how easy the resulting code is to extend. Running this same harness across more models, especially smaller and open-weights models where Round 1 pass rates separate, is the clearest next step.
 
 ## Quickstart (3 commands, USD 0)
 
