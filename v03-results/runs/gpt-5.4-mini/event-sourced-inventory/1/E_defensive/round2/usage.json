@@ -1,0 +1,182 @@
+{
+  "calls": [
+    {
+      "label": "event-sourced-inventory/A_baseline/round2/E_defensive",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 927,
+      "output_tokens": 13,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 940,
+      "cost_usd": "0.00075375",
+      "estimated_usage": false
+    },
+    {
+      "label": "event-sourced-inventory/A_baseline/round2/E_defensive",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 985,
+      "output_tokens": 19,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1004,
+      "cost_usd": "0.00082425",
+      "estimated_usage": false
+    },
+    {
+      "label": "event-sourced-inventory/A_baseline/round2/E_defensive",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 1266,
+      "output_tokens": 19,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1285,
+      "cost_usd": "0.001035",
+      "estimated_usage": false
+    },
+    {
+      "label": "event-sourced-inventory/A_baseline/round2/E_defensive",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 2264,
+      "output_tokens": 20,
+      "cached_tokens": 1152,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 2284,
+      "cost_usd": "0.0010104",
+      "estimated_usage": false
+    },
+    {
+      "label": "event-sourced-inventory/A_baseline/round2/E_defensive",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 2403,
+      "output_tokens": 25,
+      "cached_tokens": 2048,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 2428,
+      "cost_usd": "0.00053235",
+      "estimated_usage": false
+    },
+    {
+      "label": "event-sourced-inventory/A_baseline/round2/E_defensive",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 2569,
+      "output_tokens": 394,
+      "cached_tokens": 2304,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 2963,
+      "cost_usd": "0.00214455",
+      "estimated_usage": false
+    },
+    {
+      "label": "event-sourced-inventory/A_baseline/round2/E_defensive",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 2976,
+      "output_tokens": 1333,
+      "cached_tokens": 2432,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 4309,
+      "cost_usd": "0.0065889",
+      "estimated_usage": false
+    },
+    {
+      "label": "event-sourced-inventory/A_baseline/round2/E_defensive",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 4322,
+      "output_tokens": 474,
+      "cached_tokens": 2816,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 4796,
+      "cost_usd": "0.0034737",
+      "estimated_usage": false
+    },
+    {
+      "label": "event-sourced-inventory/A_baseline/round2/E_defensive",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 4809,
+      "output_tokens": 855,
+      "cached_tokens": 4224,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 5664,
+      "cost_usd": "0.00460305",
+      "estimated_usage": false
+    },
+    {
+      "label": "event-sourced-inventory/A_baseline/round2/E_defensive",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 5677,
+      "output_tokens": 13,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 5690,
+      "cost_usd": "0.00431625",
+      "estimated_usage": false
+    },
+    {
+      "label": "event-sourced-inventory/A_baseline/round2/E_defensive",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 5753,
+      "output_tokens": 13,
+      "cached_tokens": 5504,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 5766,
+      "cost_usd": "0.00065805",
+      "estimated_usage": false
+    },
+    {
+      "label": "event-sourced-inventory/A_baseline/round2/E_defensive",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 8379,
+      "output_tokens": 138,
+      "cached_tokens": 4608,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 8517,
+      "cost_usd": "0.00379485",
+      "estimated_usage": false
+    },
+    {
+      "label": "event-sourced-inventory/A_baseline/round2/E_defensive",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 8535,
+      "output_tokens": 13,
+      "cached_tokens": 8192,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 8548,
+      "cost_usd": "0.00093015",
+      "estimated_usage": false
+    },
+    {
+      "label": "event-sourced-inventory/A_baseline/round2/E_defensive",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 8611,
+      "output_tokens": 58,
+      "cached_tokens": 8320,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 8669,
+      "cost_usd": "0.00110325",
+      "estimated_usage": false
+    }
+  ],
+  "total": {
+    "turns": 14,
+    "input_tokens": 59476,
+    "output_tokens": 3387,
+    "cached_tokens": 41600,
+    "reasoning_tokens": 0,
+    "total_tokens": 62863,
+    "cost_usd": 0.0317685,
+    "uncertain_usage": false
+  }
+}

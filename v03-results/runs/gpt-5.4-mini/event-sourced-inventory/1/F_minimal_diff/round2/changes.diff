@@ -1,0 +1,170 @@
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -1,4 +1,5 @@
+ from dataclasses import dataclass
++
+ 
+ @dataclass(frozen=True)
+ class Event:
+@@ -6,24 +7,31 @@
+     seq: int
+     kind: str
+     amount: int
++    target: int | None = None
+ 
+     def __post_init__(self):
+         if not isinstance(self.stream, str) or not self.stream:
+             raise ValueError("Invalid stream")
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+             raise ValueError("Invalid sequence")
+-        if self.kind not in ("add", "remove", "reset"):
++        if self.kind not in ("add", "remove", "reset", "correct"):
+             raise ValueError("Invalid event kind")
+-        minimum = 0 if self.kind == "reset" else 1
+-        if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
++        if isinstance(self.amount, bool) or not isinstance(self.amount, int):
+             raise ValueError("Invalid amount")
++        if self.kind == "reset":
++            if self.amount < 0:
++                raise ValueError("Invalid amount")
++        else:
++            if self.amount < 1:
++                raise ValueError("Invalid amount")
++        if self.kind == "correct":
++            if self.target is None or isinstance(self.target, bool) or not isinstance(self.target, int) or self.target < 1 or self.target >= self.seq:
++                raise ValueError("Invalid target")
++
+ 
+ def apply(stock, event):
+     if event.kind == "add":
+         return stock + event.amount
+     if event.kind == "remove":
+         return max(0, stock - event.amount)
+-    return stock_reset(event)
+-
+-def stock_reset(event):
+     return event.amount
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -1,24 +1,77 @@
+ import json
+ from .models import Event, apply
++
+ 
+ class EventStore:
+     def __init__(self):
+         self.streams = {}
+ 
++    def _new_state(self):
++        return {"events": {}, "applied": {}, "version": 0, "stock": 0, "corrections": {}}
++
++    def _recompute_stock(self, state):
++        stock = 0
++        effective = {}
++        for seq in range(1, state["version"] + 1):
++            event = state["events"].get(seq) or state["applied"].get(seq)
++            if event is None:
++                break
++            if event.kind == "correct":
++                effective[event.target] = event
++                continue
++            eff = effective.get(seq, event)
++            stock = apply(stock, eff)
++        state["stock"] = stock
++
++    def _maybe_apply(self, state):
++        changed = True
++        while changed:
++            changed = False
++            next_seq = state["version"] + 1
++            event = state["events"].get(next_seq)
++            if event is None:
++                return
++            if event.kind == "correct":
++                target = event.target
++                if target not in state["applied"]:
++                    raise ValueError
++                target_event = state["applied"][target]
++                if target_event.kind == "correct":
++                    raise ValueError
++                valid_amount = target_event.kind == "reset" and event.amount >= 0 or target_event.kind in ("add", "remove") and event.amount >= 1
++                if not valid_amount:
++                    raise ValueError
++                state["applied"][next_seq] = event
++                state["version"] = next_seq
++                del state["events"][next_seq]
++                state["corrections"][target] = event
++                self._recompute_stock(state)
++                changed = True
++                continue
++            state["applied"][next_seq] = event
++            state["version"] = next_seq
++            del state["events"][next_seq]
++            state["stock"] = apply(state["stock"], event)
++            changed = True
++
+     def append(self, events):
+         batch = list(events)
+-        pending = {}
++        staged = {}
+         for event in batch:
+-            state = pending.setdefault(event.stream, self.streams.get(event.stream, {"stock": 0, "version": 0, "events": {}, "applied": {}}).copy())
+-            if event.seq in state["events"]:
+-                existing = state["events"][event.seq]
+-                if existing != event:
++            if event.stream not in staged:
++                state = self.streams.get(event.stream, self._new_state())
++                staged[event.stream] = {"state": state, "events": {}}
++            stage = staged[event.stream]
++            if event.seq in stage["events"]:
++                if stage["events"][event.seq] != event:
+                     raise ValueError
+                 continue
+-            state["events"][event.seq] = event
+-        for stream, state in pending.items():
+-            current = self.streams.setdefault(stream, {"stock": 0, "version": 0, "events": {}, "applied": {}})
+-            for seq, event in state["events"].items():
++            stage["events"][event.seq] = event
++        updates = {}
++        for stream, stage in staged.items():
++            current = self.streams.get(stream, self._new_state())
++            current = {"events": dict(current["events"]), "applied": dict(current["applied"]), "version": current["version"], "stock": current["stock"], "corrections": dict(current["corrections"])}
++            for seq, event in stage["events"].items():
+                 if seq in current["applied"]:
+                     if current["applied"][seq] != event:
+                         raise ValueError
+@@ -27,16 +80,9 @@
+                         raise ValueError
+                 else:
+                     current["events"][seq] = event
+-            applied_any = True
+-            while applied_any:
+-                applied_any = False
+-                next_seq = current["version"] + 1
+-                if next_seq in current["events"]:
+-                    event = current["events"].pop(next_seq)
+-                    current["stock"] = apply(current["stock"], event)
+-                    current["version"] = next_seq
+-                    current["applied"][next_seq] = event
+-                    applied_any = True
++            self._maybe_apply(current)
++            updates[stream] = current
++        self.streams.update(updates)
+ 
+     def compact(self, stream):
+         state = self.streams.get(stream)
+@@ -44,10 +90,10 @@
+             state["applied"].clear()
+ 
+     def export(self):
+-        return {"streams": {stream: {"stock": state["stock"], "version": state["version"], "events": dict(state["events"]), "applied": dict(state["applied"])} for stream, state in self.streams.items()}}
++        return {"streams": {stream: {"stock": state["stock"], "version": state["version"], "events": dict(state["events"]), "applied": dict(state["applied"]), "corrections": dict(state["corrections"])} for stream, state in self.streams.items()}}
+ 
+     @classmethod
+     def restore(cls, data):
+         store = cls()
+-        store.streams = {stream: {"stock": state["stock"], "version": state["version"], "events": dict(state["events"]), "applied": dict(state.get("applied", {}))} for stream, state in data["streams"].items()}
++        store.streams = {stream: {"stock": state["stock"], "version": state["version"], "events": dict(state.get("events", {})), "applied": dict(state.get("applied", {})), "corrections": dict(state.get("corrections", {}))} for stream, state in data["streams"].items()}
+         return store

@@ -1,0 +1,41 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -85,6 +85,37 @@
+             self._store_idempotency(key, "batch", payload, entry_id)
+             return entry_id
+ 
++    def reverse(self, entry_id, key):
++        with self._lock:
++            payload = entry_id
++            existing = self._check_idempotency(key, "reverse", payload)
++            if existing is not None:
++                return existing
++            if not isinstance(entry_id, int) or isinstance(entry_id, bool) or entry_id < 1 or entry_id > len(self._store.entries):
++                raise ValueError("Unknown entry id")
++            original = self._store.entries[entry_id - 1]
++            if len(original["postings"]) == 2 and original["postings"][1][0] is None:
++                raise ValueError("Opening entries cannot be reversed")
++            if original["id"] != entry_id:
++                raise ValueError("Unknown entry id")
++            reversed_postings = []
++            for account, delta in reversed(original["postings"]):
++                if account is None:
++                    continue
++                reversed_postings.append((account, -delta))
++            if not reversed_postings:
++                raise ValueError("Reversal entries cannot be reversed")
++            deltas = {}
++            for account, delta in reversed_postings:
++                deltas[account] = deltas.get(account, 0) + delta
++                if self._store.balances[account] + deltas[account] < 0:
++                    raise ValueError("Insufficient funds")
++            for account, delta in deltas.items():
++                self._store.balances[account] += delta
++            new_entry_id = self._record_entry(reversed_postings)
++            self._store_idempotency(key, "reverse", payload, new_entry_id)
++            return new_entry_id
++
+     def balance(self, account):
+         with self._lock:
+             self._check_account_exists(account)

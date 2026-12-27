@@ -1,0 +1,91 @@
+{
+  "task_id": "double-entry-ledger",
+  "tier": "hard",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "openai/gpt-5.4-mini",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_double_entry_ledger.py::test_batch_rollback": "passed",
+      "tests/visible/test_double_entry_ledger.py::test_idempotent_transfer": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 7,
+    "passed_count": 7,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_double_entry_ledger.py::test_chain_and_conflicts": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_invalid_amount[0]": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_invalid_amount[-1]": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_invalid_amount[True]": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_invalid_amount[1.5]": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_copies_and_invalid_accounts": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_concurrent_transfers": "passed"
+    },
+    "timed_out": false,
+    "output": ".......                                                                  [100%]\n7 passed in 0.02s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 1,
+    "added_lines": 31,
+    "removed_lines": 0,
+    "changed_lines": 31
+  },
+  "usage": {
+    "turns": 9,
+    "input_tokens": 20914,
+    "output_tokens": 1540,
+    "cached_tokens": 14080,
+    "reasoning_tokens": 0,
+    "total_tokens": 22454,
+    "cost_usd": 0.0131115,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 15.759,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": false,
+    "total": 2,
+    "passed_count": 1,
+    "failed_count": 1,
+    "tests": {
+      "_grading/test_round2_double_entry_ledger.py::test_reverse_and_idempotency": "failed",
+      "_grading/test_round2_double_entry_ledger.py::test_reverse_failure_and_concurrency": "passed"
+    },
+    "timed_out": false,
+    "output": "F.                                                                       [100%]\n=================================== FAILURES ===================================\n_________________________ test_reverse_and_idempotency _________________________\n\n    def test_reverse_and_idempotency():\n        l = Ledger()\n        l.open(\"a\",100)\n        l.open(\"b\",0)\n        l.open(\"c\",0)\n        e = l.batch([(\"a\",\"b\",60),(\"b\",\"c\",60)],\"original\")\n>       r = l.reverse(e,\"undo\")\n            ^^^^^^^^^^^^^^^^^^^\n\n_grading/test_round2_double_entry_ledger.py:11: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <bank.ledger.Ledger object at 0x7f3ea0b00470>, entry_id = 4, key = 'undo'\n\n    def reverse(self, entry_id, key):\n        with self._lock:\n            payload = entry_id\n            existing = self._check_idempotency(key, \"reverse\", payload)\n            if existing is not None:\n                return existing\n            if not isinstance(entry_id, int) or isinstance(entry_id, bool) or entry_id < 1 or entry_id > len(self._store.entries):\n                raise ValueError(\"Unknown entry id\")\n            original = self._store.entries[entry_id - 1]\n            if len(original[\"postings\"]) == 2 and original[\"postings\"][1][0] is None:\n                raise ValueError(\"Opening entries cannot be reversed\")\n            if original[\"id\"] != entry_id:\n                raise ValueError(\"Unknown entry id\")\n            reversed_postings = []\n            for account, delta in reversed(original[\"postings\"]):\n                if account is None:\n                    continue\n                reversed_postings.append((account, -delta))\n            if not reversed_postings:\n                raise ValueError(\"Reversal entries cannot be reversed\")\n            deltas = {}\n            for account, delta in reversed_postings:\n                deltas[account] = deltas.get(account, 0) + delta\n                if self._store.balances[account] + deltas[account] < 0:\n>                   raise ValueError(\"Insufficient funds\")\nE                   ValueError: Insufficient funds\n\nbank/ledger.py:112: ValueError\n=========================== short test summary info ============================\nFAILED _grading/test_round2_double_entry_ledger.py::test_reverse_and_idempotency\n1 failed, 1 passed in 0.03s\n"
+  },
+  "regression": {
+    "previously_passed": 9,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 9,
+    "original_tests_failing_after_round2": 0
+  },
+  "trial": 1,
+  "oes": 1.1481481481481481,
+  "reference_changed_lines": 27
+}

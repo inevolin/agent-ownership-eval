@@ -1,0 +1,202 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -9,3 +9,39 @@
+     def pending(self, stream):
+         state = self.store.streams.get(stream)
+         return 0 if state is None else state.get("pending", 0)
++
++    def stock_at(self, stream, seq):
++        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
++            raise ValueError("Invalid sequence")
++        if seq == 0:
++            return 0
++        state = self.store.streams.get(stream)
++        if state is None or seq > state.get("applied_upto", 0):
++            raise ValueError("Invalid sequence")
++        stock = 0
++        logical = {}
++        for i in range(1, seq + 1):
++            event = state["events"].get(i)
++            if event is None:
++                break
++            if event.kind == "correct":
++                target = event.target
++                if target is None or target >= i or target < 1:
++                    raise ValueError("Invalid correction target")
++                target_event = logical.get(target)
++                if target_event is None or target_event.kind == "correct":
++                    raise ValueError("Invalid correction target")
++                logical[target] = type(target_event)(target_event.stream, target_event.seq, target_event.kind, event.amount, target_event.target)
++            else:
++                logical[i] = event
++        for i in range(1, seq + 1):
++            event = logical.get(i)
++            if event is None:
++                continue
++            if event.kind == "add":
++                stock += event.amount
++            elif event.kind == "remove":
++                stock = max(0, stock - event.amount)
++            elif event.kind == "reset":
++                stock = event.amount
++        return stock
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -1,4 +1,5 @@
+ from dataclasses import dataclass
++
+ 
+ @dataclass(frozen=True)
+ class Event:
+@@ -6,17 +7,25 @@
+     seq: int
+     kind: str
+     amount: int
++    target: int | None = None
+ 
+     def __post_init__(self):
+         if not isinstance(self.stream, str) or not self.stream:
+             raise ValueError("Invalid stream")
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+             raise ValueError("Invalid sequence")
+-        if self.kind not in ("add", "remove", "reset"):
++        if self.kind not in ("add", "remove", "reset", "correct"):
+             raise ValueError("Invalid event kind")
++        if self.kind == "correct":
++            if self.target is not None and (isinstance(self.target, bool) or not isinstance(self.target, int)):
++                raise ValueError("Invalid target")
++            return
+         minimum = 0 if self.kind == "reset" else 1
+         if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
+             raise ValueError("Invalid amount")
++        if self.target is not None:
++            raise ValueError("Invalid target")
++
+ 
+ def apply(stock, event):
+     if event.kind == "add":
+@@ -25,5 +34,6 @@
+         return max(0, stock - event.amount)
+     return stock_reset(event)
+ 
++
+ def stock_reset(event):
+     return event.amount
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -10,22 +10,70 @@
+     def _ensure_state(self, stream):
+         return self.streams.setdefault(
+             stream,
+-            {"stock": 0, "events": {}, "applied_upto": 0, "pending": 0},
++            {"stock": 0, "events": {}, "applied_upto": 0, "pending": 0, "snapshots": {}},
+         )
+ 
++    def _event_sort_key(self, event):
++        return event.seq
++
++    def _is_correction(self, event):
++        return event.kind == "correct"
++
++    def _apply_sequence(self, events):
++        stock = 0
++        logical = {}
++        for seq in sorted(events):
++            event = events[seq]
++            if event.kind == "correct":
++                target = event.target
++                if target is None or target >= seq or target < 1:
++                    raise ValueError("Invalid correction target")
++                target_event = logical.get(target)
++                if target_event is None or target_event.kind == "correct":
++                    raise ValueError("Invalid correction target")
++                if target_event.kind == "reset":
++                    if event.amount < 0:
++                        raise ValueError("Invalid amount")
++                else:
++                    if event.amount < 1:
++                        raise ValueError("Invalid amount")
++                logical[target] = Event(target_event.stream, target_event.seq, target_event.kind, event.amount, target_event.target)
++                continue
++            logical[seq] = event
++            stock = apply(stock, event)
++        return stock, logical
++
+     def _replay(self, state):
+-        stock = state["stock"]
+-        seq = state["applied_upto"] + 1
++        stock = 0
++        applied_upto = 0
++        logical = {}
++        seq = 1
+         while True:
+             event = state["events"].get(seq)
+             if event is None:
+                 break
+-            stock = apply(stock, event)
+-            state["events"][seq] = event
++            if event.kind == "correct":
++                target = event.target
++                if target is None or target >= seq or target < 1:
++                    raise ValueError("Invalid correction target")
++                target_event = logical.get(target)
++                if target_event is None or target_event.kind == "correct":
++                    raise ValueError("Invalid correction target")
++                logical[target] = Event(target_event.stream, target_event.seq, target_event.kind, event.amount, target_event.target)
++                stock = 0
++                for i in range(1, seq + 1):
++                    ev = logical.get(i)
++                    if ev is None:
++                        continue
++                    stock = apply(stock, ev)
++            else:
++                logical[seq] = event
++                stock = apply(stock, event)
++            applied_upto = seq
+             seq += 1
+         state["stock"] = stock
+-        state["applied_upto"] = seq - 1
+-        state["pending"] = len(state["events"])
++        state["applied_upto"] = applied_upto
++        state["pending"] = len([s for s in state["events"] if s > applied_upto])
+ 
+     def append(self, events):
+         batch = []
+@@ -42,15 +90,15 @@
+             seen_in_batch[key] = event
+             batch.append(event)
+ 
+-        to_apply = {}
++        by_stream = {}
+         for event in batch:
+             state = self._ensure_state(event.stream)
+             existing = state["events"].get(event.seq)
+             if existing is not None and existing != event:
+                 raise ValueError("Conflicting duplicate event")
+-            to_apply.setdefault(event.stream, []).append(event)
++            by_stream.setdefault(event.stream, []).append(event)
+ 
+-        for stream, evs in to_apply.items():
++        for stream, evs in by_stream.items():
+             state = self._ensure_state(stream)
+             for event in evs:
+                 state["events"][event.seq] = event
+@@ -76,7 +124,7 @@
+             events = {}
+             for seq, event in state.get("events", {}).items():
+                 if isinstance(event, dict):
+-                    events[int(seq)] = Event(event["stream"], int(event["seq"]), event["kind"], int(event["amount"]))
++                    events[int(seq)] = Event(event["stream"], int(event["seq"]), event["kind"], int(event["amount"]), event.get("target"))
+                 else:
+                     events[int(seq)] = event
+             store.streams[stream] = {
+@@ -84,5 +132,6 @@
+                 "events": events,
+                 "applied_upto": state.get("applied_upto", 0),
+                 "pending": state.get("pending", len(events)),
++                "snapshots": state.get("snapshots", {}),
+             }
+         return store

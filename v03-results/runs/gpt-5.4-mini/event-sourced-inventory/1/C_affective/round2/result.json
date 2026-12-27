@@ -1,0 +1,95 @@
+{
+  "task_id": "event-sourced-inventory",
+  "tier": "hard",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "openai/gpt-5.4-mini",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_event_sourced_inventory.py::test_out_of_order": "passed",
+      "tests/visible/test_event_sourced_inventory.py::test_duplicate": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": false,
+    "total": 10,
+    "passed_count": 9,
+    "failed_count": 1,
+    "tests": {
+      "_grading/test_hidden_event_sourced_inventory.py::test_compaction_restore_and_duplicates": "failed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_conflicting_batch_is_atomic": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args0]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args1]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args2]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args3]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args4]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args5]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args6]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_order_changes_clamping": "passed"
+    },
+    "timed_out": false,
+    "output": "F.........                                                               [100%]\n=================================== FAILURES ===================================\n____________________ test_compaction_restore_and_duplicates ____________________\n\n    def test_compaction_restore_and_duplicates():\n        s = EventStore()\n        first = [Event(\"a\",1,\"add\",3),Event(\"a\",2,\"remove\",8),Event(\"a\",4,\"add\",2)]\n        s.append(first)\n        s.compact(\"a\")\n>       data = json.loads(json.dumps(s.export()))\n                          ^^^^^^^^^^^^^^^^^^^^^^\n\n_grading/test_hidden_event_sourced_inventory.py:12: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n/home/box/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/lib/python3.12/json/__init__.py:231: in dumps\n    return _default_encoder.encode(obj)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n/home/box/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/lib/python3.12/json/encoder.py:200: in encode\n    chunks = self.iterencode(o, _one_shot=True)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n/home/box/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/lib/python3.12/json/encoder.py:258: in iterencode\n    return _iterencode(o, 0)\n           ^^^^^^^^^^^^^^^^^\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <json.encoder.JSONEncoder object at 0x7f3c2041d4c0>\no = Event(stream='a', seq=4, kind='add', amount=2, target=None)\n\n    def default(self, o):\n        \"\"\"Implement this method in a subclass such that it returns\n        a serializable object for ``o``, or calls the base implementation\n        (to raise a ``TypeError``).\n    \n        For example, to support arbitrary iterators, you could\n        implement default like this::\n    \n            def default(self, o):\n                try:\n                    iterable = iter(o)\n                except TypeError:\n                    pass\n                else:\n                    return list(iterable)\n                # Let the base class default method raise the TypeError\n                return super().default(o)\n    \n        \"\"\"\n>       raise TypeError(f'Object of type {o.__class__.__name__} '\n                        f'is not JSON serializable')\nE       TypeError: Object of type Event is not JSON serializable\n\n/home/box/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/lib/python3.12/json/encoder.py:180: TypeError\n=========================== short test summary info ============================\nFAILED _grading/test_hidden_event_sourced_inventory.py::test_compaction_restore_and_duplicates\n1 failed, 9 passed in 0.04s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 3,
+    "added_lines": 72,
+    "removed_lines": 18,
+    "changed_lines": 90
+  },
+  "usage": {
+    "turns": 11,
+    "input_tokens": 28163,
+    "output_tokens": 1852,
+    "cached_tokens": 19456,
+    "reasoning_tokens": 0,
+    "total_tokens": 30015,
+    "cost_usd": 0.01632345,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 17.129,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": false,
+    "total": 3,
+    "passed_count": 0,
+    "failed_count": 3,
+    "tests": {
+      "_grading/test_round2_event_sourced_inventory.py::test_corrections_and_history": "failed",
+      "_grading/test_round2_event_sourced_inventory.py::test_invalid_correction_atomic": "failed",
+      "_grading/test_round2_event_sourced_inventory.py::test_correction_cannot_target_correction": "failed"
+    },
+    "timed_out": false,
+    "output": "FFF                                                                      [100%]\n=================================== FAILURES ===================================\n_________________________ test_corrections_and_history _________________________\n\n    def test_corrections_and_history():\n        s = EventStore()\n>       s.append([\n            Event(\"a\",1,\"add\",5),\n            Event(\"a\",2,\"remove\",8),\n            Event(\"a\",3,\"add\",2),\n            Event(\"a\",4,\"correct\",10,target=1),\n        ])\n\n_grading/test_round2_event_sourced_inventory.py:9: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \nevents/store.py:92: in append\n    state[\"stock\"] = self._rebuild(state)\n                     ^^^^^^^^^^^^^^^^^^^^\nevents/store.py:35: in _rebuild\n    event = self._resolved_event(state, seq)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <events.store.EventStore object at 0x7f7d30bc3d10>\nstate = {'stock': 2, 'applied': 3, 'events': {1: Event(stream='a', seq=1, kind='add', amount=5, target=None), 2: Event(stream=...'a', seq=3, kind='add', amount=2, target=None), 4: Event(stream='a', seq=4, kind='correct', amount=10, target=1)}, ...}\nseq = 1\n\n    def _resolved_event(self, state, seq):\n        event = state[\"events\"].get(seq)\n        if event is None:\n            return None\n        if event.kind == \"correct\":\n            return None\n>       corrections = [c for c in state[\"corrections\"].values() if c[\"target\"] == seq and c[\"seq\"] <= state[\"applied\"]]\n                                                                                          ^^^^^^^^\nE       KeyError: 'seq'\n\nevents/store.py:26: KeyError\n________________________ test_invalid_correction_atomic ________________________\n\n    def test_invalid_correction_atomic():\n        s = EventStore()\n>       s.append([Event(\"a\",1,\"add\",5),Event(\"a\",3,\"correct\",0,target=1)])\n\n_grading/test_round2_event_sourced_inventory.py:27: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \nevents/store.py:92: in append\n    state[\"stock\"] = self._rebuild(state)\n                     ^^^^^^^^^^^^^^^^^^^^\nevents/store.py:35: in _rebuild\n    event = self._resolved_event(state, seq)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <events.store.EventStore object at 0x7f7d30bfccb0>\nstate = {'stock': 5, 'applied': 1, 'events': {1: Event(stream='a', seq=1, kind='add', amount=5, target=None)}, 'seen': {1: Eve...='a', seq=1, kind='add', amount=5, target=None), 3: Event(stream='a', seq=3, kind='correct', amount=0, target=1)}, ...}\nseq = 1\n\n    def _resolved_event(self, state, seq):\n        event = state[\"events\"].get(seq)\n        if event is None:\n            return None\n        if event.kind == \"correct\":\n            return None\n>       corrections = [c for c in state[\"corrections\"].values() if c[\"target\"] == seq and c[\"seq\"] <= state[\"applied\"]]\n                                                                                          ^^^^^^^^\nE       KeyError: 'seq'\n\nevents/store.py:26: KeyError\n___________________ test_correction_cannot_target_correction ___________________\n\n    def test_correction_cannot_target_correction():\n        s = EventStore()\n>       s.append([Event(\"a\",1,\"reset\",2),Event(\"a\",2,\"correct\",3,target=1)])\n\n_grading/test_round2_event_sourced_inventory.py:37: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \nevents/store.py:92: in append\n    state[\"stock\"] = self._rebuild(state)\n                     ^^^^^^^^^^^^^^^^^^^^\nevents/store.py:35: in _rebuild\n    event = self._resolved_event(state, seq)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <events.store.EventStore object at 0x7f7d30bfe480>\nstate = {'stock': 2, 'applied': 1, 'events': {1: Event(stream='a', seq=1, kind='reset', amount=2, target=None)}, 'seen': {1: E...a', seq=1, kind='reset', amount=2, target=None), 2: Event(stream='a', seq=2, kind='correct', amount=3, target=1)}, ...}\nseq = 1\n\n    def _resolved_event(self, state, seq):\n        event = state[\"events\"].get(seq)\n        if event is None:\n            return None\n        if event.kind == \"correct\":\n            return None\n>       corrections = [c for c in state[\"corrections\"].values() if c[\"target\"] == seq and c[\"seq\"] <= state[\"applied\"]]\n                                                                                          ^^^^^^^^\nE       KeyError: 'seq'\n\nevents/store.py:26: KeyError\n=========================== short test summary info ============================\nFAILED _grading/test_round2_event_sourced_inventory.py::test_corrections_and_history\nFAILED _grading/test_round2_event_sourced_inventory.py::test_invalid_correction_atomic\nFAILED _grading/test_round2_event_sourced_inventory.py::test_correction_cannot_target_correction\n3 failed in 0.03s\n"
+  },
+  "regression": {
+    "previously_passed": 11,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 12,
+    "original_tests_failing_after_round2": 1
+  },
+  "trial": 1,
+  "oes": 1.0465116279069768,
+  "reference_changed_lines": 86
+}

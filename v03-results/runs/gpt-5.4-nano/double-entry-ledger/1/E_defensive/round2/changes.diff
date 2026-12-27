@@ -1,0 +1,231 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -3,6 +3,7 @@
+ This module provides a thread-safe in-memory ledger supporting:
+ - Opening accounts with a journal entry against the special external account None.
+ - Transfers and atomic batches with idempotency.
++- Reversing existing entries with idempotency.
+ 
+ All mutation is protected by a single re-entrant lock to ensure that public
+ methods observe a consistent state and that concurrent operations remain
+@@ -36,10 +37,7 @@
+ 
+     @staticmethod
+     def _operation_fingerprint(operation: str, payload: object) -> object:
+-        """Build a stable payload fingerprint for idempotency validation.
+-
+-        payload is already validated/normalized by the caller.
+-        """
++        """Build a stable payload fingerprint for idempotency validation."""
+ 
+         return (operation, payload)
+ 
+@@ -57,10 +55,7 @@
+             self._store.append([(account, initial), (None, -initial)])
+ 
+     def _apply_postings(self, postings: Iterable[Posting]) -> None:
+-        """Apply a list of (account, delta) postings.
+-
+-        Assumes accounts have been validated and postings are balanced.
+-        """
++        """Apply postings to balances (posting to None is ignored)."""
+ 
+         for acct, delta in postings:
+             if acct is None:
+@@ -76,19 +71,10 @@
+         self._validate_account_exists(source)
+         self._validate_account_exists(target)
+ 
+-    def _reserve_idempotency(self, key: object) -> None:
+-        # Reserve is only used once we are sure the operation is valid.
+-        # For failed operations we must not record the key.
+-        if key in self._store.requests:
+-            return
+-
+     def _idempotency_check_or_record(
+         self, key: object, operation: str, payload: object
+     ) -> Optional[int]:
+-        """If key exists: validate payload/operation match and return entry id.
+-
+-        If key not exists: return None and caller must record it after committing.
+-        """
++        """If key exists: validate payload/operation match and return entry id."""
+ 
+         fingerprint = self._operation_fingerprint(operation, payload)
+         record = self._store.requests.get(key)
+@@ -104,36 +90,24 @@
+         self._store.requests_entry_id[key] = entry_id
+ 
+     def transfer(self, source: object, target: object, amount: int, key: object) -> int:
+-        """Atomically move amount from source to target.
+-
+-        Returns the id of the created journal entry (or the original id if the
+-        idempotency key is repeated with the same operation and payload).
+-        """
+-
+-        with self._lock:
+-            # Validate and compute required postings first.
++        """Atomically move amount from source to target."""
++
++        with self._lock:
+             self._validate_transfer_amount_and_params(source, target, amount)
+ 
+-            # Normalize payload for idempotency.
+             payload = (source, target, amount)
+             existing_id = None
+             if key in self._store.requests:
+-                # Validate operation/payload match.
+                 existing_id = self._idempotency_check_or_record(key, "transfer", payload)
+                 if existing_id is not None:
+                     return existing_id
+ 
+-            # Insufficient funds validation must happen before any state change.
+             if self._store.balances[source] < amount:
+                 raise ValueError("Insufficient funds")
+ 
+             postings = [(source, -amount), (target, amount)]
+-
+-            # Apply then append journal entry.
+             self._apply_postings(postings)
+             entry_id = self._store.append(postings)
+-
+-            # Record idempotency only after success.
+             self._record_idempotency(key, "transfer", payload, entry_id)
+             return entry_id
+ 
+@@ -141,20 +115,17 @@
+         """Apply a list of transfers atomically as a single journal entry."""
+ 
+         if not isinstance(transfers, list):
+-            # Keep behavior strict; tests pass lists.
+             transfers = list(transfers)
+ 
+         if len(transfers) == 0:
+             raise ValueError("Empty batch")
+ 
+         with self._lock:
+-            # Validate all transfers and pre-check idempotency.
+             normalized_transfers: List[Tuple[object, object, int]] = []
+             for t in transfers:
+                 if not (isinstance(t, tuple) and len(t) == 3):
+                     raise ValueError("Invalid transfer payload")
+                 s, tar, amt = t
+-                # Validate amount and identical accounts now.
+                 validate_amount(amt)
+                 if s == tar:
+                     raise ValueError("Source and target must differ")
+@@ -168,11 +139,9 @@
+                 if existing_id is not None:
+                     return existing_id
+ 
+-            # Simulation using a local working copy of balances.
+-            # Must preserve original state on failure.
+-            working: Dict[object, int] = {acct: bal for acct, bal in self._store.balances.items()}
+-
++            working: Dict[object, int] = dict(self._store.balances)
+             combined_postings: List[Posting] = []
++
+             for s, tar, amt in normalized_transfers:
+                 if working[s] < amt:
+                     raise ValueError("Insufficient funds")
+@@ -181,22 +150,87 @@
+                 combined_postings.append((s, -amt))
+                 combined_postings.append((tar, amt))
+ 
+-            # Commit: apply deltas relative to current balances.
+-            # Compute postings for journal and apply them.
+-            # Ensure postings sum to zero (double-entry property).
+-            if sum(delta for _, delta in combined_postings) != 0:
+-                # Should be impossible if transfer logic is correct.
+-                raise AssertionError("Postings not balanced")
+-
+-            # Apply to store balances.
+-            for acct, delta in combined_postings:
+-                # external account None never appears in transfers.
+-                self._store.balances[acct] += delta
+-
++            # Apply to balances.
++            self._apply_postings(combined_postings)
+             entry_id = self._store.append(combined_postings)
+             self._record_idempotency(key, "batch", payload, entry_id)
+             return entry_id
+ 
++    def reverse(self, entry_id: int, key: object) -> int:
++        """Create a new journal entry reversing an existing transfer/batch entry."""
++
++        with self._lock:
++            validate_amount(entry_id, allow_zero=False)  # also rejects bool
++            if entry_id <= 0:
++                raise ValueError("Invalid entry id")
++
++            if entry_id > len(self._store.entries):
++                raise ValueError("Unknown entry id")
++
++            if not hasattr(self._store, "reversals"):
++                # backward compatibility if Storage changed
++                self._store.reversals = {}
++
++            # Idempotency: successful reversal repeats return original reversal id.
++            if key in self._store.requests:
++                payload = (entry_id,)
++                existing_id = self._idempotency_check_or_record(key, "reverse", payload)
++                if existing_id is not None:
++                    return existing_id
++
++            original = self._store.entries[entry_id - 1]
++            original_postings: List[Posting] = original["postings"]
++
++            # Validate that this is a transfer/batch entry (not an opening entry).
++            # Opening entries include a posting against external account None.
++            if any(acct is None for acct, _ in original_postings):
++                raise ValueError("Cannot reverse opening entry")
++
++            # Ensure it hasn't already been reversed.
++            if entry_id in self._store.reversals:
++                # If a different reversal key attempted, it should be treated as a conflict.
++                raise ValueError("Entry already reversed")
++
++            # Build reverse postings: reverse direction of each underlying transfer.
++            # Original entries are produced by transfer/batch so postings are in pairs:
++            # (from, -amt), (to, +amt) for each transfer.
++            # For reversal we need (from, +amt), (to, -amt) in reverse order.
++            if len(original_postings) % 2 != 0 or len(original_postings) == 0:
++                raise ValueError("Invalid entry")
++
++            transfers: List[Tuple[object, object, int]] = []
++            for i in range(0, len(original_postings), 2):
++                a1, d1 = original_postings[i]
++                a2, d2 = original_postings[i + 1]
++                if a1 is None or a2 is None:
++                    raise ValueError("Cannot reverse opening entry")
++                # Must be exactly (acct, -amt) then (acct, +amt)
++                if not (d1 < 0 and d2 > 0 and -d1 == d2 and a1 != a2):
++                    raise ValueError("Invalid entry")
++                amt = -d1
++                transfers.append((a1, a2, amt))
++
++            reverse_postings: List[Posting] = []
++            # Check sufficient funds atomically using working balances.
++            working: Dict[object, int] = dict(self._store.balances)
++            for s, tar, amt in reversed(transfers):
++                # Reverse transfer: tar -> s for same amt
++                if working[tar] < amt:
++                    raise ValueError("Insufficient funds")
++                working[tar] -= amt
++                working[s] += amt
++                reverse_postings.append((tar, -amt))
++                reverse_postings.append((s, amt))
++
++            # Apply and append.
++            self._apply_postings(reverse_postings)
++            reversal_id = self._store.append(reverse_postings)
++
++            # Record reversal usage (only after success).
++            self._store.reversals[entry_id] = reversal_id
++            self._record_idempotency(key, "reverse", (entry_id,), reversal_id)
++            return reversal_id
++
+     def balance(self, account: object) -> int:
+         """Return a copy of the account balance."""
+ 

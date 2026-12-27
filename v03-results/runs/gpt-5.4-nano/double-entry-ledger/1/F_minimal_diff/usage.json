@@ -1,0 +1,170 @@
+{
+  "calls": [
+    {
+      "label": "double-entry-ledger/F_minimal_diff/round1/F_minimal_diff",
+      "model": "openai/gpt-5.4-nano",
+      "input_tokens": 763,
+      "output_tokens": 13,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 776,
+      "cost_usd": "0.00016885",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/F_minimal_diff/round1/F_minimal_diff",
+      "model": "openai/gpt-5.4-nano",
+      "input_tokens": 821,
+      "output_tokens": 20,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 841,
+      "cost_usd": "0.0001892",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/F_minimal_diff/round1/F_minimal_diff",
+      "model": "openai/gpt-5.4-nano",
+      "input_tokens": 1100,
+      "output_tokens": 19,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1119,
+      "cost_usd": "0.00024375",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/F_minimal_diff/round1/F_minimal_diff",
+      "model": "openai/gpt-5.4-nano",
+      "input_tokens": 1188,
+      "output_tokens": 19,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1207,
+      "cost_usd": "0.00026135",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/F_minimal_diff/round1/F_minimal_diff",
+      "model": "openai/gpt-5.4-nano",
+      "input_tokens": 1286,
+      "output_tokens": 25,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1311,
+      "cost_usd": "0.00028845",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/F_minimal_diff/round1/F_minimal_diff",
+      "model": "openai/gpt-5.4-nano",
+      "input_tokens": 1477,
+      "output_tokens": 21,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1498,
+      "cost_usd": "0.00032165",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/F_minimal_diff/round1/F_minimal_diff",
+      "model": "openai/gpt-5.4-nano",
+      "input_tokens": 1509,
+      "output_tokens": 18,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1527,
+      "cost_usd": "0.0003243",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/F_minimal_diff/round1/F_minimal_diff",
+      "model": "openai/gpt-5.4-nano",
+      "input_tokens": 1883,
+      "output_tokens": 20,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1903,
+      "cost_usd": "0.0004016",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/F_minimal_diff/round1/F_minimal_diff",
+      "model": "openai/gpt-5.4-nano",
+      "input_tokens": 2162,
+      "output_tokens": 1193,
+      "cached_tokens": 1792,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 3355,
+      "cost_usd": "0.00160109",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/F_minimal_diff/round1/F_minimal_diff",
+      "model": "openai/gpt-5.4-nano",
+      "input_tokens": 3368,
+      "output_tokens": 19,
+      "cached_tokens": 2816,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 3387,
+      "cost_usd": "0.00019047",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/F_minimal_diff/round1/F_minimal_diff",
+      "model": "openai/gpt-5.4-nano",
+      "input_tokens": 3466,
+      "output_tokens": 13,
+      "cached_tokens": 2816,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 3479,
+      "cost_usd": "0.00020257",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/F_minimal_diff/round1/F_minimal_diff",
+      "model": "openai/gpt-5.4-nano",
+      "input_tokens": 3542,
+      "output_tokens": 13,
+      "cached_tokens": 2816,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 3555,
+      "cost_usd": "0.00021777",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/F_minimal_diff/round1/F_minimal_diff",
+      "model": "openai/gpt-5.4-nano",
+      "input_tokens": 4926,
+      "output_tokens": 85,
+      "cached_tokens": 2816,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 5011,
+      "cost_usd": "0.00058457",
+      "estimated_usage": false
+    }
+  ],
+  "total": {
+    "turns": 13,
+    "input_tokens": 27491,
+    "output_tokens": 1478,
+    "cached_tokens": 13056,
+    "reasoning_tokens": 0,
+    "total_tokens": 28969,
+    "cost_usd": 0.00499562,
+    "uncertain_usage": false
+  }
+}

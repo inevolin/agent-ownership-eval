@@ -1,0 +1,103 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -5,6 +5,8 @@
+ class Ledger:
+     def __init__(self):
+         self._store = Storage()
++        self._entry_metadata = {}
++        self._reversed_entries = {}
+ 
+     def open(self, account, initial=0):
+         validate_amount(initial, allow_zero=True)
+@@ -12,7 +14,8 @@
+             if account in self._store.balances:
+                 raise ValueError("Duplicate account")
+             self._store.balances[account] = initial
+-            self._store.append([(account, initial), (None, -initial)])
++            entry_id = self._store.append([(account, initial), (None, -initial)])
++            self._entry_metadata[entry_id] = {"kind": "open"}
+ 
+     def transfer(self, source, target, amount, key):
+         payload = (source, target, amount)
+@@ -24,6 +27,10 @@
+             working = dict(self._store.balances)
+             postings = self._validated_transfer_postings(source, target, amount, working)
+             entry_id = self._apply_entry(postings)
++            self._entry_metadata[entry_id] = {
++                "kind": "transfer",
++                "transfers": (payload,),
++            }
+             self._store.requests[key] = {
+                 "operation": "transfer",
+                 "payload": payload,
+@@ -41,18 +48,51 @@
+             if existing is not None:
+                 return self._replay_request(existing, "batch", payload)
+ 
+-            working = dict(self._store.balances)
+-            postings = []
+-            for source, target, amount in payload:
+-                postings.extend(self._validated_transfer_postings(source, target, amount, working))
+-
++            postings = self._build_batch_postings(payload, dict(self._store.balances))
+             entry_id = self._apply_entry(postings)
++            self._entry_metadata[entry_id] = {
++                "kind": "batch",
++                "transfers": payload,
++            }
+             self._store.requests[key] = {
+                 "operation": "batch",
+                 "payload": payload,
+                 "entry_id": entry_id,
+             }
+             return entry_id
++
++    def reverse(self, entry_id, key):
++        payload = entry_id
++        with self._store.lock:
++            existing = self._store.requests.get(key)
++            if existing is not None:
++                return self._replay_request(existing, "reverse", payload)
++
++            metadata = self._entry_metadata.get(entry_id)
++            if metadata is None:
++                raise ValueError("Unknown entry")
++            if metadata["kind"] not in {"transfer", "batch"}:
++                raise ValueError("Entry cannot be reversed")
++            if entry_id in self._reversed_entries:
++                raise ValueError("Entry already reversed")
++
++            reversed_transfers = tuple(
++                (target, source, amount)
++                for source, target, amount in reversed(metadata["transfers"])
++            )
++            postings = self._build_batch_postings(reversed_transfers, dict(self._store.balances))
++            reversal_id = self._apply_entry(postings)
++            self._entry_metadata[reversal_id] = {
++                "kind": "reverse",
++                "reversed_entry_id": entry_id,
++            }
++            self._reversed_entries[entry_id] = reversal_id
++            self._store.requests[key] = {
++                "operation": "reverse",
++                "payload": payload,
++                "entry_id": reversal_id,
++            }
++            return reversal_id
+ 
+     def balance(self, account):
+         with self._store.lock:
+@@ -87,6 +127,12 @@
+         balances[target] += amount
+         return [(source, -amount), (target, amount)]
+ 
++    def _build_batch_postings(self, transfers, balances):
++        postings = []
++        for source, target, amount in transfers:
++            postings.extend(self._validated_transfer_postings(source, target, amount, balances))
++        return postings
++
+     def _apply_entry(self, postings):
+         for account, delta in postings:
+             if account is not None:

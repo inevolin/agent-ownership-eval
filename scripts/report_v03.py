@@ -184,7 +184,7 @@ def main():
     write_json(OUT / "summary.json", summary)
 
     lines = ["# v0.3 multi-model scaling study: preliminary results", "",
-             "Status: preliminary. Day 1 uses free daily OpenAI tokens only. Paid spend: USD 0.", "",
+             "Status: preliminary. Day 1 runs only free-pool models, with daily stops of 1,500,000 tokens (mini/nano pool) and 150,000 tokens (standard pool).", "",
              "OES (Over-Engineering Score) = lines changed by the agent divided by lines changed by the task reference solution. 1.0 means the same size as the reference.", ""]
     if ledger_path.exists():
         led = read_json(ledger_path)
@@ -194,6 +194,14 @@ def main():
                 lines.append(f"| {day} | {pool} | {entry[pool]['used']:,} | {POOL_HARD_STOPS[pool]:,} |")
         lines.append("")
     order = ["openai/gpt-5.4-nano", "openai/gpt-5.4-mini", "openai/gpt-5.4", "openai/gpt-6.3-astra"]
+    flagged = []
+    for p in sorted((OUT / "runs").glob("*/*/*/*/round2/result.json")) + sorted((OUT / "runs").glob("*/*/*/*/result.json")):
+        r = read_json(p)
+        if r["status"] == "provider_error" and "flagged as potentially violating" in str(r.get("error") or ""):
+            flagged.append("/".join(p.relative_to(OUT / "runs").parts[:-1]))
+    if flagged:
+        lines += ["## Provider usage-policy flags", "", "These runs were rejected by OpenAI with HTTP 400 (prompt flagged as potentially violating usage policy). They are excluded from the tables and are not retried:", ""]
+        lines += [f"- `{f}`" for f in flagged] + [""]
     lines += ["## Results by model and arm", ""]
     for model in order:
         if model not in summary["models"]:

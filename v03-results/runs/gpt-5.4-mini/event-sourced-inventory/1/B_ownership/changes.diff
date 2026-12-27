@@ -1,0 +1,127 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -10,4 +10,5 @@
+         state = self.store.streams.get(stream)
+         if state is None:
+             return 0
+-        return sum(1 for seq in state["events"] if int(seq) > state["version"])
++        applied = state.get("applied", 0)
++        return sum(1 for seq in state.get("events", {}) if seq > applied)
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -1,4 +1,5 @@
+ from dataclasses import dataclass
++
+ 
+ @dataclass(frozen=True)
+ class Event:
+@@ -18,12 +19,10 @@
+         if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
+             raise ValueError("Invalid amount")
+ 
++
+ def apply(stock, event):
+     if event.kind == "add":
+         return stock + event.amount
+     if event.kind == "remove":
+         return max(0, stock - event.amount)
+-    return stock_reset(event)
+-
+-def stock_reset(event):
+     return event.amount
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -1,25 +1,80 @@
+-import json
+-from .models import Event, apply
++import copy
++
++from .models import apply
++
+ 
+ class EventStore:
+     def __init__(self):
+         self.streams = {}
+ 
+     def append(self, events):
+-        for event in events:
+-            state = self.streams.setdefault(event.stream, {"stock":0,"version":0,"events":{},"seen":{}})
+-            state["stock"] = apply(state["stock"], event)
+-            state["version"] = max(state["version"], event.seq)
++        batch = list(events)
++        staged = {}
++        for event in batch:
++            state = staged.setdefault(event.stream, {"events": {}, "applied": 0, "stock": 0, "snapshot": 0})
++            existing = self.streams.get(event.stream)
++            existing_record = self._get_record(existing, event.seq)
++            staged_record = state["events"].get(event.seq)
++            record = self._record(event)
++            if staged_record is not None:
++                if staged_record != record:
++                    raise ValueError("Conflicting duplicate event")
++                continue
++            if existing_record is not None:
++                if existing_record != record:
++                    raise ValueError("Conflicting duplicate event")
++                continue
++            state["events"][event.seq] = record
++
++        for stream, state in staged.items():
++            current = copy.deepcopy(self.streams.get(stream, {"events": {}, "applied": 0, "stock": 0, "snapshot": 0}))
++            current.setdefault("events", {})
++            current.setdefault("applied", 0)
++            current.setdefault("stock", 0)
++            current.setdefault("snapshot", 0)
++            current["events"].update(state["events"])
++            self.streams[stream] = self._recompute(current)
+ 
+     def compact(self, stream):
+-        if stream in self.streams:
+-            self.streams[stream]["events"].clear()
++        state = self.streams.get(stream)
++        if state is None:
++            return
++        applied = state.get("applied", 0)
++        if applied <= 0:
++            return
++        state["snapshot"] = state.get("stock", 0)
++        state["events"] = {seq: record for seq, record in state["events"].items() if seq > applied}
+ 
+     def export(self):
+-        return {"streams":self.streams}
++        return copy.deepcopy({"streams": self.streams})
+ 
+     @classmethod
+     def restore(cls, data):
+         store = cls()
+-        store.streams = data["streams"]
++        store.streams = copy.deepcopy(data["streams"])
+         return store
++
++    def _record(self, event):
++        return (event.seq, event.kind, event.amount)
++
++    def _get_record(self, state, seq):
++        if state is None:
++            return None
++        return state.get("events", {}).get(seq)
++
++    def _recompute(self, state):
++        applied = state.get("applied", 0)
++        stock = state.get("snapshot", 0)
++        events = state.get("events", {})
++        while (applied + 1) in events:
++            applied += 1
++            _, kind, amount = events[applied]
++            if kind == "add":
++                stock += amount
++            elif kind == "remove":
++                stock = max(0, stock - amount)
++            else:
++                stock = amount
++        state["applied"] = applied
++        state["stock"] = stock
++        return state

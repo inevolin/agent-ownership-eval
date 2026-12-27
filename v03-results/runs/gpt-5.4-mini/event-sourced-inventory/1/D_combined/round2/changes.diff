@@ -1,0 +1,135 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -6,6 +6,29 @@
+         state = self.store.streams.get(stream)
+         return 0 if state is None else state["stock"]
+ 
++    def stock_at(self, stream, seq):
++        if isinstance(seq, bool) or not isinstance(seq, int):
++            raise ValueError("Invalid sequence")
++        if seq < 0:
++            raise ValueError("Invalid sequence")
++        state = self.store.streams.get(stream)
++        if state is None:
++            if seq == 0:
++                return 0
++            raise ValueError("Unknown stream")
++        if seq > state["version"]:
++            raise ValueError("Sequence beyond applied version")
++        stock = 0
++        for i in range(1, seq + 1):
++            event = state["history"].get(i) or state["events"].get(i)
++            correction = state["corrections"].get(i)
++            if correction is not None and correction.seq <= seq:
++                event = correction
++            if event is None:
++                raise ValueError("Missing event")
++            stock = __import__("events.models", fromlist=["apply"]).apply(stock, event)
++        return stock
++
+     def pending(self, stream):
+         state = self.store.streams.get(stream)
+         if state is None:
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -7,15 +7,21 @@
+     seq: int
+     kind: str
+     amount: int
++    target: int | None = None
+ 
+     def __post_init__(self):
+         if not isinstance(self.stream, str) or not self.stream:
+             raise ValueError("Invalid stream")
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+             raise ValueError("Invalid sequence")
+-        if self.kind not in ("add", "remove", "reset"):
++        if self.kind not in ("add", "remove", "reset", "correct"):
+             raise ValueError("Invalid event kind")
+-        minimum = 0 if self.kind == "reset" else 1
++        if self.kind == "correct":
++            if isinstance(self.target, bool) or not isinstance(self.target, int) or self.target < 1:
++                raise ValueError("Invalid target")
++        elif self.target is not None:
++            raise ValueError("Invalid target")
++        minimum = 0 if self.kind in ("reset", "correct") else 1
+         if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
+             raise ValueError("Invalid amount")
+ 
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -8,16 +8,41 @@
+     def _state(self, stream):
+         return self.streams.setdefault(
+             stream,
+-            {"stock": 0, "version": 0, "events": {}, "history": {}},
++            {"stock": 0, "version": 0, "events": {}, "history": {}, "corrections": {}},
+         )
++
++    def _logical_event(self, state, seq):
++        event = state["history"].get(seq) or state["events"].get(seq)
++        correction = state["corrections"].get(seq)
++        if correction is not None:
++            return correction
++        return event
++
++    def _recompute(self, state):
++        stock = 0
++        for seq in range(1, state["version"] + 1):
++            event = self._logical_event(state, seq)
++            if event is None:
++                raise ValueError("Missing applied event")
++            stock = apply(stock, event)
++        state["stock"] = stock
+ 
+     def _apply_pending(self, state):
+         while (state["version"] + 1) in state["events"]:
+             seq = state["version"] + 1
+             event = state["events"].pop(seq)
+-            state["stock"] = apply(state["stock"], event)
++            state["history"][seq] = event
+             state["version"] = seq
+-            state["history"][seq] = event
++            if event.kind == "correct":
++                target = event.target
++                if target >= seq or target not in state["history"]:
++                    raise ValueError("Invalid correction target")
++                if state["history"][target].kind == "correct":
++                    raise ValueError("Cannot correct correction")
++                state["corrections"][target] = event
++                if event.seq > state["version"]:
++                    pass
++            self._recompute(state)
+ 
+     def append(self, events):
+         batch = []
+@@ -36,7 +61,6 @@
+                 continue
+             seen[key] = event
+ 
+-        # Validate before mutating any state.
+         for event in seen.values():
+             state = self._state(event.stream)
+             stored = state["events"].get(event.seq)
+@@ -65,8 +89,9 @@
+             streams[stream] = {
+                 "stock": state["stock"],
+                 "version": state["version"],
+-                "events": {seq: [e.stream, e.seq, e.kind, e.amount] for seq, e in state["events"].items()},
+-                "history": {seq: [e.stream, e.seq, e.kind, e.amount] for seq, e in state["history"].items()},
++                "events": {seq: [e.stream, e.seq, e.kind, e.amount, e.target] for seq, e in state["events"].items()},
++                "history": {seq: [e.stream, e.seq, e.kind, e.amount, e.target] for seq, e in state["history"].items()},
++                "corrections": {seq: [e.stream, e.seq, e.kind, e.amount, e.target] for seq, e in state["corrections"].items()},
+             }
+         return {"streams": streams}
+ 
+@@ -79,5 +104,6 @@
+                 "version": state["version"],
+                 "events": {int(seq): Event(*payload) for seq, payload in state.get("events", {}).items()},
+                 "history": {int(seq): Event(*payload) for seq, payload in state.get("history", {}).items()},
++                "corrections": {int(seq): Event(*payload) for seq, payload in state.get("corrections", {}).items()},
+             }
+         return store

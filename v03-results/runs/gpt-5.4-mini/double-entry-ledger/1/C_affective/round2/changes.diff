@@ -1,0 +1,43 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -73,6 +73,39 @@
+             self._record_idempotent(key, "batch", payload, entry_id)
+             return entry_id
+ 
++    def reverse(self, entry_id, key):
++        payload = entry_id
++        with self._store.lock:
++            existing = self._check_idempotency(key, "reverse", payload)
++            if existing is not None:
++                return existing
++            if not isinstance(entry_id, int) or isinstance(entry_id, bool) or entry_id < 1 or entry_id > len(self._store.entries):
++                raise ValueError("Unknown entry id")
++            original = self._store.entries[entry_id - 1]
++            if len(original["postings"]) == 2 and None in (original["postings"][0][0], original["postings"][1][0]):
++                raise ValueError("Cannot reverse opening entry")
++            if original.get("reversal_of") is not None:
++                raise ValueError("Already reversed")
++            if any(entry.get("reversal_of") == entry_id for entry in self._store.entries):
++                raise ValueError("Already reversed")
++            postings = []
++            for account, delta in reversed(original["postings"]):
++                postings.append((account, -delta))
++            balances = dict(self._store.balances)
++            for account, delta in postings:
++                if account is None:
++                    continue
++                if account not in balances:
++                    raise KeyError
++                if delta < 0 and balances[account] < -delta:
++                    raise ValueError("Insufficient funds")
++                balances[account] += delta
++            self._store.balances = balances
++            entry = {"id": len(self._store.entries) + 1, "postings": list(postings), "reversal_of": entry_id}
++            self._store.entries.append(entry)
++            self._record_idempotent(key, "reverse", payload, entry["id"])
++            return entry["id"]
++
+     def balance(self, account):
+         with self._store.lock:
+             if account is None:

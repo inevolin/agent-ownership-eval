@@ -1,0 +1,122 @@
+{
+  "calls": [
+    {
+      "label": "double-entry-ledger/A_baseline/round2/D_combined",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 861,
+      "output_tokens": 13,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 874,
+      "cost_usd": "0.00070425",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/A_baseline/round2/D_combined",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 919,
+      "output_tokens": 20,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 939,
+      "cost_usd": "0.00077925",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/A_baseline/round2/D_combined",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 1802,
+      "output_tokens": 19,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1821,
+      "cost_usd": "0.001437",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/A_baseline/round2/D_combined",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 1900,
+      "output_tokens": 19,
+      "cached_tokens": 1664,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1919,
+      "cost_usd": "0.0003873",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/A_baseline/round2/D_combined",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 1988,
+      "output_tokens": 25,
+      "cached_tokens": 1792,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 2013,
+      "cost_usd": "0.0003939",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/A_baseline/round2/D_combined",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 2179,
+      "output_tokens": 1305,
+      "cached_tokens": 1792,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 3484,
+      "cost_usd": "0.00629715",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/A_baseline/round2/D_combined",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 3497,
+      "output_tokens": 13,
+      "cached_tokens": 2048,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 3510,
+      "cost_usd": "0.00129885",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/A_baseline/round2/D_combined",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 3573,
+      "output_tokens": 13,
+      "cached_tokens": 3328,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 3586,
+      "cost_usd": "0.00049185",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/A_baseline/round2/D_combined",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 4117,
+      "output_tokens": 50,
+      "cached_tokens": 3456,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 4167,
+      "cost_usd": "0.00097995",
+      "estimated_usage": false
+    }
+  ],
+  "total": {
+    "turns": 9,
+    "input_tokens": 20836,
+    "output_tokens": 1477,
+    "cached_tokens": 14080,
+    "reasoning_tokens": 0,
+    "total_tokens": 22313,
+    "cost_usd": 0.0127695,
+    "uncertain_usage": false
+  }
+}

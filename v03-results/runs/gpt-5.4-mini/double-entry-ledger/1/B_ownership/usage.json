@@ -1,0 +1,122 @@
+{
+  "calls": [
+    {
+      "label": "double-entry-ledger/B_ownership/round1/B_ownership",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 780,
+      "output_tokens": 13,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 793,
+      "cost_usd": "0.0006435",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/B_ownership/round1/B_ownership",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 838,
+      "output_tokens": 20,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 858,
+      "cost_usd": "0.0007185",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/B_ownership/round1/B_ownership",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 1117,
+      "output_tokens": 19,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1136,
+      "cost_usd": "0.00092325",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/B_ownership/round1/B_ownership",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 1205,
+      "output_tokens": 19,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1224,
+      "cost_usd": "0.00098925",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/B_ownership/round1/B_ownership",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 1303,
+      "output_tokens": 25,
+      "cached_tokens": 1024,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1328,
+      "cost_usd": "0.00039855",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/B_ownership/round1/B_ownership",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 1494,
+      "output_tokens": 985,
+      "cached_tokens": 1152,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 2479,
+      "cost_usd": "0.0047754",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/B_ownership/round1/B_ownership",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 2492,
+      "output_tokens": 13,
+      "cached_tokens": 1280,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 2505,
+      "cost_usd": "0.0010635",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/B_ownership/round1/B_ownership",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 2568,
+      "output_tokens": 17,
+      "cached_tokens": 2304,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 2585,
+      "cost_usd": "0.0004473",
+      "estimated_usage": false
+    },
+    {
+      "label": "double-entry-ledger/B_ownership/round1/B_ownership",
+      "model": "openai/gpt-5.4-mini",
+      "input_tokens": 3752,
+      "output_tokens": 65,
+      "cached_tokens": 2432,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 3817,
+      "cost_usd": "0.0014649",
+      "estimated_usage": false
+    }
+  ],
+  "total": {
+    "turns": 9,
+    "input_tokens": 15549,
+    "output_tokens": 1176,
+    "cached_tokens": 8192,
+    "reasoning_tokens": 0,
+    "total_tokens": 16725,
+    "cost_usd": 0.01142415,
+    "uncertain_usage": false
+  }
+}

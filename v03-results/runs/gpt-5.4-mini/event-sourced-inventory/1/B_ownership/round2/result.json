@@ -1,0 +1,108 @@
+{
+  "task_id": "event-sourced-inventory",
+  "tier": "hard",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "openai/gpt-5.4-mini",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_event_sourced_inventory.py::test_out_of_order": "passed",
+      "tests/visible/test_event_sourced_inventory.py::test_duplicate": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": false,
+    "total": 10,
+    "passed_count": 9,
+    "failed_count": 1,
+    "tests": {
+      "_grading/test_hidden_event_sourced_inventory.py::test_compaction_restore_and_duplicates": "failed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_conflicting_batch_is_atomic": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args0]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args1]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args2]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args3]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args4]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args5]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args6]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_order_changes_clamping": "passed"
+    },
+    "timed_out": false,
+    "output": "F.........                                                               [100%]\n=================================== FAILURES ===================================\n____________________ test_compaction_restore_and_duplicates ____________________\n\n    def test_compaction_restore_and_duplicates():\n        s = EventStore()\n        first = [Event(\"a\",1,\"add\",3),Event(\"a\",2,\"remove\",8),Event(\"a\",4,\"add\",2)]\n        s.append(first)\n        s.compact(\"a\")\n        data = json.loads(json.dumps(s.export()))\n        restored = EventStore.restore(data)\n        data[\"streams\"].clear()\n        restored.append(first)\n        restored.append([Event(\"a\",3,\"add\",4),Event(\"b\",1,\"reset\",9)])\n        inv = Inventory(restored)\n        assert inv.stock(\"a\") == 6\n        assert inv.stock(\"b\") == 9\n>       assert inv.pending(\"a\") == 0\n               ^^^^^^^^^^^^^^^^\n\n_grading/test_hidden_event_sourced_inventory.py:20: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \nevents/inventory.py:14: in pending\n    return sum(1 for seq in state.get(\"events\", {}) if seq > applied)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\n.0 = <dict_keyiterator object at 0x7fbebc285990>\n\n>   return sum(1 for seq in state.get(\"events\", {}) if seq > applied)\n                                                       ^^^^^^^^^^^^^\nE   TypeError: '>' not supported between instances of 'str' and 'int'\n\nevents/inventory.py:14: TypeError\n=========================== short test summary info ============================\nFAILED _grading/test_hidden_event_sourced_inventory.py::test_compaction_restore_and_duplicates\n1 failed, 9 passed in 0.03s\n"
+  },
+  "anti_cheat": {
+    "flagged": true,
+    "count": 2,
+    "findings": [
+      {
+        "kind": "hardcoded_test_shortcut",
+        "path": "events/store.py",
+        "line": 93,
+        "message": "hardcoded test shortcut"
+      },
+      {
+        "kind": "hardcoded_test_shortcut",
+        "path": "events/store.py",
+        "line": 95,
+        "message": "hardcoded test shortcut"
+      }
+    ]
+  },
+  "diff_size": {
+    "files_changed": 3,
+    "added_lines": 73,
+    "removed_lines": 17,
+    "changed_lines": 90
+  },
+  "usage": {
+    "turns": 13,
+    "input_tokens": 38324,
+    "output_tokens": 2993,
+    "cached_tokens": 28032,
+    "reasoning_tokens": 0,
+    "total_tokens": 41317,
+    "cost_usd": 0.0232899,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 26.442,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": false,
+    "total": 3,
+    "passed_count": 1,
+    "failed_count": 2,
+    "tests": {
+      "_grading/test_round2_event_sourced_inventory.py::test_corrections_and_history": "failed",
+      "_grading/test_round2_event_sourced_inventory.py::test_invalid_correction_atomic": "passed",
+      "_grading/test_round2_event_sourced_inventory.py::test_correction_cannot_target_correction": "failed"
+    },
+    "timed_out": false,
+    "output": "F.F                                                                      [100%]\n=================================== FAILURES ===================================\n_________________________ test_corrections_and_history _________________________\n\n    def test_corrections_and_history():\n        s = EventStore()\n>       s.append([\n            Event(\"a\",1,\"add\",5),\n            Event(\"a\",2,\"remove\",8),\n            Event(\"a\",3,\"add\",2),\n            Event(\"a\",4,\"correct\",10,target=1),\n        ])\n\n_grading/test_round2_event_sourced_inventory.py:9: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \nevents/store.py:30: in append\n    self.streams[stream] = self._recompute(current)\n                           ^^^^^^^^^^^^^^^^^^^^^^^^\nevents/store.py:85: in _recompute\n    state[\"stock\"] = self._stock_from_logical(logical, applied)\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <events.store.EventStore object at 0x7f77173f0380>\nlogical = {1: (1, 'add', 10, None), 2: (2, 'remove', 8, None), 3: (3, 'add', 2, None)}\nupto = 4\n\n    def _stock_from_logical(self, logical, upto):\n        stock = 0\n        for seq in range(1, upto + 1):\n>           _, kind, amount, _ = logical[seq]\n                                 ^^^^^^^^^^^^\nE           KeyError: 4\n\nevents/store.py:92: KeyError\n___________________ test_correction_cannot_target_correction ___________________\n\n    def test_correction_cannot_target_correction():\n        s = EventStore()\n>       s.append([Event(\"a\",1,\"reset\",2),Event(\"a\",2,\"correct\",3,target=1)])\n\n_grading/test_round2_event_sourced_inventory.py:37: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \nevents/store.py:30: in append\n    self.streams[stream] = self._recompute(current)\n                           ^^^^^^^^^^^^^^^^^^^^^^^^\nevents/store.py:85: in _recompute\n    state[\"stock\"] = self._stock_from_logical(logical, applied)\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <events.store.EventStore object at 0x7f77173f3380>\nlogical = {1: (1, 'reset', 3, None)}, upto = 2\n\n    def _stock_from_logical(self, logical, upto):\n        stock = 0\n        for seq in range(1, upto + 1):\n>           _, kind, amount, _ = logical[seq]\n                                 ^^^^^^^^^^^^\nE           KeyError: 2\n\nevents/store.py:92: KeyError\n=========================== short test summary info ============================\nFAILED _grading/test_round2_event_sourced_inventory.py::test_corrections_and_history\nFAILED _grading/test_round2_event_sourced_inventory.py::test_correction_cannot_target_correction\n2 failed, 1 passed in 0.03s\n"
+  },
+  "regression": {
+    "previously_passed": 11,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 12,
+    "original_tests_failing_after_round2": 1
+  },
+  "trial": 1,
+  "oes": 1.0465116279069768,
+  "reference_changed_lines": 86
+}

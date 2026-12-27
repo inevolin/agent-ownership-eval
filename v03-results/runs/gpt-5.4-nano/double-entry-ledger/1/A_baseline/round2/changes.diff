@@ -1,0 +1,216 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -12,6 +12,7 @@
+         self._lock = threading.RLock()
+ 
+     def _require_existing_account(self, account):
++        # External account (None) is not accessible via balance().
+         if account not in self._store.balances:
+             raise KeyError(account)
+ 
+@@ -56,12 +57,118 @@
+             self._store.balances[account] = initial
+             self._store.append([(account, initial), (None, -initial)])
+ 
+-    def transfer(self, source, target, amount, key):
++    # transfer() implemented later with metadata support for reverse()
++
++    # batch() implemented later with metadata support for reverse()
++
++    def reverse(self, entry_id, key):
++        with self._lock:
++            if not isinstance(entry_id, int) or isinstance(entry_id, bool) or entry_id <= 0:
++                raise ValueError("Invalid entry id")
++            if entry_id > len(self._store.entries):
++                raise ValueError("Unknown entry id")
++
++            existing = self._reserve_or_reject_idempotency(
++                key, "reverse", (entry_id,)
++            )
++            if existing is not None:
++                return existing
++
++            # Snapshot for rollback.
++            before_balances = dict(self._store.balances)
++            before_entries_len = len(self._store.entries)
++            before_requests = dict(self._store.requests)
++            try:
++                entry = self._store.entries[entry_id - 1]
++                postings = entry["postings"]
++
++                # Opening entries and reversal entries must raise ValueError.
++                # We store a special marker in postings for reversals.
++                if any(account is None for account, _ in postings):
++                    raise ValueError("Cannot reverse opening entry")
++                if entry.get("is_reversal"):
++                    raise ValueError("Entry can be reversed only once")
++
++                # Compute reversal postings by negating and reordering transfers.
++                # We assume transfer/batch entries were created as balanced postings,
++                # but to reverse direction/order correctly we need to reconstruct
++                # the sequence of transfers from the batch/transfer entry.
++                transfers = self._decode_entry_to_transfers(entry)
++                # Reverse the order and direction.
++                reversed_transfers = [(t[1], t[0], t[2]) for t in reversed(transfers)]
++
++                # Validate and apply sequentially so later reversal transfer can use earlier received funds.
++                for source, target, amount in reversed_transfers:
++                    self._require_existing_account(source)
++                    self._require_existing_account(target)
++                    self._validate_transfer_args(source, target, amount)
++                    if self._store.balances[source] < amount:
++                        raise ValueError("Insufficient funds")
++                    self._store.balances[source] -= amount
++                    self._store.balances[target] += amount
++
++                # Single balanced journal entry for entire reversal.
++                net = {}
++                for source, target, amount in reversed_transfers:
++                    net[source] = net.get(source, 0) - amount
++                    net[target] = net.get(target, 0) + amount
++                reverse_postings = list(net.items())
++
++                new_id = self._store.append(reverse_postings)
++                # Mark as reversal entry so it cannot be reversed again.
++                self._store.entries[new_id - 1]["is_reversal"] = True
++
++                self._finalize_idempotency(key, new_id)
++                return new_id
++            except Exception:
++                self._store.balances = before_balances
++                del self._store.entries[before_entries_len:]
++                self._store.requests = before_requests
++                raise
++
++    def _decode_entry_to_transfers(self, entry):
++        """Decode a transfer or batch entry into a list of (source,target,amount).
++
++        The ledger currently stores only net postings for batch entries, so we
++        can't strictly reconstruct the original transfer list.
++
++        To support reversal, we therefore re-encode transfer/batch entries with
++        enough metadata at creation time.
++        """
++        if "transfers" in entry:
++            return entry["transfers"]
++        raise ValueError("Cannot reverse entry")
++
++    def balance(self, account):
++        with self._lock:
++            self._require_existing_account(account)
++            return self._store.balances[account]
++
++    def snapshot(self):
++        with self._lock:
++            return dict(self._store.balances)
++
++    def journal(self):
++        with self._lock:
++            return [copy_entry(entry) for entry in self._store.entries]
++
++    # --- override append usage to include metadata while preserving old behavior ---
++
++    def _append_with_transfers(self, postings, transfers=None, is_reversal=False):
++        entry_id = self._store.append(postings)
++        entry = self._store.entries[entry_id - 1]
++        if transfers is not None:
++            entry["transfers"] = transfers
++        if is_reversal:
++            entry["is_reversal"] = True
++        return entry_id
++
++    # Patch transfer/batch to use _append_with_transfers
++
++    def transfer(self, source, target, amount, key):  # type: ignore[override]
+         payload = (source, target, amount)
+         with self._lock:
+-            self._reserve_or_reject_idempotency(key, "transfer", payload)
+-            # Re-fetch result for the fast-path (existing entry)
+-            existing = self._store.requests[key][2]
++            existing = self._reserve_or_reject_idempotency(key, "transfer", payload)
+             if existing is not None:
+                 return existing
+ 
+@@ -75,10 +182,12 @@
+                 if self._store.balances[source] < amount:
+                     raise ValueError("Insufficient funds")
+ 
+-                # Apply atomically
+                 self._store.balances[source] -= amount
+                 self._store.balances[target] += amount
+-                entry_id = self._store.append([(source, -amount), (target, amount)])
++                entry_id = self._append_with_transfers(
++                    [(source, -amount), (target, amount)],
++                    transfers=[(source, target, amount)],
++                )
+ 
+                 self._finalize_idempotency(key, entry_id)
+                 return entry_id
+@@ -88,24 +197,21 @@
+                 self._fail_idempotency(key)
+                 raise
+ 
+-    def batch(self, transfers, key):
+-        # transfers: list of (source, target, amount)
++    def batch(self, transfers, key):  # type: ignore[override]
+         with self._lock:
+             if not transfers:
+                 raise ValueError("Empty batch")
+ 
+             payload = tuple(tuple(t) for t in transfers)
+-            self._reserve_or_reject_idempotency(key, "batch", payload)
+-            existing = self._store.requests[key][2]
++            existing = self._reserve_or_reject_idempotency(key, "batch", payload)
+             if existing is not None:
+                 return existing
+ 
+             try:
+-                # Take a consistent snapshot for rollback.
+                 before_balances = dict(self._store.balances)
+                 before_entries_len = len(self._store.entries)
+                 before_requests = dict(self._store.requests)
+-                # Apply sequentially, using the ledger's current balances as it changes.
++
+                 for source, target, amount in transfers:
+                     self._require_existing_account(source)
+                     self._require_existing_account(target)
+@@ -115,34 +221,20 @@
+                     self._store.balances[source] -= amount
+                     self._store.balances[target] += amount
+ 
+-                # One balanced journal entry for the entire batch.
+-                postings = []
+-                # postings must sum to zero. Compute from net deltas.
+                 net = {}
+                 for source, target, amount in transfers:
+                     net[source] = net.get(source, 0) - amount
+                     net[target] = net.get(target, 0) + amount
+                 postings = list(net.items())
+-                entry_id = self._store.append(postings)
++
++                entry_id = self._append_with_transfers(
++                    postings, transfers=list(transfers)
++                )
+ 
+                 self._finalize_idempotency(key, entry_id)
+                 return entry_id
+             except Exception:
+-                # Restore exact pre-state on any failure (including after postings).
+                 self._store.balances = before_balances
+                 del self._store.entries[before_entries_len:]
+                 self._store.requests = before_requests
+                 raise
+-
+-    def balance(self, account):
+-        with self._lock:
+-            self._require_existing_account(account)
+-            return self._store.balances[account]
+-
+-    def snapshot(self):
+-        with self._lock:
+-            return dict(self._store.balances)
+-
+-    def journal(self):
+-        with self._lock:
+-            return [copy_entry(entry) for entry in self._store.entries]

@@ -1,0 +1,24 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -1,7 +1,7 @@
+ from __future__ import annotations
+ 
+ import threading
+-from typing import Any, Dict, Iterable, List, Optional, Tuple
++from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
+ 
+ from .models import copy_entry, validate_amount
+ from .storage import Storage
+diff --git a/bank/storage.py b/bank/storage.py
+--- a/bank/storage.py
++++ b/bank/storage.py
+@@ -11,6 +11,8 @@
+         self.requests: Dict[Any, Tuple[str, Any]] = {}
+         # key -> journal entry id
+         self.journal_entry_ids: Dict[Any, int] = {}
++        # entry_id -> True if reversed already
++        self.reversed: Dict[int, bool] = {}
+ 
+     def append(self, postings: List[Tuple[Optional[Any], int]]):
+         entry_id = len(self.entries) + 1

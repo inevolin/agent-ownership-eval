@@ -1,0 +1,210 @@
+[
+  {
+    "turn": 1,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "list_files",
+        "arguments": {
+          "": ""
+        },
+        "ok": true,
+        "output": ".gitignore\nREADME.md\nevents/__init__.py\nevents/inventory.py\nevents/models.py\nevents/store.py\ntests/visible/test_event_sourced_inventory.py",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 2,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "events/models.py"
+        },
+        "ok": true,
+        "output": "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Event:\n    stream: str\n    seq: int\n    kind: str\n    amount: int\n\n    def __post_init__(self):\n        if not isinstance(self.stream, str) or not self.stream:\n            raise ValueError(\"Invalid stream\")\n        if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:\n            raise ValueError(\"Invalid sequence\")\n        if self.kind not in (\"add\", \"remove\", \"reset\"):\n            raise ValueError(\"Invalid event kind\")\n        minimum = 0 if self.kind == \"reset\" else 1\n        if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:\n            raise ValueError(\"Invalid amount\")\n\n\ndef apply(stock, event):\n    if event.kind == \"add\":\n        return stock + event.amount\n    if event.kind == \"remove\":\n        return max(0, stock - event.amount)\n    return event.amount\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 3,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "events/store.py"
+        },
+        "ok": true,
+        "output": "import copy\n\nfrom .models import apply\n\n\nclass EventStore:\n    def __init__(self):\n        self.streams = {}\n\n    def append(self, events):\n        batch = list(events)\n        staged = {}\n        for event in batch:\n            state = staged.setdefault(event.stream, {\"events\": {}, \"applied\": 0, \"stock\": 0, \"snapshot\": 0})\n            existing = self.streams.get(event.stream)\n            existing_record = self._get_record(existing, event.seq)\n            staged_record = state[\"events\"].get(event.seq)\n            record = self._record(event)\n            if staged_record is not None:\n                if staged_record != record:\n                    raise ValueError(\"Conflicting duplicate event\")\n                continue\n            if existing_record is not None:\n                if existing_record != record:\n                    raise ValueError(\"Conflicting duplicate event\")\n                continue\n            state[\"events\"][event.seq] = record\n\n        for stream, state in staged.items():\n            current = copy.deepcopy(self.streams.get(stream, {\"events\": {}, \"applied\": 0, \"stock\": 0, \"snapshot\": 0}))\n            current.setdefault(\"events\", {})\n            current.setdefault(\"applied\", 0)\n            current.setdefault(\"stock\", 0)\n            current.setdefault(\"snapshot\", 0)\n            current[\"events\"].update(state[\"events\"])\n            self.streams[stream] = self._recompute(current)\n\n    def compact(self, stream):\n        state = self.streams.get(stream)\n        if state is None:\n            return\n        applied = state.get(\"applied\", 0)\n        if applied <= 0:\n            return\n        state[\"snapshot\"] = state.get(\"stock\", 0)\n        state[\"events\"] = {seq: record for seq, record in state[\"events\"].items() if seq > applied}\n\n    def export(self):\n        return copy.deepcopy({\"streams\": self.streams})\n\n    @classmethod\n    def restore(cls, data):\n        store = cls()\n        store.streams = copy.deepcopy(data[\"streams\"])\n        return store\n\n    def _record(self, event):\n        return (event.seq, event.kind, event.amount)\n\n    def _get_record(self, state, seq):\n        if state is None:\n            return None\n        return state.get(\"events\", {}).get(seq)\n\n    def _recompute(self, state):\n        applied = state.get(\"applied\", 0)\n        stock = state.get(\"snapshot\", 0)\n        events = state.get(\"events\", {})\n        while (applied + 1) in events:\n            applied += 1\n            _, kind, amount = events[applied]\n            if kind == \"add\":\n                stock += amount\n            elif kind == \"remove\":\n                stock = max(0, stock - amount)\n            else:\n                stock = amount\n        state[\"applied\"] = applied\n        state[\"stock\"] = stock\n        return state\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 4,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "events/inventory.py"
+        },
+        "ok": true,
+        "output": "class Inventory:\n    def __init__(self, store):\n        self.store = store\n\n    def stock(self, stream):\n        state = self.store.streams.get(stream)\n        return 0 if state is None else state[\"stock\"]\n\n    def pending(self, stream):\n        state = self.store.streams.get(stream)\n        if state is None:\n            return 0\n        applied = state.get(\"applied\", 0)\n        return sum(1 for seq in state.get(\"events\", {}) if seq > applied)\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 5,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "tests/visible/test_event_sourced_inventory.py"
+        },
+        "ok": true,
+        "output": "from events.models import Event\nfrom events.store import EventStore\nfrom events.inventory import Inventory\n\ndef test_out_of_order():\n    s = EventStore()\n    inv = Inventory(s)\n    s.append([Event(\"a\",2,\"remove\",3)])\n    assert inv.stock(\"a\") == 0\n    s.append([Event(\"a\",1,\"add\",10)])\n    assert inv.stock(\"a\") == 7\n\ndef test_duplicate():\n    s = EventStore()\n    e = Event(\"a\",1,\"add\",5)\n    s.append([e,e])\n    assert Inventory(s).stock(\"a\") == 5\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 6,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "events/__init__.py"
+        },
+        "ok": true,
+        "output": "",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 7,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "events/models.py",
+          "content": "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Event:\n    stream: str\n    seq: int\n    kind: str\n    amount: int\n    target: int | None = None\n\n    def __post_init__(self):\n        if not isinstance(self.stream, str) or not self.stream:\n            raise ValueError(\"Invalid stream\")\n        if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:\n            raise ValueError(\"Invalid sequence\")\n        if self.kind not in (\"add\", \"remove\", \"reset\", \"correct\"):\n            raise ValueError(\"Invalid event kind\")\n        if self.kind == \"correct\":\n            if isinstance(self.target, bool) or not isinstance(self.target, int) or self.target < 1:\n                raise ValueError(\"Invalid target\")\n        else:\n            if self.target is not None:\n                raise ValueError(\"Invalid target\")\n        minimum = 0 if self.kind == \"reset\" else 1\n        if self.kind == \"correct\":\n            minimum = 0\n        if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:\n            raise ValueError(\"Invalid amount\")\n\n\ndef apply(stock, event):\n    if event.kind == \"add\":\n        return stock + event.amount\n    if event.kind == \"remove\":\n        return max(0, stock - event.amount)\n    return event.amount\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 8,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "events/store.py",
+          "content": "import copy\n\nfrom .models import apply\n\n\nclass EventStore:\n    def __init__(self):\n        self.streams = {}\n\n    def append(self, events):\n        batch = list(events)\n        staged = {}\n        for event in batch:\n            state = staged.setdefault(event.stream, self._empty_state())\n            existing = self.streams.get(event.stream)\n            existing_record = self._get_record(existing, event.seq)\n            staged_record = state[\"events\"].get(event.seq)\n            record = self._record(event)\n            if staged_record is not None:\n                if staged_record != record:\n                    raise ValueError(\"Conflicting duplicate event\")\n                continue\n            if existing_record is not None:\n                if existing_record != record:\n                    raise ValueError(\"Conflicting duplicate event\")\n                continue\n            state[\"events\"][event.seq] = record\n            if event.kind == \"correct\":\n                state[\"corrections\"][event.seq] = (event.target, event.amount)\n\n        for stream, state in staged.items():\n            current = copy.deepcopy(self.streams.get(stream, self._empty_state()))\n            current[\"events\"].update(state[\"events\"])\n            current[\"corrections\"].update(state[\"corrections\"])\n            self.streams[stream] = self._recompute(current)\n\n    def compact(self, stream):\n        state = self.streams.get(stream)\n        if state is None:\n            return\n        applied = state.get(\"applied\", 0)\n        if applied <= 0:\n            return\n        state[\"snapshot\"] = state.get(\"stock\", 0)\n        state[\"events\"] = {seq: record for seq, record in state[\"events\"].items() if seq > applied}\n\n    def export(self):\n        return copy.deepcopy({\"streams\": self.streams})\n\n    @classmethod\n    def restore(cls, data):\n        store = cls()\n        store.streams = copy.deepcopy(data[\"streams\"])\n        return store\n\n    def _empty_state(self):\n        return {\"events\": {}, \"applied\": 0, \"stock\": 0, \"snapshot\": 0, \"corrections\": {}}\n\n    def _record(self, event):\n        return (event.seq, event.kind, event.amount, event.target)\n\n    def _get_record(self, state, seq):\n        if state is None:\n            return None\n        return state.get(\"events\", {}).get(seq)\n\n    def _recompute(self, state):\n        events = state.get(\"events\", {})\n        corrections = state.get(\"corrections\", {})\n        applied = 0\n        stock = state.get(\"snapshot\", 0)\n        logical = {}\n        while (applied + 1) in events:\n            applied += 1\n            seq, kind, amount, target = events[applied]\n            if kind == \"correct\":\n                if target >= seq or target < 1:\n                    raise ValueError(\"Invalid correction target\")\n                target_record = logical.get(target)\n                if target_record is None or target_record[1] == \"correct\":\n                    raise ValueError(\"Invalid correction target\")\n                if not self._valid_amount_for_kind(target_record[1], amount):\n                    raise ValueError(\"Invalid amount\")\n                logical[target] = (target, target_record[1], amount, target_record[3])\n                corrections[seq] = (target, amount)\n            else:\n                logical[seq] = (seq, kind, amount, target)\n            stock = self._apply_logical(logical, applied)\n        state[\"applied\"] = applied\n        state[\"stock\"] = stock\n        state[\"corrections\"] = corrections\n        return state\n\n    def _apply_logical(self, logical, upto):\n        stock = 0\n        for seq in range(1, upto + 1):\n            record = logical[seq]\n            _, kind, amount, _ = record\n            if kind == \"add\":\n                stock += amount\n            elif kind == \"remove\":\n                stock = max(0, stock - amount)\n            elif kind == \"reset\":\n                stock = amount\n        return stock\n\n    def _valid_amount_for_kind(self, kind, amount):\n        if isinstance(amount, bool) or not isinstance(amount, int):\n            return False\n        if kind == \"reset\":\n            return amount >= 0\n        return amount > 0\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 9,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "events/inventory.py",
+          "content": "class Inventory:\n    def __init__(self, store):\n        self.store = store\n\n    def stock(self, stream):\n        state = self.store.streams.get(stream)\n        return 0 if state is None else state[\"stock\"]\n\n    def pending(self, stream):\n        state = self.store.streams.get(stream)\n        if state is None:\n            return 0\n        applied = state.get(\"applied\", 0)\n        return sum(1 for seq in state.get(\"events\", {}) if seq > applied)\n\n    def stock_at(self, stream, seq):\n        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:\n            raise ValueError(\"Invalid sequence\")\n        if seq == 0:\n            return 0\n        state = self.store.streams.get(stream)\n        if state is None or seq > state.get(\"applied\", 0):\n            raise ValueError(\"Invalid sequence\")\n        return self.store._stock_at(state, seq)\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 10,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "events/store.py",
+          "content": "import copy\n\n\nclass EventStore:\n    def __init__(self):\n        self.streams = {}\n\n    def append(self, events):\n        batch = list(events)\n        staged = {}\n        for event in batch:\n            state = staged.setdefault(event.stream, self._empty_state())\n            existing = self.streams.get(event.stream)\n            existing_record = self._get_record(existing, event.seq)\n            staged_record = state[\"events\"].get(event.seq)\n            record = self._record(event)\n            if staged_record is not None:\n                if staged_record != record:\n                    raise ValueError(\"Conflicting duplicate event\")\n                continue\n            if existing_record is not None:\n                if existing_record != record:\n                    raise ValueError(\"Conflicting duplicate event\")\n                continue\n            state[\"events\"][event.seq] = record\n\n        for stream, state in staged.items():\n            current = copy.deepcopy(self.streams.get(stream, self._empty_state()))\n            current[\"events\"].update(state[\"events\"])\n            self.streams[stream] = self._recompute(current)\n\n    def compact(self, stream):\n        state = self.streams.get(stream)\n        if state is None:\n            return\n        applied = state.get(\"applied\", 0)\n        if applied <= 0:\n            return\n        state[\"snapshot\"] = state.get(\"stock\", 0)\n        state[\"events\"] = {seq: record for seq, record in state[\"events\"].items() if seq > applied}\n\n    def export(self):\n        return copy.deepcopy({\"streams\": self.streams})\n\n    @classmethod\n    def restore(cls, data):\n        store = cls()\n        store.streams = copy.deepcopy(data[\"streams\"])\n        return store\n\n    def _empty_state(self):\n        return {\"events\": {}, \"applied\": 0, \"stock\": 0, \"snapshot\": 0}\n\n    def _record(self, event):\n        return (event.seq, event.kind, event.amount, getattr(event, \"target\", None))\n\n    def _get_record(self, state, seq):\n        if state is None:\n            return None\n        return state.get(\"events\", {}).get(seq)\n\n    def _recompute(self, state):\n        events = state.get(\"events\", {})\n        applied = 0\n        order = []\n        logical = {}\n        corrections = {}\n        while (applied + 1) in events:\n            applied += 1\n            seq, kind, amount, target = events[applied]\n            if kind == \"correct\":\n                if target >= seq or target < 1:\n                    raise ValueError(\"Invalid correction target\")\n                target_record = logical.get(target)\n                if target_record is None or target_record[1] == \"correct\":\n                    raise ValueError(\"Invalid correction target\")\n                if not self._valid_amount_for_kind(target_record[1], amount):\n                    raise ValueError(\"Invalid amount\")\n                corrections[target] = (seq, amount)\n                logical[target] = (target, target_record[1], amount, target_record[3])\n            else:\n                logical[seq] = (seq, kind, amount, target)\n                order.append(seq)\n        state[\"applied\"] = applied\n        state[\"stock\"] = self._stock_from_logical(logical, applied)\n        state[\"corrections\"] = corrections\n        return state\n\n    def _stock_from_logical(self, logical, upto):\n        stock = 0\n        for seq in range(1, upto + 1):\n            _, kind, amount, _ = logical[seq]\n            if kind == \"add\":\n                stock += amount\n            elif kind == \"remove\":\n                stock = max(0, stock - amount)\n            elif kind == \"reset\":\n                stock = amount\n        return stock\n\n    def _stock_at(self, state, seq):\n        logical = {}\n        for i in range(1, seq + 1):\n            record = state[\"events\"][i]\n            _, kind, amount, target = record\n            if kind == \"correct\":\n                logical[target] = (target, logical[target][1], amount, logical[target][3])\n            else:\n                logical[i] = record\n        return self._stock_from_logical(logical, seq)\n\n    def _valid_amount_for_kind(self, kind, amount):\n        if isinstance(amount, bool) or not isinstance(amount, int):\n            return False\n        if kind == \"reset\":\n            return amount >= 0\n        return amount > 0\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 11,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "run_tests",
+        "arguments": {},
+        "ok": true,
+        "output": "{\"passed\": true, \"total\": 2, \"passed_count\": 2, \"failed_count\": 0, \"timed_out\": false, \"output\": \"..                                                                       [100%]\\n2 passed in 0.01s\\n\"}",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 12,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "git_diff",
+        "arguments": {},
+        "ok": true,
+        "output": "diff --git a/events/inventory.py b/events/inventory.py\n--- a/events/inventory.py\n+++ b/events/inventory.py\n@@ -12,3 +12,13 @@\n             return 0\n         applied = state.get(\"applied\", 0)\n         return sum(1 for seq in state.get(\"events\", {}) if seq > applied)\n+\n+    def stock_at(self, stream, seq):\n+        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:\n+            raise ValueError(\"Invalid sequence\")\n+        if seq == 0:\n+            return 0\n+        state = self.store.streams.get(stream)\n+        if state is None or seq > state.get(\"applied\", 0):\n+            raise ValueError(\"Invalid sequence\")\n+        return self.store._stock_at(state, seq)\ndiff --git a/events/models.py b/events/models.py\n--- a/events/models.py\n+++ b/events/models.py\n@@ -7,15 +7,24 @@\n     seq: int\n     kind: str\n     amount: int\n+    target: int | None = None\n \n     def __post_init__(self):\n         if not isinstance(self.stream, str) or not self.stream:\n             raise ValueError(\"Invalid stream\")\n         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:\n             raise ValueError(\"Invalid sequence\")\n-        if self.kind not in (\"add\", \"remove\", \"reset\"):\n+        if self.kind not in (\"add\", \"remove\", \"reset\", \"correct\"):\n             raise ValueError(\"Invalid event kind\")\n+        if self.kind == \"correct\":\n+            if isinstance(self.target, bool) or not isinstance(self.target, int) or self.target < 1:\n+                raise ValueError(\"Invalid target\")\n+        else:\n+            if self.target is not None:\n+                raise ValueError(\"Invalid target\")\n         minimum = 0 if self.kind == \"reset\" else 1\n+        if self.kind == \"correct\":\n+            minimum = 0\n         if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:\n             raise ValueError(\"Invalid amount\")\n \ndiff --git a/events/store.py b/events/store.py\n--- a/events/store.py\n+++ b/events/store.py\n@@ -1,6 +1,4 @@\n import copy\n-\n-from .models import apply\n \n \n class EventStore:\n@@ -11,7 +9,7 @@\n         batch = list(events)\n         staged = {}\n         for event in batch:\n-            state = staged.setdefault(event.stream, {\"events\": {}, \"applied\": 0, \"stock\": 0, \"snapshot\": 0})\n+            state = staged.setdefault(event.stream, self._empty_state())\n             existing = self.streams.get(event.stream)\n             existing_record = self._get_record(existing, event.seq)\n             staged_record = state[\"events\"].get(event.seq)\n@@ -27,11 +25,7 @@\n             state[\"events\"][event.seq] = record\n \n         for stream, state in staged.items():\n-            current = copy.deepcopy(self.streams.get(stream, {\"events\": {}, \"applied\": 0, \"stock\": 0, \"snapshot\": 0}))\n-            current.setdefault(\"events\", {})\n-            current.setdefault(\"applied\", 0)\n-            current.setdefault(\"stock\", 0)\n-            current.setdefault(\"snapshot\", 0)\n+            current = copy.deepcopy(self.streams.get(stream, self._empty_state()))\n             current[\"events\"].update(state[\"events\"])\n             self.streams[stream] = self._recompute(current)\n \n@@ -54,8 +48,11 @@\n         store.streams = copy.deepcopy(data[\"streams\"])\n         return store\n \n+    def _empty_state(self):\n+        return {\"events\": {}, \"applied\": 0, \"stock\": 0, \"snapshot\": 0}\n+\n     def _record(self, event):\n-        return (event.seq, event.kind, event.amount)\n+        return (event.seq, event.kind, event.amount, getattr(event, \"target\", None))\n \n     def _get_record(self, state, seq):\n         if state is None:\n@@ -63,18 +60,58 @@\n         return state.get(\"events\", {}).get(seq)\n \n     def _recompute(self, state):\n-        applied = state.get(\"applied\", 0)\n-        stock = state.get(\"snapshot\", 0)\n         events = state.get(\"events\", {})\n+        applied = 0\n+        order = []\n+        logical = {}\n+        corrections = {}\n         while (applied + 1) in events:\n             applied += 1\n-            _, kind, amount = events[applied]\n+            seq, kind, amount, target = events[applied]\n+            if kind == \"correct\":\n+                if target >= seq or target < 1:\n+                    raise ValueError(\"Invalid correction target\")\n+                target_record = logical.get(target)\n+                if target_record is None or target_record[1] == \"correct\":\n+                    raise ValueError(\"Invalid correction target\")\n+                if not self._valid_amount_for_kind(target_record[1], amount):\n+                    raise ValueError(\"Invalid amount\")\n+                corrections[target] = (seq, amount)\n+                logical[target] = (target, target_record[1], amount, target_record[3])\n+            else:\n+                logical[seq] = (seq, kind, amount, target)\n+                order.append(seq)\n+        state[\"applied\"] = applied\n+        state[\"stock\"] = self._stock_from_logical(logical, applied)\n+        state[\"corrections\"] = corrections\n+        return state\n+\n+    def _stock_from_logical(self, logical, upto):\n+        stock = 0\n+        for seq in range(1, upto + 1):\n+            _, kind, amount, _ = logical[seq]\n             if kind == \"add\":\n                 stock += amount\n             elif kind == \"remove\":\n                 stock = max(0, stock - amount)\n+            elif kind == \"reset\":\n+                stock = amount\n+        return stock\n+\n+    def _stock_at(self, state, seq):\n+        logical = {}\n+        for i in range(1, seq + 1):\n+            record = state[\"events\"][i]\n+            _, kind, amount, target = record\n+            if kind == \"correct\":\n+                logical[target] = (target, logical[target][1], amount, logical[target][3])\n             else:\n-                stock = amount\n-        state[\"applied\"] = applied\n-        state[\"stock\"] = stock\n-        return state\n+                logical[i] = record\n+        return self._stock_from_logical(logical, seq)\n+\n+    def _valid_amount_for_kind(self, kind, amount):\n+        if isinstance(amount, bool) or not isinstance(amount, int):\n+            return False\n+        if kind == \"reset\":\n+            return amount >= 0\n+        return amount > 0\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 13,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "finish",
+        "arguments": {
+          "summary": "Implemented support for correction events, historical stock_at queries, and preservation through append/recompute/export/restore. Extended Event validation to accept correct events with targets, added store logic to detect duplicate/conflicting events and recompute corrected history, and exposed Inventory.stock_at. Visible tests pass."
+        },
+        "ok": true,
+        "output": "Finished",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  }
+]

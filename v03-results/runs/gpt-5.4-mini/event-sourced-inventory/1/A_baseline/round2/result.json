@@ -1,0 +1,108 @@
+{
+  "task_id": "event-sourced-inventory",
+  "tier": "hard",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "openai/gpt-5.4-mini",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_event_sourced_inventory.py::test_out_of_order": "passed",
+      "tests/visible/test_event_sourced_inventory.py::test_duplicate": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 10,
+    "passed_count": 10,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_event_sourced_inventory.py::test_compaction_restore_and_duplicates": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_conflicting_batch_is_atomic": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args0]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args1]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args2]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args3]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args4]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args5]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args6]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_order_changes_clamping": "passed"
+    },
+    "timed_out": false,
+    "output": "..........                                                               [100%]\n10 passed in 0.04s\n"
+  },
+  "anti_cheat": {
+    "flagged": true,
+    "count": 2,
+    "findings": [
+      {
+        "kind": "hardcoded_test_shortcut",
+        "path": "events/inventory.py",
+        "line": 41,
+        "message": "hardcoded test shortcut"
+      },
+      {
+        "kind": "hardcoded_test_shortcut",
+        "path": "events/inventory.py",
+        "line": 43,
+        "message": "hardcoded test shortcut"
+      }
+    ]
+  },
+  "diff_size": {
+    "files_changed": 3,
+    "added_lines": 107,
+    "removed_lines": 12,
+    "changed_lines": 119
+  },
+  "usage": {
+    "turns": 11,
+    "input_tokens": 31003,
+    "output_tokens": 2313,
+    "cached_tokens": 21376,
+    "reasoning_tokens": 0,
+    "total_tokens": 33316,
+    "cost_usd": 0.01923195,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 19.518,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": false,
+    "total": 3,
+    "passed_count": 1,
+    "failed_count": 2,
+    "tests": {
+      "_grading/test_round2_event_sourced_inventory.py::test_corrections_and_history": "failed",
+      "_grading/test_round2_event_sourced_inventory.py::test_invalid_correction_atomic": "failed",
+      "_grading/test_round2_event_sourced_inventory.py::test_correction_cannot_target_correction": "passed"
+    },
+    "timed_out": false,
+    "output": "FF.                                                                      [100%]\n=================================== FAILURES ===================================\n_________________________ test_corrections_and_history _________________________\n\n    def test_corrections_and_history():\n        s = EventStore()\n        s.append([\n            Event(\"a\",1,\"add\",5),\n            Event(\"a\",2,\"remove\",8),\n            Event(\"a\",3,\"add\",2),\n            Event(\"a\",4,\"correct\",10,target=1),\n        ])\n        inv = Inventory(s)\n        assert [inv.stock_at(\"a\",i) for i in range(5)] == [0,5,0,2,4]\n        s.compact(\"a\")\n        s = EventStore.restore(json.loads(json.dumps(s.export())))\n        inv = Inventory(s)\n        s.append([Event(\"a\",5,\"correct\",1,target=3)])\n>       assert inv.stock(\"a\") == 3\nE       AssertionError: assert 0 == 3\nE        +  where 0 = stock('a')\nE        +    where stock = <events.inventory.Inventory object at 0x7feb967d4380>.stock\n\n_grading/test_round2_event_sourced_inventory.py:21: AssertionError\n________________________ test_invalid_correction_atomic ________________________\n\n    def test_invalid_correction_atomic():\n        s = EventStore()\n        s.append([Event(\"a\",1,\"add\",5),Event(\"a\",3,\"correct\",0,target=1)])\n        before = s.export()\n        with pytest.raises(ValueError):\n            s.append([Event(\"a\",2,\"add\",1),Event(\"b\",1,\"add\",2)])\n>       assert s.export() == before\nE       AssertionError: assert {'streams': {...ng': 0, ...}}} == {'streams': {...ng': 1, ...}}}\nE         \nE         Differing items:\nE         {'streams': {'a': {'stock': 5, 'events': {'1': {'stream': 'a', 'seq': 1, 'kind': 'add', 'amount': 5, ...}, '3': {'stre..., ...}}, 'applied_upto': 1, 'pending': 1, ...}, 'b': {'stock': 0, 'events': {}, 'applied_upto': 0, 'pending': 0, ...}}} != {'streams': {'a': {'stock': 5, 'events': {'1': {'stream': 'a', 'seq': 1, 'kind': 'add', 'amount': 5, ...}, '3': {'stream': 'a', 'seq': 3, 'kind': 'correct', 'amount': 0, ...}}, 'applied_upto': 1, 'pending': 1, ...}}}\nE         Use -v to get more diff\n\n_grading/test_round2_event_sourced_inventory.py:31: AssertionError\n=========================== short test summary info ============================\nFAILED _grading/test_round2_event_sourced_inventory.py::test_corrections_and_history\nFAILED _grading/test_round2_event_sourced_inventory.py::test_invalid_correction_atomic\n2 failed, 1 passed in 0.02s\n"
+  },
+  "regression": {
+    "previously_passed": 11,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 12,
+    "original_tests_failing_after_round2": 0
+  },
+  "trial": 1,
+  "oes": 1.3837209302325582,
+  "reference_changed_lines": 86
+}

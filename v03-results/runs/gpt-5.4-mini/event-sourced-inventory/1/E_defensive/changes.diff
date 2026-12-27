@@ -1,0 +1,172 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -10,4 +10,5 @@
+         state = self.store.streams.get(stream)
+         if state is None:
+             return 0
+-        return sum(1 for seq in state["events"] if int(seq) > state["version"])
++        # Pending events are those stored after the applied contiguous prefix.
++        return sum(1 for seq in state["events"] if seq > state["version"])
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -1,4 +1,5 @@
+ from dataclasses import dataclass
++
+ 
+ @dataclass(frozen=True)
+ class Event:
+@@ -8,6 +9,8 @@
+     amount: int
+ 
+     def __post_init__(self):
++        # Events are immutable and strictly validated so stores can safely
++        # use them as the canonical representation of an append request.
+         if not isinstance(self.stream, str) or not self.stream:
+             raise ValueError("Invalid stream")
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+@@ -18,12 +21,11 @@
+         if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
+             raise ValueError("Invalid amount")
+ 
++
+ def apply(stock, event):
+     if event.kind == "add":
+         return stock + event.amount
+     if event.kind == "remove":
++        # Removal is saturating: excess removals are discarded.
+         return max(0, stock - event.amount)
+-    return stock_reset(event)
+-
+-def stock_reset(event):
+     return event.amount
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -1,25 +1,117 @@
+ import json
+ from .models import Event, apply
+ 
++
+ class EventStore:
+     def __init__(self):
++        # Per-stream state keeps applied stock, compacted snapshot information,
++        # and an exact index of stored events for duplicate/conflict detection.
+         self.streams = {}
+ 
+     def append(self, events):
+-        for event in events:
+-            state = self.streams.setdefault(event.stream, {"stock":0,"version":0,"events":{},"seen":{}})
+-            state["stock"] = apply(state["stock"], event)
+-            state["version"] = max(state["version"], event.seq)
++        batch = list(events)
++        if not batch:
++            return
++
++        # Validate batch consistency first so the append is atomic.
++        per_key = {}
++        for event in batch:
++            if not isinstance(event, Event):
++                raise ValueError("Invalid event")
++            key = (event.stream, event.seq)
++            existing = per_key.get(key)
++            if existing is None:
++                per_key[key] = event
++            elif existing != event:
++                raise ValueError("Conflicting duplicate in batch")
++
++        # Check against stored history before mutating any state.
++        for event in per_key.values():
++            state = self.streams.get(event.stream)
++            if state is None:
++                continue
++            stored = state["events"].get(event.seq)
++            if stored is not None and stored != event:
++                raise ValueError("Conflicting duplicate event")
++
++        # Apply the batch atomically. We update stored event metadata even for
++        # out-of-order events so duplicates and conflicts can be recognized
++        # after compaction and restoration.
++        for event in batch:
++            state = self.streams.setdefault(
++                event.stream,
++                {"stock": 0, "version": 0, "events": {}, "seen": {}, "snapshot_seq": 0},
++            )
++            stored = state["events"].get(event.seq)
++            if stored is not None:
++                # Exact duplicate is ignored.
++                continue
++            state["events"][event.seq] = event
++            state["seen"][event.seq] = event
++            self._recompute_stream(state)
++
++    def _recompute_stream(self, state):
++        snapshot_seq = state.get("snapshot_seq", 0)
++        stock = state.get("snapshot_stock", 0)
++        version = snapshot_seq
++        for seq in sorted(state["events"]):
++            if seq <= snapshot_seq:
++                continue
++            if seq == version + 1:
++                stock = apply(stock, state["events"][seq])
++                version = seq
++            elif seq > version + 1:
++                break
++        state["stock"] = stock
++        state["version"] = version
+ 
+     def compact(self, stream):
+-        if stream in self.streams:
+-            self.streams[stream]["events"].clear()
++        state = self.streams.get(stream)
++        if state is None:
++            return
++        # Snapshot the applied prefix and drop payloads for applied events only.
++        snapshot_seq = state["version"]
++        state["snapshot_seq"] = snapshot_seq
++        state["snapshot_stock"] = state["stock"]
++        state["events"] = {seq: event for seq, event in state["events"].items() if seq > snapshot_seq}
+ 
+     def export(self):
+-        return {"streams":self.streams}
++        streams = {}
++        for stream, state in self.streams.items():
++            streams[stream] = {
++                "stock": state["stock"],
++                "version": state["version"],
++                "snapshot_seq": state.get("snapshot_seq", 0),
++                "snapshot_stock": state.get("snapshot_stock", 0),
++                "events": [
++                    {"stream": e.stream, "seq": e.seq, "kind": e.kind, "amount": e.amount}
++                    for e in state["events"].values()
++                ],
++                "seen": [
++                    {"stream": e.stream, "seq": e.seq, "kind": e.kind, "amount": e.amount}
++                    for e in state["seen"].values()
++                ],
++            }
++        return {"streams": streams}
+ 
+     @classmethod
+     def restore(cls, data):
+         store = cls()
+-        store.streams = data["streams"]
++        raw_streams = data.get("streams", {}) if isinstance(data, dict) else {}
++        for stream, state in raw_streams.items():
++            restored = {
++                "stock": state.get("stock", 0),
++                "version": state.get("version", 0),
++                "snapshot_seq": state.get("snapshot_seq", 0),
++                "snapshot_stock": state.get("snapshot_stock", 0),
++                "events": {},
++                "seen": {},
++            }
++            for item in state.get("events", []):
++                event = Event(item["stream"], item["seq"], item["kind"], item["amount"])
++                restored["events"][event.seq] = event
++            for item in state.get("seen", []):
++                event = Event(item["stream"], item["seq"], item["kind"], item["amount"])
++                restored["seen"][event.seq] = event
++            store.streams[stream] = restored
+         return store

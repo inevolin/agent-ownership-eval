@@ -2,17 +2,22 @@
   "days": {
     "2026-12-27": {
       "mini_nano": {
-        "used": 0,
+        "used": 1451944,
         "reservations": {},
-        "by_model": {},
-        "calls": 0,
+        "by_model": {
+          "openai/gpt-5.4-nano": 721213,
+          "openai/gpt-5.4-mini": 730731
+        },
+        "calls": 477,
         "uncertain_calls": 0
       },
       "standard": {
-        "used": 0,
+        "used": 125838,
         "reservations": {},
-        "by_model": {},
-        "calls": 0,
+        "by_model": {
+          "openai/gpt-5.4": 125838
+        },
+        "calls": 55,
         "uncertain_calls": 0
       }
     }

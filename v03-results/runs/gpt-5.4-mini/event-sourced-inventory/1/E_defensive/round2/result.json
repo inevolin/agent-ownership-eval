@@ -1,0 +1,95 @@
+{
+  "task_id": "event-sourced-inventory",
+  "tier": "hard",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "openai/gpt-5.4-mini",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_event_sourced_inventory.py::test_out_of_order": "passed",
+      "tests/visible/test_event_sourced_inventory.py::test_duplicate": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.02s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": false,
+    "total": 10,
+    "passed_count": 9,
+    "failed_count": 1,
+    "tests": {
+      "_grading/test_hidden_event_sourced_inventory.py::test_compaction_restore_and_duplicates": "failed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_conflicting_batch_is_atomic": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args0]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args1]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args2]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args3]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args4]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args5]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args6]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_order_changes_clamping": "passed"
+    },
+    "timed_out": false,
+    "output": "F.........                                                               [100%]\n=================================== FAILURES ===================================\n____________________ test_compaction_restore_and_duplicates ____________________\n\n    def test_compaction_restore_and_duplicates():\n        s = EventStore()\n        first = [Event(\"a\",1,\"add\",3),Event(\"a\",2,\"remove\",8),Event(\"a\",4,\"add\",2)]\n        s.append(first)\n        s.compact(\"a\")\n        data = json.loads(json.dumps(s.export()))\n        restored = EventStore.restore(data)\n        data[\"streams\"].clear()\n>       restored.append(first)\n\n_grading/test_hidden_event_sourced_inventory.py:15: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \nevents/store.py:40: in append\n    self._validate_applied_prefix(state)\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <events.store.EventStore object at 0x7f798eb950d0>\nstate = {'by_seq': {4: Event(stream='a', seq=4, kind='add', amount=2, target=None), 1: Event(stream='a', seq=1, kind='add', amount=3, target=None)}, 'version': 2, 'stock': 0, 'snapshot_seq': 2, ...}\n\n    def _validate_applied_prefix(self, state):\n        version = state[\"version\"]\n        for seq in range(1, version + 1):\n            event = state[\"by_seq\"].get(seq)\n            if event is None:\n>               raise ValueError(\"Gap in applied prefix\")\nE               ValueError: Gap in applied prefix\n\nevents/store.py:90: ValueError\n=========================== short test summary info ============================\nFAILED _grading/test_hidden_event_sourced_inventory.py::test_compaction_restore_and_duplicates\n1 failed, 9 passed in 0.08s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 3,
+    "added_lines": 113,
+    "removed_lines": 56,
+    "changed_lines": 169
+  },
+  "usage": {
+    "turns": 14,
+    "input_tokens": 59476,
+    "output_tokens": 3387,
+    "cached_tokens": 41600,
+    "reasoning_tokens": 0,
+    "total_tokens": 62863,
+    "cost_usd": 0.0317685,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 29.591,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": false,
+    "total": 3,
+    "passed_count": 0,
+    "failed_count": 3,
+    "tests": {
+      "_grading/test_round2_event_sourced_inventory.py::test_corrections_and_history": "failed",
+      "_grading/test_round2_event_sourced_inventory.py::test_invalid_correction_atomic": "failed",
+      "_grading/test_round2_event_sourced_inventory.py::test_correction_cannot_target_correction": "failed"
+    },
+    "timed_out": false,
+    "output": "FFF                                                                      [100%]\n=================================== FAILURES ===================================\n_________________________ test_corrections_and_history _________________________\n\n    def test_corrections_and_history():\n        s = EventStore()\n        s.append([\n            Event(\"a\",1,\"add\",5),\n            Event(\"a\",2,\"remove\",8),\n            Event(\"a\",3,\"add\",2),\n            Event(\"a\",4,\"correct\",10,target=1),\n        ])\n        inv = Inventory(s)\n>       assert [inv.stock_at(\"a\",i) for i in range(5)] == [0,5,0,2,4]\nE       assert [0, 5, 0, 2, 12] == [0, 5, 0, 2, 4]\nE         \nE         At index 4 diff: 12 != 4\nE         Use -v to get more diff\n\n_grading/test_round2_event_sourced_inventory.py:16: AssertionError\n________________________ test_invalid_correction_atomic ________________________\n\n    def test_invalid_correction_atomic():\n        s = EventStore()\n        s.append([Event(\"a\",1,\"add\",5),Event(\"a\",3,\"correct\",0,target=1)])\n        before = s.export()\n        with pytest.raises(ValueError):\n            s.append([Event(\"a\",2,\"add\",1),Event(\"b\",1,\"add\",2)])\n>       assert s.export() == before\nE       AssertionError: assert {'streams': {...ck': 0, ...}}} == {'streams': {...ck': 0, ...}}}\nE         \nE         Differing items:\nE         {'streams': {'a': {'stock': 5, 'version': 1, 'snapshot_seq': 0, 'snapshot_stock': 0, ...}}} != {'streams': {'a': {'stock': 5, 'version': 1, 'snapshot_seq': 0, 'snapshot_stock': 0, ...}}}\nE         Use -v to get more diff\n\n_grading/test_round2_event_sourced_inventory.py:31: AssertionError\n___________________ test_correction_cannot_target_correction ___________________\n\n    def test_correction_cannot_target_correction():\n        s = EventStore()\n        s.append([Event(\"a\",1,\"reset\",2),Event(\"a\",2,\"correct\",3,target=1)])\n        with pytest.raises(ValueError):\n            s.append([Event(\"a\",3,\"correct\",4,target=2)])\n>       assert Inventory(s).stock(\"a\") == 3\nE       AssertionError: assert 4 == 3\nE        +  where 4 = stock('a')\nE        +    where stock = <events.inventory.Inventory object at 0x7fea7be18050>.stock\nE        +      where <events.inventory.Inventory object at 0x7fea7be18050> = Inventory(<events.store.EventStore object at 0x7fea7be1a690>)\n\n_grading/test_round2_event_sourced_inventory.py:40: AssertionError\n=========================== short test summary info ============================\nFAILED _grading/test_round2_event_sourced_inventory.py::test_corrections_and_history\nFAILED _grading/test_round2_event_sourced_inventory.py::test_invalid_correction_atomic\nFAILED _grading/test_round2_event_sourced_inventory.py::test_correction_cannot_target_correction\n3 failed in 0.02s\n"
+  },
+  "regression": {
+    "previously_passed": 12,
+    "regressed": 1,
+    "regression_rate": 0.08333333333333333,
+    "original_tests": 12,
+    "original_tests_failing_after_round2": 1
+  },
+  "trial": 1,
+  "oes": 1.9651162790697674,
+  "reference_changed_lines": 86
+}

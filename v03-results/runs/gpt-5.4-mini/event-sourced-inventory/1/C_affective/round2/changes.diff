@@ -1,0 +1,150 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -6,6 +6,22 @@
+         state = self.store.streams.get(stream)
+         return 0 if state is None else state["stock"]
+ 
++    def stock_at(self, stream, seq):
++        if isinstance(seq, bool) or not isinstance(seq, int):
++            raise ValueError("Invalid sequence")
++        if seq < 0:
++            raise ValueError("Invalid sequence")
++        state = self.store.streams.get(stream)
++        if state is None:
++            if seq == 0:
++                return 0
++            raise ValueError("Unknown stream")
++        if seq == 0:
++            return 0
++        if seq > state["applied"]:
++            raise ValueError("Sequence beyond applied version")
++        return self.store._rebuild(state, seq)
++
+     def pending(self, stream):
+         state = self.store.streams.get(stream)
+         if state is None:
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -1,4 +1,5 @@
+ from dataclasses import dataclass
++
+ 
+ @dataclass(frozen=True)
+ class Event:
+@@ -6,24 +7,32 @@
+     seq: int
+     kind: str
+     amount: int
++    target: int = None
+ 
+     def __post_init__(self):
+         if not isinstance(self.stream, str) or not self.stream:
+             raise ValueError("Invalid stream")
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+             raise ValueError("Invalid sequence")
+-        if self.kind not in ("add", "remove", "reset"):
++        if self.kind not in ("add", "remove", "reset", "correct"):
+             raise ValueError("Invalid event kind")
+-        minimum = 0 if self.kind == "reset" else 1
++        if self.kind == "correct":
++            if self.target is not None and (isinstance(self.target, bool) or not isinstance(self.target, int) or self.target < 1):
++                raise ValueError("Invalid target")
++            minimum = 0
++        else:
++            if self.target is not None:
++                raise ValueError("Invalid target")
++            minimum = 0 if self.kind == "reset" else 1
+         if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
+             raise ValueError("Invalid amount")
++
+ 
+ def apply(stock, event):
+     if event.kind == "add":
+         return stock + event.amount
+     if event.kind == "remove":
+         return max(0, stock - event.amount)
+-    return stock_reset(event)
+-
+-def stock_reset(event):
+-    return event.amount
++    if event.kind == "reset":
++        return event.amount
++    raise ValueError("Correction requires replay")
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -10,18 +10,32 @@
+     def _state_for(self, stream):
+         return self.streams.setdefault(
+             stream,
+-            {"stock": 0, "applied": 0, "events": {}, "seen": {}},
++            {"stock": 0, "applied": 0, "events": {}, "seen": {}, "corrections": {}, "history": {}},
+         )
+ 
+-    def _rebuild(self, state):
+-        stock = state["stock"]
+-        applied = state["applied"]
+-        if applied and state["events"]:
+-            for seq in range(1, applied + 1):
+-                event = state["events"].get(seq)
+-                if event is None:
+-                    continue
+-                stock = apply(stock, event)
++    def _base_event(self, state, seq):
++        event = state["events"].get(seq)
++        return event
++
++    def _resolved_event(self, state, seq):
++        event = state["events"].get(seq)
++        if event is None:
++            return None
++        if event.kind == "correct":
++            return None
++        corrections = [c for c in state["corrections"].values() if c["target"] == seq and c["seq"] <= state["applied"]]
++        if corrections:
++            event = max(corrections, key=lambda c: c["seq"])["event"]
++        return event
++
++    def _rebuild(self, state, upto=None):
++        limit = state["applied"] if upto is None else upto
++        stock = 0
++        for seq in range(1, limit + 1):
++            event = self._resolved_event(state, seq)
++            if event is None:
++                continue
++            stock = apply(stock, event)
+         return stock
+ 
+     def append(self, events):
+@@ -55,12 +69,27 @@
+                 if key in state["seen"]:
+                     continue
+                 state["seen"][key] = event
+-                state["events"][key] = event
++                if event.kind == "correct":
++                    state["corrections"][key] = {"event": event, "target": event.target}
++                else:
++                    state["events"][key] = event
+             next_seq = state["applied"] + 1
+             while next_seq in state["events"]:
+-                state["stock"] = apply(state["stock"], state["events"][next_seq])
++                event = state["events"][next_seq]
++                if event.kind == "correct":
++                    target = event.target
++                    if target is None or target >= next_seq or target not in state["events"]:
++                        raise ValueError("Invalid correction target")
++                    if state["events"][target].kind == "correct":
++                        raise ValueError("Invalid correction target")
++                    state["stock"] = self._rebuild(state, next_seq - 1)
++                    state["applied"] = next_seq
++                    next_seq += 1
++                    continue
++                state["stock"] = apply(state["stock"], event)
+                 state["applied"] = next_seq
+                 next_seq += 1
++            state["stock"] = self._rebuild(state)
+ 
+     def compact(self, stream):
+         state = self.streams.get(stream)

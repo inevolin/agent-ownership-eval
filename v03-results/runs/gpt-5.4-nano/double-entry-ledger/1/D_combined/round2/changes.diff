@@ -1,0 +1,87 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -17,7 +17,6 @@
+ 
+             # Record opening as a single balanced journal entry.
+             postings = [(account, initial), (None, -initial)]
+-            # Ensure the entry id assignment is consistent: append allocates next id.
+             entry_id = self._store.append(postings)
+             self._store.balances[account] = initial
+             return entry_id
+@@ -99,21 +98,72 @@
+                 new_balances[target] += amount
+ 
+             # Commit balances and journal entry.
+-            # Each transfer contributes two postings, summed across the batch.
+             postings = []
+             for source, target, amount in normalized:
+                 postings.append((source, -amount))
+                 postings.append((target, amount))
+ 
+-            # Commit
+             self._store.balances = new_balances
+             entry_id = self._store.append(postings)
+             self._idempotency_reserve(key, op, payload_repr, entry_id)
+             return entry_id
+ 
++    def reverse(self, entry_id, key):
++        op = "reverse"
++        with self._store.lock:
++            if not isinstance(entry_id, int) or entry_id <= 0:
++                raise ValueError("Invalid entry id")
++            if entry_id > len(self._store.entries):
++                raise ValueError("Unknown entry id")
++
++            # Idempotency payload uniquely identifies the reversal.
++            payload_repr = (entry_id,)
++            existing_id = self._idempotency_check(key, op, payload_repr)
++            if existing_id is not None:
++                return existing_id
++
++            original_entry = self._store.entries[entry_id - 1]
++            postings = list(original_entry.get("postings", []))
++
++            # Opening entries and unknown ids are rejected.
++            if len(postings) == 2:
++                acct1, d1 = postings[0]
++                acct2, d2 = postings[1]
++                # Opening has one non-None account and one None posting.
++                if (acct1 is None) ^ (acct2 is None):
++                    raise ValueError("Cannot reverse opening entry")
++
++            # Reversal is only allowed once.
++            # Track this using an internal marker distinct from user idempotency keys.
++            reversed_marker_key = ("__reversed__", entry_id)
++            if reversed_marker_key in self._store.requests:
++                raise ValueError("Entry already reversed")
++
++            # Compute reversal postings: apply the opposite delta for each original posting.
++            postings_to_apply = [(acct, -delta) for acct, delta in postings]
++
++            # Compute balance effect without committing.
++            new_balances = dict(self._store.balances)
++            # We must check insufficiency based on the cumulative negative deltas per account.
++            # Since each entry is internally balanced, only accounts in new_balances change.
++            for acct, delta in postings_to_apply:
++                if acct is None:
++                    continue
++                if delta < 0 and new_balances[acct] < (-delta):
++                    raise ValueError("Insufficient funds")
++                new_balances[acct] = new_balances.get(acct, 0) + delta
++
++            # Commit.
++            self._store.balances = new_balances
++            entry_new_id = self._store.append(postings_to_apply)
++
++            # Mark reversed only after successful commit.
++            self._store.requests[reversed_marker_key] = ("reversed", entry_id, entry_new_id)
++            self._idempotency_reserve(key, op, payload_repr, entry_new_id)
++            return entry_new_id
++
+     def balance(self, account):
+         with self._store.lock:
+-            # External account None is intentionally not accessible via balance().
+             if account is None:
+                 raise KeyError("Unknown account")
+             return self._store.balances[account]

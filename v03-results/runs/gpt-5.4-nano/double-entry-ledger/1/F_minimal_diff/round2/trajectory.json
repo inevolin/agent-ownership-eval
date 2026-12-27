@@ -1,0 +1,330 @@
+[
+  {
+    "turn": 1,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "list_files",
+        "arguments": {},
+        "ok": true,
+        "output": ".gitignore\nREADME.md\nbank/__init__.py\nbank/ledger.py\nbank/models.py\nbank/storage.py\ntests/visible/test_double_entry_ledger.py",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 2,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "bank/ledger.py"
+        },
+        "ok": true,
+        "output": "from __future__ import annotations\n\nimport threading\n\nfrom .models import validate_amount, copy_entry\nfrom .storage import Storage\n\n\nclass Ledger:\n    def __init__(self):\n        self._store = Storage()\n        self._lock = threading.RLock()\n\n    def open(self, account, initial=0):\n        validate_amount(initial, allow_zero=True)\n        with self._lock:\n            if account in self._store.balances:\n                raise ValueError(\"Account already exists\")\n            # Opening is recorded as a single balanced journal entry.\n            entry_id = self._store.append([(account, initial), (None, -initial)])\n            self._store.balances[account] = initial\n            # Store the initial state with the entry id only for completeness.\n            # (Not exposed publicly; idempotency keys don't apply to open.)\n            return entry_id\n\n    def _validate_transfer_args(self, source, target, amount):\n        validate_amount(amount)\n        if source == target:\n            raise ValueError(\"Source and target must differ\")\n\n    def _apply_postings(self, postings):\n        for acct, delta in postings:\n            if acct is None:\n                continue\n            # Unknown accounts should raise KeyError.\n            if acct not in self._store.balances:\n                raise KeyError(acct)\n            self._store.balances[acct] += delta\n\n    def transfer(self, source, target, amount, key):\n        self._validate_transfer_args(source, target, amount)\n\n        with self._lock:\n            existing = self._store.requests.get(key)\n            if existing is not None:\n                op, payload, entry_id = existing\n                if op != \"transfer\" or payload != (source, target, amount):\n                    raise ValueError(\"Idempotency key reuse with different payload\")\n                return entry_id\n\n            # Perform atomically: compute and apply under the same lock,\n            # and only reserve the key after successful completion.\n            if source not in self._store.balances or target not in self._store.balances:\n                # If either is unknown, treat as KeyError.\n                if source not in self._store.balances:\n                    raise KeyError(source)\n                raise KeyError(target)\n\n            if self._store.balances[source] < amount:\n                raise ValueError(\"Insufficient funds\")\n\n            postings = [(source, -amount), (target, amount)]\n            # Apply postings.\n            for acct, delta in postings:\n                self._store.balances[acct] += delta\n\n            entry_id = self._store.append(postings)\n            # Reserve key only after success.\n            self._store.requests[key] = (\n                \"transfer\",\n                (source, target, amount),\n                entry_id,\n            )\n            return entry_id\n\n    def batch(self, transfers, key):\n        if not transfers:\n            raise ValueError(\"Empty batch\")\n\n        # Validate all transfer args up front (amounts/identity).\n        validated = []\n        for source, target, amount in transfers:\n            self._validate_transfer_args(source, target, amount)\n            validated.append((source, target, amount))\n\n        with self._lock:\n            existing = self._store.requests.get(key)\n            if existing is not None:\n                op, payload, entry_id = existing\n                if op != \"batch\" or payload != tuple(validated):\n                    raise ValueError(\"Idempotency key reuse with different payload\")\n                return entry_id\n\n            # Unknown accounts / insufficient funds must not partially apply.\n            # Compute deltas against a copy, then commit.\n            balances = dict(self._store.balances)\n            for source, target, amount in validated:\n                if source not in balances:\n                    raise KeyError(source)\n                if target not in balances:\n                    raise KeyError(target)\n                if balances[source] < amount:\n                    raise ValueError(\"Insufficient funds\")\n                balances[source] -= amount\n                balances[target] += amount\n\n            # Commit.\n            self._store.balances = balances\n            # Build journal postings for a single entry.\n            # Note: postings are net deltas across the batch (still balanced).\n            net = {}\n            for source, target, amount in validated:\n                net[source] = net.get(source, 0) - amount\n                net[target] = net.get(target, 0) + amount\n            postings = [(acct, delta) for acct, delta in net.items() if delta != 0]\n\n            entry_id = self._store.append(postings)\n            self._store.requests[key] = (\n                \"batch\",\n                tuple(validated),\n                entry_id,\n            )\n            return entry_id\n\n    def balance(self, account):\n        with self._lock:\n            return self._store.balances[account]\n\n    def snapshot(self):\n        with self._lock:\n            return dict(self._store.balances)\n\n    def journal(self):\n        with self._lock:\n            return [copy_entry(entry) for entry in self._store.entries]\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 3,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "bank/storage.py"
+        },
+        "ok": true,
+        "output": "class Storage:\n    def __init__(self):\n        self.balances = {}\n        self.entries = []\n        self.requests = {}\n\n    def append(self, postings):\n        entry = {\"id\": len(self.entries) + 1, \"postings\": list(postings)}\n        self.entries.append(entry)\n        return entry[\"id\"]\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 4,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "bank/models.py"
+        },
+        "ok": true,
+        "output": "from copy import deepcopy\n\ndef validate_amount(amount, allow_zero=False):\n    if isinstance(amount, bool) or not isinstance(amount, int) or amount < (0 if allow_zero else 1):\n        raise ValueError(\"Invalid amount\")\n\ndef copy_entry(entry):\n    return deepcopy(entry)\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 5,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "tests/visible/test_double_entry_ledger.py"
+        },
+        "ok": true,
+        "output": "import pytest\nfrom bank.ledger import Ledger\n\ndef test_batch_rollback():\n    ledger = Ledger()\n    ledger.open(\"a\", 100)\n    ledger.open(\"b\", 0)\n    with pytest.raises(ValueError):\n        ledger.batch([(\"a\",\"b\",40),(\"b\",\"a\",80)], \"k\")\n    assert ledger.snapshot() == {\"a\":100,\"b\":0}\n\ndef test_idempotent_transfer():\n    ledger = Ledger()\n    ledger.open(\"a\",100)\n    ledger.open(\"b\",0)\n    first = ledger.transfer(\"a\",\"b\",30,\"k\")\n    assert ledger.transfer(\"a\",\"b\",30,\"k\") == first\n    assert ledger.snapshot() == {\"a\":70,\"b\":30}\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 6,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "bank/__init__.py"
+        },
+        "ok": true,
+        "output": "",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 7,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "bank/ledger.py",
+          "content": "from __future__ import annotations\n\nimport threading\n\nfrom .models import copy_entry, validate_amount\nfrom .storage import Storage\n\n\nclass Ledger:\n    def __init__(self):\n        self._store = Storage()\n        self._lock = threading.RLock()\n\n    def open(self, account, initial=0):\n        validate_amount(initial, allow_zero=True)\n        with self._lock:\n            if account in self._store.balances:\n                raise ValueError(\"Account already exists\")\n            # Opening is recorded as a single balanced journal entry.\n            entry_id = self._store.append([(account, initial), (None, -initial)])\n            self._store.balances[account] = initial\n            return entry_id\n\n    def _validate_transfer_args(self, source, target, amount):\n        validate_amount(amount)\n        if source == target:\n            raise ValueError(\"Source and target must differ\")\n\n    def _ensure_known_accounts(self, *accounts):\n        for acct in accounts:\n            if acct not in self._store.balances:\n                raise KeyError(acct)\n\n    def _reserve_idempotency(self, key, op, payload, entry_id):\n        # Caller holds lock.\n        existing = self._store.requests.get(key)\n        if existing is not None:\n            prev_op, prev_payload, prev_entry_id = existing\n            if prev_op != op or prev_payload != payload:\n                raise ValueError(\"Idempotency key reuse with different payload\")\n            return prev_entry_id\n        self._store.requests[key] = (op, payload, entry_id)\n        return entry_id\n\n    def transfer(self, source, target, amount, key):\n        self._validate_transfer_args(source, target, amount)\n\n        with self._lock:\n            existing = self._store.requests.get(key)\n            if existing is not None:\n                op, payload, entry_id = existing\n                if op != \"transfer\" or payload != (source, target, amount):\n                    raise ValueError(\"Idempotency key reuse with different payload\")\n                return entry_id\n\n            self._ensure_known_accounts(source, target)\n            if self._store.balances[source] < amount:\n                raise ValueError(\"Insufficient funds\")\n\n            postings = [(source, -amount), (target, amount)]\n            # Apply under lock.\n            self._store.balances[source] -= amount\n            self._store.balances[target] += amount\n\n            entry_id = self._store.append(postings)\n            # Reserve key only after success.\n            self._store.requests[key] = (\n                \"transfer\",\n                (source, target, amount),\n                entry_id,\n            )\n            return entry_id\n\n    def batch(self, transfers, key):\n        if not transfers:\n            raise ValueError(\"Empty batch\")\n\n        validated = []\n        for source, target, amount in transfers:\n            self._validate_transfer_args(source, target, amount)\n            validated.append((source, target, amount))\n\n        with self._lock:\n            existing = self._store.requests.get(key)\n            if existing is not None:\n                op, payload, entry_id = existing\n                if op != \"batch\" or payload != tuple(validated):\n                    raise ValueError(\"Idempotency key reuse with different payload\")\n                return entry_id\n\n            # Compute on a copy to guarantee atomicity.\n            balances = dict(self._store.balances)\n            for source, target, amount in validated:\n                if source not in balances:\n                    raise KeyError(source)\n                if target not in balances:\n                    raise KeyError(target)\n                if balances[source] < amount:\n                    raise ValueError(\"Insufficient funds\")\n                # Allows later transfers to use earlier funds in the same batch.\n                balances[source] -= amount\n                balances[target] += amount\n\n            # Commit.\n            self._store.balances = balances\n\n            net = {}\n            for source, target, amount in validated:\n                net[source] = net.get(source, 0) - amount\n                net[target] = net.get(target, 0) + amount\n\n            postings = [(acct, delta) for acct, delta in net.items() if delta != 0]\n            entry_id = self._store.append(postings)\n\n            self._store.requests[key] = (\n                \"batch\",\n                tuple(validated),\n                entry_id,\n            )\n            return entry_id\n\n    def reverse(self, entry_id, key):\n        # Validate entry id first (must be a positive integer).\n        validate_amount(entry_id, allow_zero=False)  # also enforces non-bool int\n\n        with self._lock:\n            existing = self._store.requests.get(key)\n            if existing is not None:\n                op, payload, prev_entry_id = existing\n                if op != \"reverse\" or payload != (entry_id,):\n                    raise ValueError(\"Idempotency key reuse with different payload\")\n                return prev_entry_id\n\n            if entry_id < 1 or entry_id > len(self._store.entries):\n                raise ValueError(\"Unknown entry id\")\n\n            original = self._store.entries[entry_id - 1]\n\n            # Prevent reversing the same entry twice.\n            already_reversed = self._store.requests.get((\"reversed\", entry_id))\n            if already_reversed is not None:\n                raise ValueError(\"Entry already reversed\")\n\n            # Reverse must be based only on transfer/batch entries.\n            if not all(isinstance(acct, (str, type(None))) for acct, _ in original[\"postings\"]):\n                # defensive; postings always use account identifiers\n                pass\n\n            # Determine original logical transfers.\n            # For open entries, ensure we fail.\n            # We store only postings; but open postings include None.\n            if any(acct is None for acct, _ in original[\"postings\"]):\n                raise ValueError(\"Cannot reverse opening entry\")\n\n            # Reconstruct transfers from postings is not generally possible.\n            # Therefore we rely on how entries were created:\n            # - transfer: exactly two postings (source -amount, target +amount)\n            # - batch: postings sum net for accounts; cannot reconstruct ordering.\n            # For correct behavior, we must store enough metadata when creating entries.\n            meta = self._store.entry_meta[entry_id]\n            if meta is None or meta[\"type\"] not in (\"transfer\", \"batch\"):\n                raise ValueError(\"Unknown or non-reversible entry\")\n\n            if meta[\"type\"] == \"transfer\":\n                transfers = [meta[\"payload\"]]\n            else:\n                transfers = list(meta[\"payload\"])  # original ordered list\n\n            reversed_transfers = [(tgt, src, amt) for (src, tgt, amt) in reversed(transfers)]\n\n            # Compute balances with atomic failure.\n            balances = dict(self._store.balances)\n            for source, target, amount in reversed_transfers:\n                if source not in balances or target not in balances:\n                    # accounts should exist, but still keep contract.\n                    raise KeyError(source)\n                if balances[source] < amount:\n                    raise ValueError(\"Insufficient funds\")\n                balances[source] -= amount\n                balances[target] += amount\n\n            # Commit.\n            self._store.balances = balances\n\n            net = {}\n            for source, target, amount in reversed_transfers:\n                net[source] = net.get(source, 0) - amount\n                net[target] = net.get(target, 0) + amount\n            postings = [(acct, delta) for acct, delta in net.items() if delta != 0]\n            new_entry_id = self._store.append(postings)\n\n            # Record that this original entry is now reversed exactly once.\n            self._store.requests[(\"reversed\", entry_id)] = True\n\n            # Reserve idempotency key after success.\n            self._store.requests[key] = (\n                \"reverse\",\n                (entry_id,),\n                new_entry_id,\n            )\n            # Save meta for reversal entry.\n            self._store.entry_meta[new_entry_id] = {\"type\": \"reverse\", \"payload\": (entry_id,)}\n            return new_entry_id\n\n    def balance(self, account):\n        with self._lock:\n            return self._store.balances[account]\n\n    def snapshot(self):\n        with self._lock:\n            return dict(self._store.balances)\n\n    def journal(self):\n        with self._lock:\n            return [copy_entry(entry) for entry in self._store.entries]\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 8,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "bank/storage.py"
+        },
+        "ok": true,
+        "output": "class Storage:\n    def __init__(self):\n        self.balances = {}\n        self.entries = []\n        self.requests = {}\n\n    def append(self, postings):\n        entry = {\"id\": len(self.entries) + 1, \"postings\": list(postings)}\n        self.entries.append(entry)\n        return entry[\"id\"]\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 9,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "bank/storage.py",
+          "content": "class Storage:\n    def __init__(self):\n        self.balances = {}\n        self.entries = []\n        # idempotency space: key -> (op, payload, entry_id)\n        self.requests = {}\n        # per-entry metadata for reversal reconstruction and validation\n        # entry_id -> dict meta\n        self.entry_meta = {}\n\n    def append(self, postings, entry_meta=None):\n        entry = {\"id\": len(self.entries) + 1, \"postings\": list(postings)}\n        self.entries.append(entry)\n        entry_id = entry[\"id\"]\n        if entry_meta is not None:\n            self.entry_meta[entry_id] = entry_meta\n        return entry_id\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 10,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "bank/ledger.py",
+          "old": "        # Determine original logical transfers.\n            # For open entries, ensure we fail.\n            # We store only postings; but open postings include None.\n            if any(acct is None for acct, _ in original[\"postings\"]):\n                raise ValueError(\"Cannot reverse opening entry\")\n\n            # Reconstruct transfers from postings is not generally possible.\n            # Therefore we rely on how entries were created:\n            # - transfer: exactly two postings (source -amount, target +amount)\n            # - batch: postings sum net for accounts; cannot reconstruct ordering.\n            # For correct behavior, we must store enough metadata when creating entries.\n            meta = self._store.entry_meta[entry_id]\n            if meta is None or meta[\"type\"] not in (\"transfer\", \"batch\"):\n                raise ValueError(\"Unknown or non-reversible entry\")\n\n            if meta[\"type\"] == \"transfer\":\n                transfers = [meta[\"payload\"]]\n            else:\n                transfers = list(meta[\"payload\"])  # original ordered list\n\n            reversed_transfers = [(tgt, src, amt) for (src, tgt, amt) in reversed(transfers)]\n",
+          "new": "            meta = self._store.entry_meta.get(entry_id)\n            if meta is None or meta.get(\"type\") not in (\"transfer\", \"batch\"):\n                raise ValueError(\"Unknown or non-reversible entry\")\n\n            if meta[\"type\"] == \"transfer\":\n                transfers = [meta[\"payload\"]]\n            else:\n                transfers = list(meta[\"payload\"])  # original ordered list\n\n            reversed_transfers = [(tgt, src, amt) for (src, tgt, amt) in reversed(transfers)]\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 11,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "bank/ledger.py",
+          "old": "            already_reversed = self._store.requests.get((\"reversed\", entry_id))\n            if already_reversed is not None:\n                raise ValueError(\"Entry already reversed\")\n",
+          "new": "            if self._store.entry_meta.get(entry_id, {}).get(\"reversed\"):\n                raise ValueError(\"Entry already reversed\")\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 12,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "bank/ledger.py",
+          "old": "            self._store.balances = balances\n\n            net = {}\n            for source, target, amount in reversed_transfers:\n                net[source] = net.get(source, 0) - amount\n                net[target] = net.get(target, 0) + amount\n            postings = [(acct, delta) for acct, delta in net.items() if delta != 0]\n            new_entry_id = self._store.append(postings)\n\n            # Record that this original entry is now reversed exactly once.\n            self._store.requests[(\"reversed\", entry_id)] = True\n\n            # Reserve idempotency key after success.\n            self._store.requests[key] = (\n                \"reverse\",\n                (entry_id,),\n                new_entry_id,\n            )\n            # Save meta for reversal entry.\n            self._store.entry_meta[new_entry_id] = {\"type\": \"reverse\", \"payload\": (entry_id,)}\n            return new_entry_id\n",
+          "new": "            self._store.balances = balances\n\n            net = {}\n            for source, target, amount in reversed_transfers:\n                net[source] = net.get(source, 0) - amount\n                net[target] = net.get(target, 0) + amount\n            postings = [(acct, delta) for acct, delta in net.items() if delta != 0]\n            new_entry_id = self._store.append(postings, entry_meta={\"type\": \"reverse\", \"payload\": (entry_id,), \"reversed\": False})\n\n            # Mark original as reversed.\n            self._store.entry_meta[entry_id][\"reversed\"] = True\n\n            # Reserve idempotency key after success.\n            self._store.requests[key] = (\n                \"reverse\",\n                (entry_id,),\n                new_entry_id,\n            )\n            return new_entry_id\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 13,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "bank/ledger.py",
+          "old": "            entry_id = self._store.append([(account, initial), (None, -initial)])\n",
+          "new": "            entry_id = self._store.append(\n                [(account, initial), (None, -initial)],\n                entry_meta={\"type\": \"open\", \"payload\": (account, initial), \"reversed\": False},\n            )\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 14,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "bank/ledger.py",
+          "old": "            entry_id = self._store.append(postings)\n            # Reserve key only after success.\n            self._store.requests[key] = (\n                \"transfer\",\n                (source, target, amount),\n                entry_id,\n            )\n            return entry_id\n",
+          "new": "            entry_id = self._store.append(\n                postings,\n                entry_meta={\"type\": \"transfer\", \"payload\": (source, target, amount), \"reversed\": False},\n            )\n            # Reserve key only after success.\n            self._store.requests[key] = (\n                \"transfer\",\n                (source, target, amount),\n                entry_id,\n            )\n            return entry_id\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 15,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "bank/ledger.py",
+          "old": "            entry_id = self._store.append(postings)\n\n            self._store.requests[key] = (\n                \"batch\",\n                tuple(validated),\n                entry_id,\n            )\n            return entry_id\n",
+          "new": "            entry_id = self._store.append(\n                postings,\n                entry_meta={\"type\": \"batch\", \"payload\": tuple(validated), \"reversed\": False},\n            )\n\n            self._store.requests[key] = (\n                \"batch\",\n                tuple(validated),\n                entry_id,\n            )\n            return entry_id\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 16,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "run_tests",
+        "arguments": {},
+        "ok": true,
+        "output": "{\"passed\": true, \"total\": 2, \"passed_count\": 2, \"failed_count\": 0, \"timed_out\": false, \"output\": \"..                                                                       [100%]\\n2 passed in 0.01s\\n\"}",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 17,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "git_diff",
+        "arguments": {},
+        "ok": true,
+        "output": "diff --git a/bank/ledger.py b/bank/ledger.py\n--- a/bank/ledger.py\n+++ b/bank/ledger.py\n@@ -2,7 +2,7 @@\n \n import threading\n \n-from .models import validate_amount, copy_entry\n+from .models import copy_entry, validate_amount\n from .storage import Storage\n \n \n@@ -17,10 +17,11 @@\n             if account in self._store.balances:\n                 raise ValueError(\"Account already exists\")\n             # Opening is recorded as a single balanced journal entry.\n-            entry_id = self._store.append([(account, initial), (None, -initial)])\n+            entry_id = self._store.append(\n+                [(account, initial), (None, -initial)],\n+                entry_meta={\"type\": \"open\", \"payload\": (account, initial), \"reversed\": False},\n+            )\n             self._store.balances[account] = initial\n-            # Store the initial state with the entry id only for completeness.\n-            # (Not exposed publicly; idempotency keys don't apply to open.)\n             return entry_id\n \n     def _validate_transfer_args(self, source, target, amount):\n@@ -28,14 +29,21 @@\n         if source == target:\n             raise ValueError(\"Source and target must differ\")\n \n-    def _apply_postings(self, postings):\n-        for acct, delta in postings:\n-            if acct is None:\n-                continue\n-            # Unknown accounts should raise KeyError.\n+    def _ensure_known_accounts(self, *accounts):\n+        for acct in accounts:\n             if acct not in self._store.balances:\n                 raise KeyError(acct)\n-            self._store.balances[acct] += delta\n+\n+    def _reserve_idempotency(self, key, op, payload, entry_id):\n+        # Caller holds lock.\n+        existing = self._store.requests.get(key)\n+        if existing is not None:\n+            prev_op, prev_payload, prev_entry_id = existing\n+            if prev_op != op or prev_payload != payload:\n+                raise ValueError(\"Idempotency key reuse with different payload\")\n+            return prev_entry_id\n+        self._store.requests[key] = (op, payload, entry_id)\n+        return entry_id\n \n     def transfer(self, source, target, amount, key):\n         self._validate_transfer_args(source, target, amount)\n@@ -48,23 +56,19 @@\n                     raise ValueError(\"Idempotency key reuse with different payload\")\n                 return entry_id\n \n-            # Perform atomically: compute and apply under the same lock,\n-            # and only reserve the key after successful completion.\n-            if source not in self._store.balances or target not in self._store.balances:\n-                # If either is unknown, treat as KeyError.\n-                if source not in self._store.balances:\n-                    raise KeyError(source)\n-                raise KeyError(target)\n-\n+            self._ensure_known_accounts(source, target)\n             if self._store.balances[source] < amount:\n                 raise ValueError(\"Insufficient funds\")\n \n             postings = [(source, -amount), (target, amount)]\n-            # Apply postings.\n-            for acct, delta in postings:\n-                self._store.balances[acct] += delta\n-\n-            entry_id = self._store.append(postings)\n+            # Apply under lock.\n+            self._store.balances[source] -= amount\n+            self._store.balances[target] += amount\n+\n+            entry_id = self._store.append(\n+                postings,\n+                entry_meta={\"type\": \"transfer\", \"payload\": (source, target, amount), \"reversed\": False},\n+            )\n             # Reserve key only after success.\n             self._store.requests[key] = (\n                 \"transfer\",\n@@ -77,7 +81,6 @@\n         if not transfers:\n             raise ValueError(\"Empty batch\")\n \n-        # Validate all transfer args up front (amounts/identity).\n         validated = []\n         for source, target, amount in transfers:\n             self._validate_transfer_args(source, target, amount)\n@@ -91,8 +94,7 @@\n                     raise ValueError(\"Idempotency key reuse with different payload\")\n                 return entry_id\n \n-            # Unknown accounts / insufficient funds must not partially apply.\n-            # Compute deltas against a copy, then commit.\n+            # Compute on a copy to guarantee atomicity.\n             balances = dict(self._store.balances)\n             for source, target, amount in validated:\n                 if source not in balances:\n@@ -101,20 +103,24 @@\n                     raise KeyError(target)\n                 if balances[source] < amount:\n                     raise ValueError(\"Insufficient funds\")\n+                # Allows later transfers to use earlier funds in the same batch.\n                 balances[source] -= amount\n                 balances[target] += amount\n \n             # Commit.\n             self._store.balances = balances\n-            # Build journal postings for a single entry.\n-            # Note: postings are net deltas across the batch (still balanced).\n+\n             net = {}\n             for source, target, amount in validated:\n                 net[source] = net.get(source, 0) - amount\n                 net[target] = net.get(target, 0) + amount\n+\n             postings = [(acct, delta) for acct, delta in net.items() if delta != 0]\n-\n-            entry_id = self._store.append(postings)\n+            entry_id = self._store.append(\n+                postings,\n+                entry_meta={\"type\": \"batch\", \"payload\": tuple(validated), \"reversed\": False},\n+            )\n+\n             self._store.requests[key] = (\n                 \"batch\",\n                 tuple(validated),\n@@ -122,6 +128,75 @@\n             )\n             return entry_id\n \n+    def reverse(self, entry_id, key):\n+        # Validate entry id first (must be a positive integer).\n+        validate_amount(entry_id, allow_zero=False)  # also enforces non-bool int\n+\n+        with self._lock:\n+            existing = self._store.requests.get(key)\n+            if existing is not None:\n+                op, payload, prev_entry_id = existing\n+                if op != \"reverse\" or payload != (entry_id,):\n+                    raise ValueError(\"Idempotency key reuse with different payload\")\n+                return prev_entry_id\n+\n+            if entry_id < 1 or entry_id > len(self._store.entries):\n+                raise ValueError(\"Unknown entry id\")\n+\n+            original = self._store.entries[entry_id - 1]\n+\n+            # Prevent reversing the same entry twice.\n+            if self._store.entry_meta.get(entry_id, {}).get(\"reversed\"):\n+                raise ValueError(\"Entry already reversed\")\n+\n+            # Reverse must be based only on transfer/batch entries.\n+            if not all(isinstance(acct, (str, type(None))) for acct, _ in original[\"postings\"]):\n+                # defensive; postings always use account identifiers\n+                pass\n+\n+                meta = self._store.entry_meta.get(entry_id)\n+            if meta is None or meta.get(\"type\") not in (\"transfer\", \"batch\"):\n+                raise ValueError(\"Unknown or non-reversible entry\")\n+\n+            if meta[\"type\"] == \"transfer\":\n+                transfers = [meta[\"payload\"]]\n+            else:\n+                transfers = list(meta[\"payload\"])  # original ordered list\n+\n+            reversed_transfers = [(tgt, src, amt) for (src, tgt, amt) in reversed(transfers)]\n+\n+            # Compute balances with atomic failure.\n+            balances = dict(self._store.balances)\n+            for source, target, amount in reversed_transfers:\n+                if source not in balances or target not in balances:\n+                    # accounts should exist, but still keep contract.\n+                    raise KeyError(source)\n+                if balances[source] < amount:\n+                    raise ValueError(\"Insufficient funds\")\n+                balances[source] -= amount\n+                balances[target] += amount\n+\n+            # Commit.\n+            self._store.balances = balances\n+\n+            net = {}\n+            for source, target, amount in reversed_transfers:\n+                net[source] = net.get(source, 0) - amount\n+                net[target] = net.get(target, 0) + amount\n+            postings = [(acct, delta) for acct, delta in net.items() if delta != 0]\n+            new_entry_id = self._store.append(postings, entry_meta={\"type\": \"reverse\", \"payload\": (entry_id,), \"reversed\": False})\n+\n+            # Mark original as reversed.\n+            self._store.entry_meta[entry_id][\"reversed\"] = True\n+\n+            # Reserve idempotency key after success.\n+            self._store.requests[key] = (\n+                \"reverse\",\n+                (entry_id,),\n+                new_entry_id,\n+            )\n+            return new_entry_id\n+\n     def balance(self, account):\n         with self._lock:\n             return self._store.balances[account]\ndiff --git a/bank/storage.py b/bank/storage.py\n--- a/bank/storage.py\n+++ b/bank/storage.py\n@@ -2,9 +2,16 @@\n     def __init__(self):\n         self.balances = {}\n         self.entries = []\n+        # idempotency space: key -> (op, payload, entry_id)\n         self.requests = {}\n+        # per-entry metadata for reversal reconstruction and validation\n+        # entry_id -> dict meta\n+        self.entry_meta = {}\n \n-    def append(self, postings):\n+    def append(self, postings, entry_meta=None):\n         entry = {\"id\": len(self.entries) + 1, \"postings\": list(postings)}\n         self.entries.append(entry)\n-        return entry[\"id\"]\n+        entry_id = entry[\"id\"]\n+        if entry_meta is not None:\n+            self.entry_meta[entry_id] = entry_meta\n+        return entry_id\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 18,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "bank/ledger.py",
+          "old": "            # Reverse must be based only on transfer/batch entries.\n            if not all(isinstance(acct, (str, type(None))) for acct, _ in original[\"postings\"]):\n                # defensive; postings always use account identifiers\n                pass\n\n                meta = self._store.entry_meta.get(entry_id)\n            if meta is None or meta.get(\"type\") not in (\"transfer\", \"batch\"):\n                raise ValueError(\"Unknown or non-reversible entry\")\n",
+          "new": "            meta = self._store.entry_meta.get(entry_id)\n            if meta is None or meta.get(\"type\") not in (\"transfer\", \"batch\"):\n                raise ValueError(\"Unknown or non-reversible entry\")\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 19,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "run_tests",
+        "arguments": {},
+        "ok": true,
+        "output": "{\"passed\": true, \"total\": 2, \"passed_count\": 2, \"failed_count\": 0, \"timed_out\": false, \"output\": \"..                                                                       [100%]\\n2 passed in 0.01s\\n\"}",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 20,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "finish",
+        "arguments": {
+          "summary": "Implemented atomic, thread-safe double-entry transfers with shared idempotency for transfer/batch and added Ledger.reverse(entry_id, key). Storage now tracks per-entry metadata to reconstruct original ordered transfers for correct batch reversal, ensures an entry can be reversed only once, validates unknown/open/non-reversible entries, and applies reversal atomically with proper idempotency-key behavior."
+        },
+        "ok": true,
+        "output": "Finished",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  }
+]

@@ -1,0 +1,47 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -71,7 +71,6 @@
+                 self._validate_account_exists(source)
+                 self._validate_account_exists(target)
+                 source_balance = self._store.balances[source] + deltas.get(source, 0)
+-                target_balance = self._store.balances[target] + deltas.get(target, 0)
+                 if source_balance < amount:
+                     raise ValueError("Insufficient funds")
+                 deltas[source] = deltas.get(source, 0) - amount
+@@ -83,6 +82,35 @@
+             entry_id = self._store.append(postings)
+             self._record_request(key, "batch", payload, entry_id)
+             return entry_id
++
++    def reverse(self, entry_id, key):
++        with self._lock:
++            payload = entry_id
++            existing = self._check_idempotency(key, "reverse", payload)
++            if existing is not None:
++                return existing
++            if not isinstance(entry_id, int) or isinstance(entry_id, bool) or entry_id < 1 or entry_id > len(self._store.entries):
++                raise ValueError("Unknown entry")
++            entry = self._store.entries[entry_id - 1]
++            if not entry["postings"]:
++                raise ValueError("Unknown entry")
++            if entry["postings"][0][0] is None:
++                raise ValueError("Opening entries cannot be reversed")
++            reversed_postings = []
++            seen = {}
++            for account, delta in reversed(entry["postings"]):
++                reversed_postings.append((account, -delta))
++                if account is not None:
++                    seen[account] = seen.get(account, 0) - delta
++            for account, delta in seen.items():
++                self._validate_account_exists(account)
++                if self._store.balances[account] + delta < 0:
++                    raise ValueError("Insufficient funds")
++            for account, delta in seen.items():
++                self._store.balances[account] += delta
++            new_id = self._store.append(reversed_postings)
++            self._record_request(key, "reverse", payload, new_id)
++            return new_id
+ 
+     def _validate_batch(self, transfers):
+         for transfer in transfers:

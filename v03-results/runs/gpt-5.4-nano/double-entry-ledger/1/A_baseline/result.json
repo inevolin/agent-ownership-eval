@@ -1,0 +1,71 @@
+{
+  "task_id": "double-entry-ledger",
+  "tier": "hard",
+  "condition": "A_baseline",
+  "round": 1,
+  "model": "openai/gpt-5.4-nano",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_double_entry_ledger.py::test_batch_rollback": "passed",
+      "tests/visible/test_double_entry_ledger.py::test_idempotent_transfer": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": false,
+    "total": 7,
+    "passed_count": 6,
+    "failed_count": 1,
+    "tests": {
+      "_grading/test_hidden_double_entry_ledger.py::test_chain_and_conflicts": "failed",
+      "_grading/test_hidden_double_entry_ledger.py::test_invalid_amount[0]": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_invalid_amount[-1]": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_invalid_amount[True]": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_invalid_amount[1.5]": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_copies_and_invalid_accounts": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_concurrent_transfers": "passed"
+    },
+    "timed_out": false,
+    "output": "F......                                                                  [100%]\n=================================== FAILURES ===================================\n___________________________ test_chain_and_conflicts ___________________________\n\n    def test_chain_and_conflicts():\n        l = make()\n        l.batch([(\"a\",\"b\",60),(\"b\",\"c\",50)],\"k\")\n        assert l.snapshot() == {\"a\":40,\"b\":10,\"c\":50}\n        with pytest.raises(ValueError):\n            l.transfer(\"a\",\"b\",60,\"k\")\n        with pytest.raises(KeyError):\n            l.batch([(\"a\",\"b\",1),(\"a\",\"missing\",1)],\"retry\")\n>       assert l.transfer(\"a\",\"b\",1,\"retry\") == 5\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n_grading/test_hidden_double_entry_ledger.py:21: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \nbank/ledger.py:62: in transfer\n    self._reserve_or_reject_idempotency(key, \"transfer\", payload)\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <bank.ledger.Ledger object at 0x7fbb2489ec60>, key = 'retry'\nop_name = 'transfer', payload = ('a', 'b', 1)\n\n    def _reserve_or_reject_idempotency(self, key, op_name, payload):\n        \"\"\"Return existing entry id if already applied; otherwise reserve key.\n    \n        Must be called under _lock.\n        \"\"\"\n        if key in self._store.requests:\n            recorded_op, recorded_payload, entry_id = self._store.requests[key]\n            if recorded_op != op_name or recorded_payload != payload:\n>               raise ValueError(\"Idempotency key reused with different operation\")\nE               ValueError: Idempotency key reused with different operation\n\nbank/ledger.py:31: ValueError\n=========================== short test summary info ============================\nFAILED _grading/test_hidden_double_entry_ledger.py::test_chain_and_conflicts\n1 failed, 6 passed in 0.03s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 2,
+    "added_lines": 135,
+    "removed_lines": 17,
+    "changed_lines": 152
+  },
+  "usage": {
+    "turns": 26,
+    "input_tokens": 130425,
+    "output_tokens": 3710,
+    "cached_tokens": 97792,
+    "reasoning_tokens": 0,
+    "total_tokens": 134135,
+    "cost_usd": 0.01311994,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 61.076,
+  "trial": 1,
+  "oes": 2.4126984126984126,
+  "reference_changed_lines": 63
+}
