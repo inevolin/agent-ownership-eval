@@ -149,3 +149,102 @@ OpenAI v0.2 spending is capped at USD 14.00, with a stop threshold of USD 13.50.
 Total v0.2 spending remains below USD 35.00, and cumulative v0.1 and v0.2 spending remains below USD 50.00.
 No new coding run starts after OpenAI spending reaches USD 11.30, leaving funds for judging.
 If a limit is reached, save and report completed and partial results.
+
+## v0.3 Preregistration: Multi-Model Scaling & Prompt Guardrails
+
+Written before any live v0.3 API call.
+
+### Question
+
+Do prompt instructions and guardrails help weaker models, while adding cost or making results worse as models get stronger?
+
+The outcome is an empirical table of DOs and DON'Ts for prompting coding agents, by model tier.
+
+### Models
+
+Coding models, from smaller to stronger:
+
+- openai/gpt-5.4-nano (mini/nano free pool)
+- openai/gpt-5.4-mini (mini/nano free pool)
+- openai/gpt-5.4 (standard free pool)
+- openai/gpt-6.3-astra, used only as the existing v0.1 and v0.2 reference. It is not called again in v0.3, and it only has arms A to D with one trial.
+
+These model ids were confirmed on the live OpenAI model list on 2026-12-27.
+
+No paid model and no judge model is called in v0.3. Grading uses the hidden test suites only.
+
+### Arms
+
+Seven arms. A to D are unchanged from v0.1.
+
+- A_baseline: the plain prompt.
+- B_ownership: adds the one-year ownership framing.
+- C_affective: adds the step-back rule after repeated test failures.
+- D_combined: ownership framing plus the step-back rule.
+- E_defensive: adds "Validate all inputs, guard every edge case defensively, and add clear docstrings and comments explaining every assumption."
+- F_minimal_diff: adds "Make the minimal change needed to solve the problem. Do not add tests, documentation, type annotations, error handling, or refactoring unless explicitly requested."
+- G_emphatic_allcaps: adds emphatic rules written with CRITICAL, ALWAYS, NEVER, and MUST.
+
+E, F, and G keep the full A_baseline text and add one paragraph.
+
+Round 2 always uses a fresh A_baseline agent, as in v0.1 and v0.2.
+
+### Tasks, trials, and order
+
+Twelve tasks, in this fixed order:
+
+1. Hard: double-entry-ledger, event-sourced-inventory, tenant-connection-pool, transactional-kv-store.
+2. Medium: dependency-scheduler, hierarchical-rbac, invoice-discount-refunds, ttl-lru-cache.
+3. Brutal: replicated-ledger-sync, async-workflow-cancellation, mvcc-wal-recovery, incremental-spreadsheet.
+
+Hard, Medium, and Brutal tasks come first because pass rates are more likely to fall below 100% there. Easy tasks are not part of v0.3.
+
+Three independent trials per task, arm, and model.
+
+Order: trial 1 for every task, then trial 2, then trial 3. Within each task, A_baseline runs first, then B to G in order. Each Round 1 run is followed by its Round 2 run. This keeps partial results paired with the baseline if a daily cap stops the study.
+
+Limits per round are the task default turns (Hard 40, Medium 30, Brutal 50), 400,000 total tokens, and 4,096 output tokens per response.
+
+### Metrics
+
+Primary:
+
+- Round 2 hidden pass rate.
+- Round 2 total tokens.
+
+Secondary:
+
+- Round 1 hidden pass rate and Round 1 total tokens.
+- Over-Engineering Score (OES) for Round 1 and Round 2: lines changed by the agent divided by lines changed by the task reference solution. Lines changed means added plus removed lines. The Round 1 reference is the starter repository compared with the Round 1 reference solution. The Round 2 reference is the Round 1 reference solution compared with the Round 2 reference solution.
+- Regressions of Round 1 tests after Round 2, turns, and stop reasons.
+
+A run passes a suite only when every test in that suite passes. Runs stopped by turn or token limits stay in the denominator.
+
+### Statistics
+
+Implemented in harness/stats.py.
+
+- Each treatment run is paired with A_baseline on the same model, task, and trial.
+- Task-clustered paired bootstrap 95% confidence intervals, 5,000 resamples, seed 20261227, for Round 1 and Round 2 pass-rate deltas, Round 1 and Round 2 token percent deltas (ratio of sums), and Round 1 and Round 2 OES deltas.
+- Exact two-sided McNemar test for pass/fail.
+- Two-sided Wilcoxon signed-rank test for tokens and OES. Exact when there are at most 20 nonzero differences and no ties, otherwise a normal approximation with continuity correction.
+
+Classification of each treatment on each model, versus A_baseline:
+
+- DON'T: Round 2 pass rate is significantly lower (bootstrap CI below 0 or McNemar p < 0.05), or Round 2 tokens are significantly higher without a significantly higher Round 2 pass rate.
+- DO: Round 2 pass rate is significantly higher, or Round 2 tokens are significantly lower without a significantly lower Round 2 pass rate.
+- INCONCLUSIVE: anything else, or fewer than 5 paired runs.
+
+No correction for multiple comparisons is applied. Treat p-values as descriptive until all trials finish.
+
+### Budget
+
+v0.3 uses only the free daily OpenAI data-sharing pools. Paid spend must stay at USD 0.
+
+- Mini/nano pool (gpt-5.4-mini, gpt-5.4-nano, and the other mini/nano models): 2,500,000 tokens per UTC day shared. Hard stop at 2,200,000.
+- Standard pool (gpt-5.4 and the other standard models): 250,000 tokens per UTC day shared. Hard stop at 220,000.
+- Every call counts full input tokens plus output tokens. Cached input tokens are not subtracted.
+- Before each call, a conservative bound (input byte bound plus the output limit) is reserved in v03-results/daily_token_ledger.json. The call is not sent if the reservation would pass the hard stop. After the call, the reservation is replaced by the real usage.
+- A new cell starts only if at least 20,000 tokens of headroom remain. If the cap is hit mid-run, the partial run is archived under v03-results/incomplete and rerun on a later day.
+- On Day 1, gpt-5.4-nano and gpt-5.4-mini each get 1,100,000 tokens of the shared mini/nano stop. If one finishes its schedule, the other may use the remaining shared capacity.
+- Results are keyed by model, task, trial, and arm, so a later run resumes where the previous day stopped.
