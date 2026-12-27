@@ -23,7 +23,9 @@ MINI_NANO_MODELS = (
 STANDARD_MODELS = ("gpt-5.4", "gpt-5.2", "gpt-5.1", "gpt-5", "gpt-4.1", "gpt-4o", "o1", "o3")
 
 POOL_LIMITS = {"mini_nano": 2_500_000, "standard": 250_000}
-POOL_HARD_STOPS = {"mini_nano": 2_200_000, "standard": 220_000}
+# Preregistered ceilings were 2,200,000 and 220,000. On 2026-12-27 Ilja asked to keep OpenAI usage light,
+# so the operational stops are tighter. Stops can be lowered but never raised above these values.
+POOL_HARD_STOPS = {"mini_nano": 1_500_000, "standard": 150_000}
 
 
 class DailyTokenLimit(BudgetExceeded):

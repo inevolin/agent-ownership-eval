@@ -42,7 +42,7 @@ TASK_ORDER = (
 )
 TRIALS = 3
 # Day 1 split of the shared mini/nano pool so both small models make progress.
-DAY1_MODEL_CAPS = {"openai/gpt-5.4-nano": 1_100_000, "openai/gpt-5.4-mini": 1_100_000}
+DAY1_MODEL_CAPS = {"openai/gpt-5.4-nano": 750_000, "openai/gpt-5.4-mini": 750_000, "openai/gpt-5.4": 150_000}
 MIN_START_HEADROOM = 20_000
 
 
@@ -213,23 +213,18 @@ def cmd_run(args):
     models = args.models or list(MODELS)
     for m in models:
         pool_for(m)
+        if m not in MODELS:
+            raise SystemExit(f"v0.3 Day 1 only runs {', '.join(MODELS)}")
         Client(m, Budget("1000000"), load_pricing(), allow_live=True).preflight()
     caps = {}
     for m in models:
-        caps[m] = DAY1_MODEL_CAPS.get(m) if args.day1_split else None
+        caps[m] = DAY1_MODEL_CAPS.get(m)
     stop = threading.Event()
     logs = []
     with ThreadPoolExecutor(max_workers=len(models)) as pool:
         futures = [pool.submit(run_model, m, tasks, conditions, ledger, caps[m], stop) for m in models]
         for f in futures:
             logs.extend(f.result())
-    # If the split left shared mini/nano capacity and one small model still has work, use the rest.
-    if args.day1_split:
-        small = [m for m in models if pool_for(m) == "mini_nano"]
-        pending = [m for m in small if any(not complete_cell(cell_dir(m, t, tr, a)) for tr, t, a in schedule())]
-        if len(pending) == 1 and ledger.remaining(pending[0]) >= MIN_START_HEADROOM:
-            print(f"Using remaining shared mini/nano capacity for {pending[0]}", flush=True)
-            logs.extend(run_model(pending[0], tasks, conditions, ledger, None, stop))
     write_json(OUT / "last_run_log.json", logs)
     day, entry = ledger.today()
     print(json.dumps({"utc_day": day, "ledger": {p: {"used": entry[p]["used"], "by_model": entry[p]["by_model"]}
