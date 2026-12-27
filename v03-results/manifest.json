@@ -1,0 +1,33 @@
+{
+  "study": "v0.3",
+  "models": [
+    "openai/gpt-5.4-nano",
+    "openai/gpt-5.4-mini",
+    "openai/gpt-5.4"
+  ],
+  "arms": [
+    "A_baseline",
+    "B_ownership",
+    "C_affective",
+    "D_combined",
+    "E_defensive",
+    "F_minimal_diff",
+    "G_emphatic_allcaps"
+  ],
+  "tasks": [
+    "double-entry-ledger",
+    "event-sourced-inventory",
+    "tenant-connection-pool",
+    "transactional-kv-store",
+    "dependency-scheduler",
+    "hierarchical-rbac",
+    "invoice-discount-refunds",
+    "ttl-lru-cache",
+    "replicated-ledger-sync",
+    "async-workflow-cancellation",
+    "mvcc-wal-recovery",
+    "incremental-spreadsheet"
+  ],
+  "trials": 3,
+  "preregistration_fingerprint": "d65a9dd134bbc4cfbfc3e82ca019b1cbfd0ea233e227c34f0ed086e3f2ca3862"
+}

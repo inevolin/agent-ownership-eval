@@ -1,0 +1,20 @@
+{
+  "days": {
+    "2026-12-27": {
+      "mini_nano": {
+        "used": 0,
+        "reservations": {},
+        "by_model": {},
+        "calls": 0,
+        "uncertain_calls": 0
+      },
+      "standard": {
+        "used": 0,
+        "reservations": {},
+        "by_model": {},
+        "calls": 0,
+        "uncertain_calls": 0
+      }
+    }
+  }
+}

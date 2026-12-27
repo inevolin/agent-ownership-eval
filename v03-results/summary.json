@@ -1,0 +1,319 @@
+{
+  "study": "v0.3",
+  "models": {
+    "openai/gpt-6.3-astra": {
+      "completed_cells": 48,
+      "arms": {
+        "A_baseline": {
+          "n": 12,
+          "round1_pass_rate": 1.0,
+          "round2_pass_rate": 1.0,
+          "round1_tokens_mean": 63843.916666666664,
+          "round2_tokens_mean": 72718.0,
+          "round1_oes_mean": 2.440697218620261,
+          "round2_oes_mean": 1.9350872617716963,
+          "round2_regressions": 0
+        },
+        "B_ownership": {
+          "n": 12,
+          "round1_pass_rate": 1.0,
+          "round2_pass_rate": 0.9166666666666666,
+          "round1_tokens_mean": 59927.083333333336,
+          "round2_tokens_mean": 72894.0,
+          "round1_oes_mean": 2.574706840927834,
+          "round2_oes_mean": 1.9954069706964892,
+          "round2_regressions": 0
+        },
+        "C_affective": {
+          "n": 12,
+          "round1_pass_rate": 1.0,
+          "round2_pass_rate": 1.0,
+          "round1_tokens_mean": 68312.83333333333,
+          "round2_tokens_mean": 69808.08333333333,
+          "round1_oes_mean": 2.4025073477374557,
+          "round2_oes_mean": 1.7521731144747952,
+          "round2_regressions": 0
+        },
+        "D_combined": {
+          "n": 12,
+          "round1_pass_rate": 1.0,
+          "round2_pass_rate": 1.0,
+          "round1_tokens_mean": 66146.41666666667,
+          "round2_tokens_mean": 64127.25,
+          "round1_oes_mean": 2.416244604780896,
+          "round2_oes_mean": 1.7557344122738323,
+          "round2_regressions": 0
+        }
+      },
+      "comparisons_vs_A_baseline": {
+        "B_ownership": {
+          "pairs": 12,
+          "tasks": 12,
+          "round1_pass_delta": {
+            "estimate": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round2_pass_delta": {
+            "estimate": -0.08333333333333333,
+            "ci_low": -0.25,
+            "ci_high": 0.0,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round1_token_pct_delta": {
+            "estimate": -0.06135014168669163,
+            "ci_low": -0.16920614144509774,
+            "ci_high": 0.11593678961013511,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round2_token_pct_delta": {
+            "estimate": 0.0024203085893451416,
+            "ci_low": -0.08138712402830221,
+            "ci_high": 0.15148649236246295,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round1_oes_delta": {
+            "estimate": 0.13400962230757307,
+            "ci_low": -0.015412729925344216,
+            "ci_high": 0.39803266108482266,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round2_oes_delta": {
+            "estimate": 0.060319708924792576,
+            "ci_low": -0.09257063605073805,
+            "ci_high": 0.243809737414821,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round1_mcnemar": {
+            "treatment_only_pass": 0,
+            "baseline_only_pass": 0,
+            "p_value": 1.0
+          },
+          "round2_mcnemar": {
+            "treatment_only_pass": 0,
+            "baseline_only_pass": 1,
+            "p_value": 1.0
+          },
+          "round1_tokens_wilcoxon": {
+            "n": 12,
+            "w_plus": 41.0,
+            "p_value": 0.90966796875,
+            "method": "exact"
+          },
+          "round2_tokens_wilcoxon": {
+            "n": 12,
+            "w_plus": 30.0,
+            "p_value": 0.5185546875,
+            "method": "exact"
+          },
+          "round1_oes_wilcoxon": {
+            "n": 10,
+            "w_plus": 37.0,
+            "p_value": 0.375,
+            "method": "exact"
+          },
+          "round2_oes_wilcoxon": {
+            "n": 11,
+            "w_plus": 41.0,
+            "p_value": 0.51953125,
+            "method": "exact"
+          },
+          "classification": "INCONCLUSIVE",
+          "classification_reason": "no statistically significant difference"
+        },
+        "C_affective": {
+          "pairs": 12,
+          "tasks": 12,
+          "round1_pass_delta": {
+            "estimate": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round2_pass_delta": {
+            "estimate": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round1_token_pct_delta": {
+            "estimate": 0.06999753304608766,
+            "ci_low": -0.10188316086025839,
+            "ci_high": 0.31943386726245865,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round2_token_pct_delta": {
+            "estimate": -0.04001645626484043,
+            "ci_low": -0.12140009075151573,
+            "ci_high": 0.02850747041155282,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round1_oes_delta": {
+            "estimate": -0.03818987088280513,
+            "ci_low": -0.11799617338922953,
+            "ci_high": 0.02559981446308638,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round2_oes_delta": {
+            "estimate": -0.18291414729690114,
+            "ci_low": -0.45179795998413613,
+            "ci_high": -0.003084481410208259,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round1_mcnemar": {
+            "treatment_only_pass": 0,
+            "baseline_only_pass": 0,
+            "p_value": 1.0
+          },
+          "round2_mcnemar": {
+            "treatment_only_pass": 0,
+            "baseline_only_pass": 0,
+            "p_value": 1.0
+          },
+          "round1_tokens_wilcoxon": {
+            "n": 12,
+            "w_plus": 44.0,
+            "p_value": 0.7333984375,
+            "method": "exact"
+          },
+          "round2_tokens_wilcoxon": {
+            "n": 12,
+            "w_plus": 35.0,
+            "p_value": 0.791015625,
+            "method": "exact"
+          },
+          "round1_oes_wilcoxon": {
+            "n": 10,
+            "w_plus": 22.0,
+            "p_value": 0.625,
+            "method": "exact"
+          },
+          "round2_oes_wilcoxon": {
+            "n": 8,
+            "w_plus": 8.0,
+            "p_value": 0.1953125,
+            "method": "exact"
+          },
+          "classification": "INCONCLUSIVE",
+          "classification_reason": "no statistically significant difference"
+        },
+        "D_combined": {
+          "pairs": 12,
+          "tasks": 12,
+          "round1_pass_delta": {
+            "estimate": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round2_pass_delta": {
+            "estimate": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round1_token_pct_delta": {
+            "estimate": 0.03606451671850751,
+            "ci_low": -0.0985181335500118,
+            "ci_high": 0.24101306428723726,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round2_token_pct_delta": {
+            "estimate": -0.11813787507907259,
+            "ci_low": -0.25117100630448363,
+            "ci_high": 0.03048323899031154,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round1_oes_delta": {
+            "estimate": -0.024452613839365134,
+            "ci_low": -0.05784594799974824,
+            "ci_high": 0.014897400261685076,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round2_oes_delta": {
+            "estimate": -0.1793528494978642,
+            "ci_low": -0.4790552818216712,
+            "ci_high": 0.04933552277602988,
+            "tasks": 12,
+            "pairs": 12
+          },
+          "round1_mcnemar": {
+            "treatment_only_pass": 0,
+            "baseline_only_pass": 0,
+            "p_value": 1.0
+          },
+          "round2_mcnemar": {
+            "treatment_only_pass": 0,
+            "baseline_only_pass": 0,
+            "p_value": 1.0
+          },
+          "round1_tokens_wilcoxon": {
+            "n": 12,
+            "w_plus": 65.0,
+            "p_value": 0.04248046875,
+            "method": "exact"
+          },
+          "round2_tokens_wilcoxon": {
+            "n": 12,
+            "w_plus": 20.0,
+            "p_value": 0.1513671875,
+            "method": "exact"
+          },
+          "round1_oes_wilcoxon": {
+            "n": 10,
+            "w_plus": 15.0,
+            "p_value": 0.232421875,
+            "method": "exact"
+          },
+          "round2_oes_wilcoxon": {
+            "n": 8,
+            "w_plus": 9.0,
+            "p_value": 0.25,
+            "method": "exact"
+          },
+          "classification": "INCONCLUSIVE",
+          "classification_reason": "no statistically significant difference"
+        }
+      },
+      "note": "Existing v0.1 and v0.2 runs, one trial, arms A to D only"
+    }
+  },
+  "daily_token_ledger": {
+    "days": {
+      "2026-12-27": {
+        "mini_nano": {
+          "used": 0,
+          "reservations": {},
+          "by_model": {},
+          "calls": 0,
+          "uncertain_calls": 0
+        },
+        "standard": {
+          "used": 0,
+          "reservations": {},
+          "by_model": {},
+          "calls": 0,
+          "uncertain_calls": 0
+        }
+      }
+    }
+  }
+}
