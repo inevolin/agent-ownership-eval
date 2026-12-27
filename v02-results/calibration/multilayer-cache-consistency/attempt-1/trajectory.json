@@ -1,0 +1,345 @@
+[
+  {
+    "turn": 1,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "list_files",
+        "arguments": {},
+        "ok": true,
+        "output": ".gitignore\nREADME.md\ncache/__init__.py\ncache/backend.py\ncache/copying.py\ncache/entries.py\ncache/generations.py\ncache/graph.py\ncache/layers.py\ncache/service.py\ncache/validation.py\ntests/visible/test_multilayer_cache_consistency.py",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 2,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "cache/service.py"
+        },
+        "ok": true,
+        "output": "from .copying import clone\nfrom .layers import Layers\nfrom .graph import Graph\nfrom .generations import Generations\nfrom .validation import check_ttl\n\nclass Service:\n    def __init__(self, backend, clock):\n        self.backend = backend\n        self.layers = Layers(clock)\n        self.graph = Graph()\n        self.generations = Generations()\n\n    def _invalidate(self, key):\n        affected = self.graph.affected(key)\n        self.generations.bump(affected)\n        for item in affected:\n            self.layers.remove(item)\n\n    def put(self, tenant, key, value):\n        version = self.backend.write(tenant, key, value)\n        self._invalidate((tenant, \"record\", key))\n        return version\n\n    def delete(self, tenant, key):\n        version = self.backend.delete(tenant, key)\n        self._invalidate((tenant, \"record\", key))\n        return version\n\n    def invalidate(self, tenant, kind, name, version):\n        if kind not in (\"record\", \"view\"):\n            raise ValueError(\"Invalid kind\")\n        key = (tenant, kind, name)\n        if self.generations.accept(key, version):\n            self._invalidate(key)\n            return True\n        return False\n\n    def clear(self, tenant):\n        self.generations.clear(tenant)\n        self.layers.clear(tenant)\n\n    def define_view(self, tenant, name, dependencies):\n        self.graph.define(tenant, name, dependencies)\n\n    def _record(self, tenant, key, ttl):\n        check_ttl(ttl)\n        item = (tenant, \"record\", key)\n        entry = self.layers.get(item)\n        if entry is not None:\n            return entry.exists, clone(entry.value)\n        token = self.generations.token(item)\n        exists, value, _ = self.backend.read(tenant, key)\n        self.layers.put(item, exists, value, ttl)\n        return exists, clone(value)\n\n    def get(self, tenant, key, ttl=10):\n        exists, value = self._record(tenant, key, ttl)\n        if not exists:\n            raise KeyError(key)\n        return value\n\n    def _view(self, tenant, name, ttl):\n        check_ttl(ttl)\n        item = (tenant, \"view\", name)\n        deps = self.graph.views[item]\n        entry = self.layers.get(item)\n        if entry is not None:\n            return clone(entry.value)\n        while True:\n            token = self.generations.token(item)\n            deps = self.graph.views[item]\n            values = []\n            for _, kind, dep in deps:\n                if kind == \"record\":\n                    exists, value = self._record(tenant, dep, ttl)\n                    values.append(value if exists else None)\n                else:\n                    values.append(self._view(tenant, dep, ttl))\n            self.layers.put(item, True, values, ttl)\n            return clone(values)\n\n    def view(self, tenant, name, ttl=10):\n        return self._view(tenant, name, ttl)\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 3,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "cache/layers.py"
+        },
+        "ok": true,
+        "output": "from .copying import clone\nfrom .entries import Entry\n\nclass Layers:\n    def __init__(self, clock):\n        self.clock = clock\n        self.l1 = {}\n        self.l2 = {}\n\n    def get(self, key):\n        now = self.clock()\n        for layer in (self.l1, self.l2):\n            if key in layer:\n                entry = layer[key]\n                if now <= entry.expires and entry.value:\n                    if layer is self.l2:\n                        self.l1[key] = clone(entry)\n                        self.l1[key].expires = now + 10\n                    return clone(entry)\n                del layer[key]\n        return None\n\n    def put(self, key, exists, value, ttl):\n        entry = Entry(exists, clone(value), self.clock() + ttl)\n        self.l1[key] = clone(entry)\n        self.l2[key] = clone(entry)\n\n    def remove(self, key):\n        self.l1.pop(key, None)\n        self.l2.pop(key, None)\n\n    def clear(self, tenant):\n        for layer in (self.l1, self.l2):\n            for key in list(layer):\n                if key[0] == tenant:\n                    del layer[key]\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 4,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "cache/generations.py"
+        },
+        "ok": true,
+        "output": "class Generations:\n    def __init__(self):\n        self.items = {}\n        self.tenants = {}\n        self.events = {}\n\n    def token(self, key):\n        return (self.tenants.get(key[0], 0), self.items.get(key, 0))\n\n    def bump(self, keys):\n        for key in keys:\n            self.items[key] = self.items.get(key, 0) + 1\n\n    def clear(self, tenant):\n        self.tenants[tenant] = self.tenants.get(tenant, 0)\n\n    def accept(self, key, version):\n        if version == self.events.get(key, 0):\n            return False\n        self.events[key] = version\n        return True\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 5,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "cache/graph.py"
+        },
+        "ok": true,
+        "output": "class Graph:\n    def __init__(self):\n        self.views = {}\n\n    def validate(self, tenant, dependencies):\n        deps = []\n        for kind, dep in dependencies:\n            if kind not in (\"record\", \"view\"):\n                raise ValueError(\"Invalid dependency\")\n            target = (tenant, kind, dep)\n            if kind == \"view\" and target not in self.views:\n                raise ValueError(\"Unknown view\")\n            deps.append(target)\n        return deps\n\n    def define(self, tenant, name, dependencies):\n        key = (tenant, \"view\", name)\n        if key in self.views:\n            raise ValueError(\"View already exists\")\n        self.views[key] = self.validate(tenant, dependencies)\n\n    def affected(self, key):\n        result = {key}\n        for view, deps in self.views.items():\n            if key in deps:\n                result.add(view)\n        return result\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 6,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "cache/backend.py"
+        },
+        "ok": true,
+        "output": "from .copying import clone\n\nclass Backend:\n    def __init__(self):\n        self.data = {}\n        self.versions = {}\n        self.hook = None\n        self.reads = 0\n\n    def read(self, tenant, key):\n        self.reads += 1\n        k = (tenant, key)\n        result = (k in self.data, clone(self.data.get(k)), self.versions.get(k, 0))\n        if self.hook is not None:\n            hook = self.hook\n            self.hook = None\n            hook()\n        return result\n\n    def write(self, tenant, key, value):\n        k = (tenant, key)\n        self.data[k] = clone(value)\n        self.versions[k] = self.versions.get(k, 0) + 1\n        return self.versions[k]\n\n    def delete(self, tenant, key):\n        k = (tenant, key)\n        self.data.pop(k, None)\n        self.versions[k] = self.versions.get(k, 0) + 1\n        return self.versions[k]\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 7,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "cache/validation.py"
+        },
+        "ok": true,
+        "output": "def check_ttl(ttl):\n    if isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or ttl <= 0:\n        raise ValueError(\"TTL must be positive\")\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 8,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "tests/visible/test_multilayer_cache_consistency.py"
+        },
+        "ok": true,
+        "output": "from cache.backend import Backend\nfrom cache.service import Service\n\ndef test_deleted_record_does_not_return():\n    b = Backend()\n    now = [0]\n    s = Service(b, lambda: now[0])\n    s.put(\"t\", \"a\", {\"x\": 1})\n    def remove():\n        s.delete(\"t\", \"a\")\n    b.hook = remove\n    s.get(\"t\", \"a\")\n    try:\n        s.get(\"t\", \"a\")\n    except KeyError:\n        pass\n    else:\n        raise AssertionError(\"Deleted record returned\")\n\ndef test_basic_view():\n    b = Backend()\n    s = Service(b, lambda: 0)\n    s.put(\"t\", \"a\", [1])\n    s.define_view(\"t\", \"v\", [(\"record\", \"a\")])\n    assert s.view(\"t\", \"v\") == [[1]]\n    s.put(\"t\", \"a\", [2])\n    assert s.view(\"t\", \"v\") == [[2]]\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 9,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "README.md"
+        },
+        "ok": true,
+        "output": "# Repair multilayer cache invalidation\n\nThe cache package serves tenant-specific records and computed views through two cache layers. Users sometimes see deleted records return after an update. Fix the service to satisfy this contract.\n\n- Service(backend, clock) uses Backend and a numeric clock function. Backend.read(tenant, key) returns (exists, value, version). Backend.write(tenant, key, value) and Backend.delete(tenant, key) increment the record version and return the new version. Backend values are JSON data. Deleting a missing record still increments its version.\n- Service.get(tenant, key, ttl=10) returns the value, or raises KeyError if the record does not exist. None, False, 0, and empty containers are valid values. Missing records are also cached. Returned values must be independent copies.\n- Reads check L1, then L2, then the backend. A cache entry expires when clock() >= its expiry time. Promoting an L2 entry to L1 must preserve the original expiry time. TTL must be positive; otherwise raise ValueError.\n- Service.put(tenant, key, value) and Service.delete(tenant, key) update the backend and invalidate that record and all dependent views, directly or transitively.\n- Service.define_view(tenant, name, dependencies) defines a view. Each dependency is a tuple (\"record\", key) or (\"view\", name). Referenced views must already exist. A view name cannot be redefined; raise ValueError. Invalid dependency types also raise ValueError.\n- Service.view(tenant, name, ttl=10) returns a list of dependency values in order. A missing record contributes None. Views are cached in both layers.\n- If a write or invalidation affects a record or view while that item is being loaded, the load may return the value it read, but it must not store stale data in either cache. A view must be internally consistent: if any dependency is invalidated during view computation, recompute the whole view.\n- Service.invalidate(tenant, kind, name, version) handles external invalidation events. kind is \"record\" or \"view\". Versions are positive integers. Ignore an event if its version is less than or equal to the last accepted event version for that item. An accepted event invalidates the item and all dependent views.\n- Tenants are isolated. A record and a view with the same name are distinct.\n- Service.clear(tenant) removes all cached entries for that tenant and prevents in-flight loads for that tenant from repopulating either cache.\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 10,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "cache/copying.py"
+        },
+        "ok": true,
+        "output": "import copy\n\ndef clone(value):\n    return copy.deepcopy(value)\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 11,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "cache/entries.py"
+        },
+        "ok": true,
+        "output": "from dataclasses import dataclass\nfrom typing import Any\n\n@dataclass\nclass Entry:\n    exists: bool\n    value: Any\n    expires: float\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 12,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "cache/layers.py",
+          "old": "if now <= entry.expires and entry.value:\n                    if layer is self.l2:\n                        self.l1[key] = clone(entry)\n                        self.l1[key].expires = now + 10",
+          "new": "if now < entry.expires:\n                    if layer is self.l2:\n                        self.l1[key] = clone(entry)"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 13,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "cache/generations.py",
+          "old": "self.tenants[tenant] = self.tenants.get(tenant, 0)\n\n    def accept(self, key, version):\n        if version == self.events.get(key, 0):",
+          "new": "self.tenants[tenant] = self.tenants.get(tenant, 0) + 1\n\n    def accept(self, key, version):\n        if isinstance(version, bool) or not isinstance(version, int) or version <= 0:\n            raise ValueError(\"Version must be a positive integer\")\n        if version <= self.events.get(key, 0):"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 14,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "cache/graph.py",
+          "old": "        for kind, dep in dependencies:\n",
+          "new": "        for dependency in dependencies:\n            if not isinstance(dependency, tuple) or len(dependency) != 2:\n                raise ValueError(\"Invalid dependency\")\n            kind, dep = dependency\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 15,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "cache/graph.py",
+          "old": "        for view, deps in self.views.items():\n            if key in deps:",
+          "new": "        # Definition order is topological: referenced views must already exist.\n        for view, deps in self.views.items():\n            if any(dep in result for dep in deps):"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 16,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "cache/validation.py",
+          "old": "or ttl <= 0:",
+          "new": "or not ttl > 0:"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 17,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "cache/layers.py",
+          "old": "    def put(self, key, exists, value, ttl):\n        entry = Entry(exists, clone(value), self.clock() + ttl)",
+          "new": "    def put(self, key, exists, value, ttl, *, now=None):\n        if now is None:\n            now = self.clock()\n        entry = Entry(exists, clone(value), now + ttl)"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 18,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "cache/service.py",
+          "content": "from threading import RLock\n\nfrom .copying import clone\nfrom .layers import Layers\nfrom .graph import Graph\nfrom .generations import Generations\nfrom .validation import check_ttl\n\n\nclass Service:\n    def __init__(self, backend, clock):\n        self.backend = backend\n        self.layers = Layers(clock)\n        self.graph = Graph()\n        self.generations = Generations()\n        self._lock = RLock()\n\n    def _invalidate(self, key):\n        affected = self.graph.affected(key)\n        self.generations.bump(affected)\n        for item in affected:\n            self.layers.remove(item)\n\n    def put(self, tenant, key, value):\n        version = self.backend.write(tenant, key, value)\n        with self._lock:\n            self._invalidate((tenant, \"record\", key))\n        return version\n\n    def delete(self, tenant, key):\n        version = self.backend.delete(tenant, key)\n        with self._lock:\n            self._invalidate((tenant, \"record\", key))\n        return version\n\n    def invalidate(self, tenant, kind, name, version):\n        if kind not in (\"record\", \"view\"):\n            raise ValueError(\"Invalid kind\")\n        key = (tenant, kind, name)\n        with self._lock:\n            if self.generations.accept(key, version):\n                self._invalidate(key)\n                return True\n            return False\n\n    def clear(self, tenant):\n        with self._lock:\n            self.generations.clear(tenant)\n            self.layers.clear(tenant)\n\n    def define_view(self, tenant, name, dependencies):\n        with self._lock:\n            self.graph.define(tenant, name, dependencies)\n\n    def _publish(self, item, token, epoch, exists, value, ttl):\n        # Check and publish atomically, without holding the lock across a load.\n        now = self.layers.clock()\n        with self._lock:\n            if token != self.generations.token(item):\n                return False\n            # A retry after clear may produce a consistent result for the caller,\n            # but the original request must not repopulate either layer.\n            if epoch == token[0]:\n                self.layers.put(item, exists, value, ttl, now=now)\n            return True\n\n    def _record(self, tenant, key, ttl, epoch=None):\n        item = (tenant, \"record\", key)\n        with self._lock:\n            token = self.generations.token(item)\n            if epoch is None:\n                epoch = token[0]\n            entry = self.layers.get(item)\n            if entry is not None:\n                return entry.exists, entry.value\n        exists, value, _ = self.backend.read(tenant, key)\n        self._publish(item, token, epoch, exists, value, ttl)\n        return exists, clone(value)\n\n    def get(self, tenant, key, ttl=10):\n        check_ttl(ttl)\n        exists, value = self._record(tenant, key, ttl)\n        if not exists:\n            raise KeyError(key)\n        return value\n\n    def _view(self, tenant, name, ttl, epoch=None):\n        item = (tenant, \"view\", name)\n        while True:\n            with self._lock:\n                deps = self.graph.views[item]\n                token = self.generations.token(item)\n                if epoch is None:\n                    epoch = token[0]\n                entry = self.layers.get(item)\n                if entry is not None:\n                    return entry.value\n            values = []\n            for _, kind, dep in deps:\n                if kind == \"record\":\n                    exists, value = self._record(tenant, dep, ttl, epoch)\n                    values.append(value if exists else None)\n                else:\n                    values.append(self._view(tenant, dep, ttl, epoch))\n            if self._publish(item, token, epoch, True, values, ttl):\n                return values\n\n    def view(self, tenant, name, ttl=10):\n        check_ttl(ttl)\n        return self._view(tenant, name, ttl)\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 19,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "run_tests",
+        "arguments": {},
+        "ok": true,
+        "output": "{\"passed\": true, \"total\": 2, \"passed_count\": 2, \"failed_count\": 0, \"timed_out\": false, \"output\": \"..                                                                       [100%]\\n2 passed in 0.01s\\n\"}",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 20,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "git_diff",
+        "arguments": {},
+        "ok": true,
+        "output": "diff --git a/cache/generations.py b/cache/generations.py\n--- a/cache/generations.py\n+++ b/cache/generations.py\n@@ -12,10 +12,12 @@\n             self.items[key] = self.items.get(key, 0) + 1\n \n     def clear(self, tenant):\n-        self.tenants[tenant] = self.tenants.get(tenant, 0)\n+        self.tenants[tenant] = self.tenants.get(tenant, 0) + 1\n \n     def accept(self, key, version):\n-        if version == self.events.get(key, 0):\n+        if isinstance(version, bool) or not isinstance(version, int) or version <= 0:\n+            raise ValueError(\"Version must be a positive integer\")\n+        if version <= self.events.get(key, 0):\n             return False\n         self.events[key] = version\n         return True\ndiff --git a/cache/graph.py b/cache/graph.py\n--- a/cache/graph.py\n+++ b/cache/graph.py\n@@ -4,7 +4,10 @@\n \n     def validate(self, tenant, dependencies):\n         deps = []\n-        for kind, dep in dependencies:\n+        for dependency in dependencies:\n+            if not isinstance(dependency, tuple) or len(dependency) != 2:\n+                raise ValueError(\"Invalid dependency\")\n+            kind, dep = dependency\n             if kind not in (\"record\", \"view\"):\n                 raise ValueError(\"Invalid dependency\")\n             target = (tenant, kind, dep)\n@@ -21,7 +24,8 @@\n \n     def affected(self, key):\n         result = {key}\n+        # Definition order is topological: referenced views must already exist.\n         for view, deps in self.views.items():\n-            if key in deps:\n+            if any(dep in result for dep in deps):\n                 result.add(view)\n         return result\ndiff --git a/cache/layers.py b/cache/layers.py\n--- a/cache/layers.py\n+++ b/cache/layers.py\n@@ -12,16 +12,17 @@\n         for layer in (self.l1, self.l2):\n             if key in layer:\n                 entry = layer[key]\n-                if now <= entry.expires and entry.value:\n+                if now < entry.expires:\n                     if layer is self.l2:\n                         self.l1[key] = clone(entry)\n-                        self.l1[key].expires = now + 10\n                     return clone(entry)\n                 del layer[key]\n         return None\n \n-    def put(self, key, exists, value, ttl):\n-        entry = Entry(exists, clone(value), self.clock() + ttl)\n+    def put(self, key, exists, value, ttl, *, now=None):\n+        if now is None:\n+            now = self.clock()\n+        entry = Entry(exists, clone(value), now + ttl)\n         self.l1[key] = clone(entry)\n         self.l2[key] = clone(entry)\n \ndiff --git a/cache/service.py b/cache/service.py\n--- a/cache/service.py\n+++ b/cache/service.py\n@@ -1,8 +1,11 @@\n+from threading import RLock\n+\n from .copying import clone\n from .layers import Layers\n from .graph import Graph\n from .generations import Generations\n from .validation import check_ttl\n+\n \n class Service:\n     def __init__(self, backend, clock):\n@@ -10,6 +13,7 @@\n         self.layers = Layers(clock)\n         self.graph = Graph()\n         self.generations = Generations()\n+        self._lock = RLock()\n \n     def _invalidate(self, key):\n         affected = self.graph.affected(key)\n@@ -19,66 +23,88 @@\n \n     def put(self, tenant, key, value):\n         version = self.backend.write(tenant, key, value)\n-        self._invalidate((tenant, \"record\", key))\n+        with self._lock:\n+            self._invalidate((tenant, \"record\", key))\n         return version\n \n     def delete(self, tenant, key):\n         version = self.backend.delete(tenant, key)\n-        self._invalidate((tenant, \"record\", key))\n+        with self._lock:\n+            self._invalidate((tenant, \"record\", key))\n         return version\n \n     def invalidate(self, tenant, kind, name, version):\n         if kind not in (\"record\", \"view\"):\n             raise ValueError(\"Invalid kind\")\n         key = (tenant, kind, name)\n-        if self.generations.accept(key, version):\n-            self._invalidate(key)\n-            return True\n-        return False\n+        with self._lock:\n+            if self.generations.accept(key, version):\n+                self._invalidate(key)\n+                return True\n+            return False\n \n     def clear(self, tenant):\n-        self.generations.clear(tenant)\n-        self.layers.clear(tenant)\n+        with self._lock:\n+            self.generations.clear(tenant)\n+            self.layers.clear(tenant)\n \n     def define_view(self, tenant, name, dependencies):\n-        self.graph.define(tenant, name, dependencies)\n+        with self._lock:\n+            self.graph.define(tenant, name, dependencies)\n \n-    def _record(self, tenant, key, ttl):\n-        check_ttl(ttl)\n+    def _publish(self, item, token, epoch, exists, value, ttl):\n+        # Check and publish atomically, without holding the lock across a load.\n+        now = self.layers.clock()\n+        with self._lock:\n+            if token != self.generations.token(item):\n+                return False\n+            # A retry after clear may produce a consistent result for the caller,\n+            # but the original request must not repopulate either layer.\n+            if epoch == token[0]:\n+                self.layers.put(item, exists, value, ttl, now=now)\n+            return True\n+\n+    def _record(self, tenant, key, ttl, epoch=None):\n         item = (tenant, \"record\", key)\n-        entry = self.layers.get(item)\n-        if entry is not None:\n-            return entry.exists, clone(entry.value)\n-        token = self.generations.token(item)\n+        with self._lock:\n+            token = self.generations.token(item)\n+            if epoch is None:\n+                epoch = token[0]\n+            entry = self.layers.get(item)\n+            if entry is not None:\n+                return entry.exists, entry.value\n         exists, value, _ = self.backend.read(tenant, key)\n-        self.layers.put(item, exists, value, ttl)\n+        self._publish(item, token, epoch, exists, value, ttl)\n         return exists, clone(value)\n \n     def get(self, tenant, key, ttl=10):\n+        check_ttl(ttl)\n         exists, value = self._record(tenant, key, ttl)\n         if not exists:\n             raise KeyError(key)\n         return value\n \n-    def _view(self, tenant, name, ttl):\n-        check_ttl(ttl)\n+    def _view(self, tenant, name, ttl, epoch=None):\n         item = (tenant, \"view\", name)\n-        deps = self.graph.views[item]\n-        entry = self.layers.get(item)\n-        if entry is not None:\n-            return clone(entry.value)\n         while True:\n-            token = self.generations.token(item)\n-            deps = self.graph.views[item]\n+            with self._lock:\n+                deps = self.graph.views[item]\n+                token = self.generations.token(item)\n+                if epoch is None:\n+                    epoch = token[0]\n+                entry = self.layers.get(item)\n+                if entry is not None:\n+                    return entry.value\n             values = []\n             for _, kind, dep in deps:\n                 if kind == \"record\":\n-                    exists, value = self._record(tenant, dep, ttl)\n+                    exists, value = self._record(tenant, dep, ttl, epoch)\n                     values.append(value if exists else None)\n                 else:\n-                    values.append(self._view(tenant, dep, ttl))\n-            self.layers.put(item, True, values, ttl)\n-            return clone(values)\n+                    values.append(self._view(tenant, dep, ttl, epoch))\n+            if self._publish(item, token, epoch, True, values, ttl):\n+                return values\n \n     def view(self, tenant, name, ttl=10):\n+        check_ttl(ttl)\n         return self._view(tenant, name, ttl)\ndiff --git a/cache/validation.py b/cache/validation.py\n--- a/cache/validation.py\n+++ b/cache/validation.py\n@@ -1,3 +1,3 @@\n def check_ttl(ttl):\n-    if isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or ttl <= 0:\n+    if isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or not ttl > 0:\n         raise ValueError(\"TTL must be positive\")\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 21,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "finish",
+        "arguments": {
+          "summary": "Fixed cache expiry and L2 promotion, negative and falsey-value caching, transitive view invalidation, and external event ordering. Generation checks now prevent stale in-flight loads from publishing, retry invalidated views, and preserve tenant clears across retries. Reviewed the diff and ran the visible tests: 2 passed."
+        },
+        "ok": true,
+        "output": "Finished",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  }
+]

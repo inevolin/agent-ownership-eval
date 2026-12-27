@@ -1,0 +1,89 @@
+{
+  "task_id": "async-workflow-cancellation",
+  "tier": "brutal",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 50,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 3,
+    "passed_count": 3,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_async_workflow_cancellation.py::test_cancel_caller_cleans_up": "passed",
+      "tests/visible/test_async_workflow_cancellation.py::test_success": "passed",
+      "tests/visible/test_priority.py::test_priority": "passed"
+    },
+    "timed_out": false,
+    "output": "...                                                                      [100%]\n3 passed in 0.03s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 7,
+    "passed_count": 7,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_async_workflow_cancellation.py::test_atomic_resources_and_backfill": "passed",
+      "_grading/test_hidden_async_workflow_cancellation.py::test_reverse_failure_propagation": "passed",
+      "_grading/test_hidden_async_workflow_cancellation.py::test_retry_releases_resources": "passed",
+      "_grading/test_hidden_async_workflow_cancellation.py::test_cancel_pending_and_running": "passed",
+      "_grading/test_hidden_async_workflow_cancellation.py::test_validation_and_concurrency": "passed",
+      "_grading/test_hidden_priority.py::test_inherited_priority_and_cancelled_dependent": "passed",
+      "_grading/test_hidden_priority.py::test_shared_exclusive_atomic": "passed"
+    },
+    "timed_out": false,
+    "output": ".......                                                                  [100%]\n7 passed in 0.03s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 6,
+    "added_lines": 71,
+    "removed_lines": 20,
+    "changed_lines": 91
+  },
+  "usage": {
+    "turns": 44,
+    "input_tokens": 221248,
+    "output_tokens": 2823,
+    "cached_tokens": 207245,
+    "reasoning_tokens": 260,
+    "total_tokens": 224071,
+    "cost_usd": 0.323792,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 86.286,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_round2_async_workflow_cancellation.py::test_timeout_retry_and_fallback": "passed",
+      "_grading/test_round2_async_workflow_cancellation.py::test_timeout_then_success": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.06s\n"
+  },
+  "regression": {
+    "previously_passed": 10,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 10,
+    "original_tests_failing_after_round2": 0
+  }
+}

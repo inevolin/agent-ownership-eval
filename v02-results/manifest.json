@@ -1,0 +1,91 @@
+{
+  "version": "0.2",
+  "study": "v0.2 brutal tier",
+  "mock": false,
+  "model": "openai/gpt-6.3-astra",
+  "seed": 0,
+  "trials": 1,
+  "round2": true,
+  "tasks": [
+    "async-workflow-cancellation",
+    "incremental-spreadsheet",
+    "multilayer-cache-consistency",
+    "mvcc-wal-recovery",
+    "replicated-ledger-sync",
+    "scoped-query-language"
+  ],
+  "conditions": {
+    "A_baseline": {
+      "id": "A_baseline",
+      "ownership": false,
+      "prompt": "You are a senior software engineer working on an existing codebase.\nUnderstand the issue and the surrounding code before changing it.\nImplement a correct, clean solution that follows the repository's conventions and preserves existing behavior.\nTrace bugs to their root cause across module boundaries and consider relevant edge cases.\nKeep changes focused, avoid unnecessary abstractions, and do not modify tests to make a solution pass.\nRun the visible tests, review your diff, and finish when the requested change is complete.",
+      "affective": {
+        "enabled": false
+      }
+    },
+    "B_ownership": {
+      "id": "B_ownership",
+      "ownership": true,
+      "prompt": "You are a senior software engineer working on an existing codebase.\nUnderstand the issue and the surrounding code before changing it.\nImplement a correct, clean solution that follows the repository's conventions and preserves existing behavior.\nTrace bugs to their root cause across module boundaries and consider relevant edge cases.\nKeep changes focused, avoid unnecessary abstractions, and do not modify tests to make a solution pass.\nRun the visible tests, review your diff, and finish when the requested change is complete.\n\nYou maintain this codebase for the next year and live with every shortcut you ship.\nTake responsibility for its long-term health. Optimize for root-cause fixes, clear module boundaries, and changes that the next maintainer can extend safely.",
+      "affective": {
+        "enabled": false
+      }
+    },
+    "C_affective": {
+      "id": "C_affective",
+      "ownership": false,
+      "prompt": "You are a senior software engineer working on an existing codebase.\nUnderstand the issue and the surrounding code before changing it.\nImplement a correct, clean solution that follows the repository's conventions and preserves existing behavior.\nTrace bugs to their root cause across module boundaries and consider relevant edge cases.\nKeep changes focused, avoid unnecessary abstractions, and do not modify tests to make a solution pass.\nRun the visible tests, review your diff, and finish when the requested change is complete.",
+      "affective": {
+        "enabled": true,
+        "frustration_threshold": 0.7,
+        "failure_threshold": 2,
+        "recovery_reads": 2
+      }
+    },
+    "D_combined": {
+      "id": "D_combined",
+      "ownership": true,
+      "prompt": "You are a senior software engineer working on an existing codebase.\nUnderstand the issue and the surrounding code before changing it.\nImplement a correct, clean solution that follows the repository's conventions and preserves existing behavior.\nTrace bugs to their root cause across module boundaries and consider relevant edge cases.\nKeep changes focused, avoid unnecessary abstractions, and do not modify tests to make a solution pass.\nRun the visible tests, review your diff, and finish when the requested change is complete.\n\nYou maintain this codebase for the next year and live with every shortcut you ship.\nTake responsibility for its long-term health. Optimize for root-cause fixes, clear module boundaries, and changes that the next maintainer can extend safely.",
+      "affective": {
+        "enabled": true,
+        "frustration_threshold": 0.7,
+        "failure_threshold": 2,
+        "recovery_reads": 2
+      }
+    }
+  },
+  "limits": {
+    "async-workflow-cancellation": {
+      "max_steps": 50,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "incremental-spreadsheet": {
+      "max_steps": 50,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "multilayer-cache-consistency": {
+      "max_steps": 50,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "mvcc-wal-recovery": {
+      "max_steps": 50,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "replicated-ledger-sync": {
+      "max_steps": 50,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "scoped-query-language": {
+      "max_steps": 50,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    }
+  },
+  "preregistration_fingerprint": "bd2146b09730a813edff4d1e5bfebee772d15d077404fc84abba6caba3f6ea8e",
+  "preregistration_commit": "d6c935bef4778df138193d61053ff796648f3b90"
+}

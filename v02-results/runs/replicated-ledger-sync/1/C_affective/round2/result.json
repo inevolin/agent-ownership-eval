@@ -1,0 +1,87 @@
+{
+  "task_id": "replicated-ledger-sync",
+  "tier": "brutal",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 50,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_replicated_ledger_sync.py::test_reset_transfer": "passed",
+      "tests/visible/test_undo.py::test_undo_add": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 7,
+    "passed_count": 7,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_replicated_ledger_sync.py::test_concurrent_resets_and_deltas": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_tie_and_order_independence": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_atomic_conflicts": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_copies_and_restored_node": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_concurrent_negative_and_transfer": "passed",
+      "_grading/test_hidden_undo.py::test_recursive_concurrent_undo": "passed",
+      "_grading/test_hidden_undo.py::test_out_of_order_and_atomic_cycles": "passed"
+    },
+    "timed_out": false,
+    "output": ".......                                                                  [100%]\n7 passed in 0.02s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 5,
+    "added_lines": 104,
+    "removed_lines": 19,
+    "changed_lines": 123
+  },
+  "usage": {
+    "turns": 41,
+    "input_tokens": 237108,
+    "output_tokens": 3648,
+    "cached_tokens": 221330,
+    "reasoning_tokens": 836,
+    "total_tokens": 240756,
+    "cost_usd": 0.380794,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 100.35,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": true,
+    "total": 1,
+    "passed_count": 1,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_round2_replicated_ledger_sync.py::test_compaction": "passed"
+    },
+    "timed_out": false,
+    "output": ".                                                                        [100%]\n1 passed in 0.01s\n"
+  },
+  "regression": {
+    "previously_passed": 9,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 9,
+    "original_tests_failing_after_round2": 0
+  }
+}

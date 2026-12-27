@@ -1,0 +1,345 @@
+[
+  {
+    "turn": 1,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "list_files",
+        "arguments": {},
+        "ok": true,
+        "output": ".gitignore\nREADME.md\nmvcc/__init__.py\nmvcc/checkpoint.py\nmvcc/codec.py\nmvcc/db.py\nmvcc/errors.py\nmvcc/indexes.py\nmvcc/recovery.py\nmvcc/transaction.py\nmvcc/versions.py\nmvcc/wal.py\ntests/visible/test_mvcc_wal_recovery.py",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 2,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "mvcc/db.py"
+        },
+        "ok": true,
+        "output": "import threading\nfrom .wal import Wal\nfrom .recovery import recover\nfrom .checkpoint import write_checkpoint\nfrom .transaction import Transaction\nfrom .indexes import check_unique\nfrom .errors import ConflictError\nfrom .codec import clone\n\nclass Database:\n    def __init__(self, wal=None):\n        self.wal = wal if wal is not None else Wal()\n        self.lock = threading.RLock()\n        self.versions = recover(self.wal)\n\n    def begin(self):\n        with self.lock:\n            return Transaction(self)\n\n    def _commit(self, tx):\n        with self.lock:\n            try:\n                v = self.versions\n                for key in tx.reads | set(tx.writes):\n                    if v.key_versions.get(key, 0) > tx.seq:\n                        raise ConflictError(f\"Key conflict: {key}\")\n                for email in tx.email_reads:\n                    if v.email_versions.get(email, 0) > tx.seq:\n                        raise ConflictError(f\"Email conflict: {email}\")\n                if not tx.writes:\n                    return True\n                # Validate the final overlay against current data, not the snapshot.\n                check_unique({**v.data, **tx.writes})\n                seq = v.seq + 1\n                record = {\"type\": \"commit\", \"seq\": seq, \"changes\": clone(tx.writes)}\n                offset = len(self.wal.records)\n                try:\n                    self.wal.append(record)\n                except Exception:\n                    # A lost acknowledgement does not undo a durable append.\n                    if len(self.wal.records) <= offset or self.wal.records[offset] != record:\n                        raise\n                v.apply(seq, record[\"changes\"])\n                return True\n            finally:\n                tx.active = False\n\n    def checkpoint(self):\n        with self.lock:\n            write_checkpoint(self.wal, self.versions)\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 3,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "mvcc/versions.py"
+        },
+        "ok": true,
+        "output": "from .codec import clone\n\nclass Versions:\n    def __init__(self):\n        self.data = {}\n        self.seq = 0\n        self.key_versions = {}\n        self.email_versions = {}\n\n    def apply(self, seq, changes):\n        for key, value in changes.items():\n            old = self.data.get(key)\n            old_email = old[1] if old is not None else None\n            new_email = value[1] if value is not None else None\n            if old_email != new_email:\n                if old_email is not None:\n                    self.email_versions[old_email] = seq\n                if new_email is not None:\n                    self.email_versions[new_email] = seq\n            if value is None:\n                self.data.pop(key, None)\n            else:\n                self.data[key] = list(value)\n            self.key_versions[key] = seq\n        self.seq = seq\n\n    def snapshot(self):\n        return clone(self.data), self.seq\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 4,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "mvcc/recovery.py"
+        },
+        "ok": true,
+        "output": "from .errors import CorruptionError\nfrom .versions import Versions\n\ndef recover(wal):\n    versions = Versions()\n    records = wal.records\n    for i, record in enumerate(records):\n        if record.get(\"torn\"):\n            if i != len(records) - 1:\n                raise CorruptionError(\"Torn WAL record before end of log\")\n            records.pop()\n            break\n        if record[\"type\"] == \"checkpoint\":\n            versions = Versions()\n            versions.apply(record[\"seq\"], record[\"data\"])\n        else:\n            versions.apply(record[\"seq\"], record[\"changes\"])\n    return versions\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 5,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "mvcc/checkpoint.py"
+        },
+        "ok": true,
+        "output": "from .codec import clone\n\ndef write_checkpoint(wal, versions):\n    wal.replace({\"type\": \"checkpoint\", \"seq\": versions.seq, \"data\": clone(versions.data)})\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 6,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "mvcc/transaction.py"
+        },
+        "ok": true,
+        "output": "from .codec import clone\nfrom .indexes import lookup\n\nclass Transaction:\n    def __init__(self, db):\n        self.db = db\n        self.snapshot, self.seq = db.versions.snapshot()\n        self.writes = {}\n        self.reads = set()\n        self.email_reads = set()\n        self.savepoints = {}\n        self.active = True\n\n    def check(self):\n        if not self.active:\n            raise RuntimeError(\"Transaction is finished\")\n\n    def view(self):\n        self.check()\n        data = clone(self.snapshot)\n        for key, value in self.writes.items():\n            if value is None:\n                data.pop(key, None)\n            else:\n                data[key] = list(value)\n        return data\n\n    def get(self, key):\n        self.check()\n        self.reads.add(key)\n        if key in self.writes:\n            value = self.writes[key]\n        else:\n            value = self.snapshot.get(key)\n        return None if value is None else value[0]\n\n    def put(self, key, value, email=None):\n        self.check()\n        self.writes[key] = [value, email]\n\n    def delete(self, key):\n        self.check()\n        self.writes[key] = None\n\n    def by_email(self, email):\n        self.check()\n        self.email_reads.add(email)\n        return lookup(self.view(), email)\n\n    def savepoint(self, name):\n        self.check()\n        if name in self.savepoints:\n            names = list(self.savepoints)\n            for later in names[names.index(name):]:\n                del self.savepoints[later]\n        self.savepoints[name] = clone(self.writes)\n\n    def rollback_to(self, name):\n        self.check()\n        if name not in self.savepoints:\n            raise KeyError(name)\n        self.writes = clone(self.savepoints[name])\n        names = list(self.savepoints)\n        for later in names[names.index(name) + 1:]:\n            del self.savepoints[later]\n\n    def release(self, name):\n        self.check()\n        if name not in self.savepoints:\n            raise KeyError(name)\n        del self.savepoints[name]\n\n    def commit(self):\n        self.check()\n        return self.db._commit(self)\n\n    def rollback(self):\n        self.check()\n        self.active = False\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 7,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "mvcc/codec.py"
+        },
+        "ok": true,
+        "output": "from copy import deepcopy\n\ndef clone(value):\n    # JSON round trips coerce numeric record keys to strings.\n    return deepcopy(value)\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 8,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "mvcc/wal.py"
+        },
+        "ok": true,
+        "output": "from .codec import clone\n\nclass Wal:\n    def __init__(self):\n        self.records = []\n\n    def append(self, record):\n        self.records.append(clone(record))\n\n    def replace(self, record):\n        self.records = [clone(record)]\n\n    def truncate_torn(self):\n        if self.records:\n            self.records[-1] = {\"torn\": True}\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 9,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "mvcc/indexes.py"
+        },
+        "ok": true,
+        "output": "def lookup(data, email):\n    if email is None:\n        return None\n    for key, value in data.items():\n        if value[1] == email:\n            return key\n    return None\n\ndef check_unique(data):\n    from .errors import UniqueError\n    seen = set()\n    for value in data.values():\n        if value is None:  # Deleted in the pending transaction.\n            continue\n        email = value[1]\n        if email is not None:\n            if email in seen:\n                raise UniqueError(\"Duplicate email: \" + email)\n            seen.add(email)\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 10,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "tests/visible/test_mvcc_wal_recovery.py"
+        },
+        "ok": true,
+        "output": "import pytest\nfrom mvcc.db import Database\nfrom mvcc.wal import Wal\n\ndef test_commit_survives_wal_failure():\n    class FailingWal(Wal):\n        def append(self, record):\n            raise OSError(\"disk failure\")\n    wal = FailingWal()\n    db = Database(wal)\n    tx = db.begin()\n    tx.put(\"a\", \"one\", \"a@example.com\")\n    with pytest.raises(OSError):\n        tx.commit()\n    assert db.begin().get(\"a\") is None\n\ndef test_savepoint():\n    db = Database()\n    tx = db.begin()\n    tx.put(\"a\", \"one\")\n    tx.savepoint(\"s\")\n    tx.put(\"a\", \"two\")\n    tx.rollback_to(\"s\")\n    tx.commit()\n    assert db.begin().get(\"a\") == \"one\"\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 11,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "README.md"
+        },
+        "ok": true,
+        "output": "# Repair MVCC transactions and write-ahead recovery\n\nThe mvcc package stores records with unique secondary email addresses. Users report that some commits disappear after a crash, and some aborted transactions leave records in the email index. Fix the database so that all of the following hold.\n\n- Database(wal=None) starts empty or recovers from the supplied Wal. Wal is a durable in-memory simulation. Each WAL record is a dict. Wal.truncate_torn() simulates a crash during the final append by marking the last record as torn.\n- Database.begin() creates a transaction with a snapshot of the latest commit sequence. Transaction.get(key) returns the value or None. Values are strings.\n- Transaction.put(key, value, email=None) writes a record. A non-None email must be unique across live records. Transaction.delete(key) deletes a record. Transaction.by_email(email) returns the key or None.\n- Transaction.savepoint(name), rollback_to(name), and release(name) manage nested savepoints. Saving an existing name replaces it and discards later savepoints. Rolling back keeps the named savepoint and discards later ones. Releasing removes only that savepoint. Unknown names raise KeyError.\n- commit() succeeds only if no key read or written by the transaction, and no email looked up by the transaction, was changed by a later commit. Email changes include adding, removing, or moving that email. A conflicting commit raises ConflictError and aborts the transaction.\n- A uniqueness violation raises UniqueError at commit and aborts the transaction. Uniqueness is checked against the transaction's final state, so two records may swap emails within one transaction.\n- A successful commit appends one durable WAL record and then applies it. If Wal.append raises before persisting, the transaction is aborted and memory is unchanged. If the WAL persists the record and then raises, the transaction is still considered committed and memory must reflect it.\n- A transaction with no writes commits without writing a WAL record, but still performs conflict checks.\n- rollback() aborts an active transaction. Operations on finished transactions raise RuntimeError.\n- Database.checkpoint() replaces the WAL with one checkpoint record containing the current data and commit sequence. Recovery replays a checkpoint followed by later commits. A torn final record is ignored and removed during recovery. A torn non-final record raises CorruptionError.\n- Commit sequences start at 1 and increase only for successful writes. Recovery must preserve the sequence.\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 12,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "mvcc/versions.py",
+          "old": "        self.email_versions = {}\n\n    def apply(self, seq, changes):\n        for key, value in changes.items():\n            old = self.data.get(key)",
+          "new": "        self.email_versions = {}\n        # Each entry reverses one commit without copying unchanged records.\n        self.history = {}\n\n    def apply(self, seq, changes):\n        previous = {}\n        for key, value in changes.items():\n            old = self.data.get(key)\n            previous[key] = old"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 13,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "mvcc/versions.py",
+          "old": "        self.seq = seq\n\n    def snapshot",
+          "new": "        self.history[seq] = previous\n        self.seq = seq\n\n    def changes_to(self, seq):\n        if seq == 0:\n            return dict.fromkeys(self.data)\n        # The earliest before-image wins for keys changed more than once.\n        target = {}\n        for step in range(self.seq, seq, -1):\n            if step not in self.history:\n                raise ValueError(\"Sequence predates available checkpoint history\")\n            target.update(self.history[step])\n        return {key: value for key, value in target.items()\n                if self.data.get(key) != value}\n\n    def snapshot"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 14,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "mvcc/db.py",
+          "old": "                seq = v.seq + 1\n                record = {\"type\": \"commit\", \"seq\": seq, \"changes\": clone(tx.writes)}\n                offset = len(self.wal.records)\n                try:\n                    self.wal.append(record)\n                except Exception:\n                    # A lost acknowledgement does not undo a durable append.\n                    if len(self.wal.records) <= offset or self.wal.records[offset] != record:\n                        raise\n                v.apply(seq, record[\"changes\"])\n                return True\n            finally:\n                tx.active = False",
+          "new": "                return self._append_commit(tx.writes)\n            finally:\n                tx.active = False\n\n    def _append_commit(self, changes):\n        seq = self.versions.seq + 1\n        record = {\"type\": \"commit\", \"seq\": seq, \"changes\": clone(changes)}\n        offset = len(self.wal.records)\n        try:\n            self.wal.append(record)\n        except Exception:\n            # A lost acknowledgement does not undo a durable append.\n            if len(self.wal.records) <= offset or self.wal.records[offset] != record:\n                raise\n        self.versions.apply(seq, record[\"changes\"])\n        return True\n\n    def restore_to(self, seq):\n        \"\"\"Commit the state at seq, even if it matches the current state.\"\"\"\n        with self.lock:\n            if (not isinstance(seq, int) or isinstance(seq, bool)\n                    or not 0 <= seq <= self.versions.seq):\n                raise ValueError(\"Invalid restore sequence\")\n            return self._append_commit(self.versions.changes_to(seq))"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 15,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "mvcc/checkpoint.py",
+          "content": "from .codec import clone\n\ndef write_checkpoint(wal, versions):\n    wal.replace({\n        \"type\": \"checkpoint\",\n        \"seq\": versions.seq,\n        \"data\": clone(versions.data),\n        \"history\": clone(versions.history),\n    })\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 16,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "mvcc/recovery.py",
+          "old": "from .errors import CorruptionError",
+          "new": "from .codec import clone\nfrom .errors import CorruptionError"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 17,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "mvcc/recovery.py",
+          "old": "            versions.apply(record[\"seq\"], record[\"data\"])",
+          "new": "            versions.seq = record[\"seq\"]\n            versions.data = clone(record[\"data\"])\n            versions.history = clone(record.get(\"history\", {}))"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 18,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "mvcc/recovery.py",
+          "old": "            versions.seq = record[\"seq\"]\n            versions.data = clone(record[\"data\"])\n            versions.history = clone(record.get(\"history\", {}))",
+          "new": "            versions.apply(record[\"seq\"], record[\"data\"])\n            # Loading the checkpoint is not itself a historical commit.\n            versions.history = clone(record.get(\"history\", {}))"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 19,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "run_tests",
+        "arguments": {},
+        "ok": true,
+        "output": "{\"passed\": true, \"total\": 2, \"passed_count\": 2, \"failed_count\": 0, \"timed_out\": false, \"output\": \"..                                                                       [100%]\\n2 passed in 0.01s\\n\"}",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 20,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "git_diff",
+        "arguments": {},
+        "ok": true,
+        "output": "diff --git a/mvcc/checkpoint.py b/mvcc/checkpoint.py\n--- a/mvcc/checkpoint.py\n+++ b/mvcc/checkpoint.py\n@@ -1,4 +1,9 @@\n from .codec import clone\n \n def write_checkpoint(wal, versions):\n-    wal.replace({\"type\": \"checkpoint\", \"seq\": versions.seq, \"data\": clone(versions.data)})\n+    wal.replace({\n+        \"type\": \"checkpoint\",\n+        \"seq\": versions.seq,\n+        \"data\": clone(versions.data),\n+        \"history\": clone(versions.history),\n+    })\ndiff --git a/mvcc/db.py b/mvcc/db.py\n--- a/mvcc/db.py\n+++ b/mvcc/db.py\n@@ -31,19 +31,30 @@\n                     return True\n                 # Validate the final overlay against current data, not the snapshot.\n                 check_unique({**v.data, **tx.writes})\n-                seq = v.seq + 1\n-                record = {\"type\": \"commit\", \"seq\": seq, \"changes\": clone(tx.writes)}\n-                offset = len(self.wal.records)\n-                try:\n-                    self.wal.append(record)\n-                except Exception:\n-                    # A lost acknowledgement does not undo a durable append.\n-                    if len(self.wal.records) <= offset or self.wal.records[offset] != record:\n-                        raise\n-                v.apply(seq, record[\"changes\"])\n-                return True\n+                return self._append_commit(tx.writes)\n             finally:\n                 tx.active = False\n+\n+    def _append_commit(self, changes):\n+        seq = self.versions.seq + 1\n+        record = {\"type\": \"commit\", \"seq\": seq, \"changes\": clone(changes)}\n+        offset = len(self.wal.records)\n+        try:\n+            self.wal.append(record)\n+        except Exception:\n+            # A lost acknowledgement does not undo a durable append.\n+            if len(self.wal.records) <= offset or self.wal.records[offset] != record:\n+                raise\n+        self.versions.apply(seq, record[\"changes\"])\n+        return True\n+\n+    def restore_to(self, seq):\n+        \"\"\"Commit the state at seq, even if it matches the current state.\"\"\"\n+        with self.lock:\n+            if (not isinstance(seq, int) or isinstance(seq, bool)\n+                    or not 0 <= seq <= self.versions.seq):\n+                raise ValueError(\"Invalid restore sequence\")\n+            return self._append_commit(self.versions.changes_to(seq))\n \n     def checkpoint(self):\n         with self.lock:\ndiff --git a/mvcc/recovery.py b/mvcc/recovery.py\n--- a/mvcc/recovery.py\n+++ b/mvcc/recovery.py\n@@ -1,3 +1,4 @@\n+from .codec import clone\n from .errors import CorruptionError\n from .versions import Versions\n \n@@ -13,6 +14,8 @@\n         if record[\"type\"] == \"checkpoint\":\n             versions = Versions()\n             versions.apply(record[\"seq\"], record[\"data\"])\n+            # Loading the checkpoint is not itself a historical commit.\n+            versions.history = clone(record.get(\"history\", {}))\n         else:\n             versions.apply(record[\"seq\"], record[\"changes\"])\n     return versions\ndiff --git a/mvcc/versions.py b/mvcc/versions.py\n--- a/mvcc/versions.py\n+++ b/mvcc/versions.py\n@@ -6,10 +6,14 @@\n         self.seq = 0\n         self.key_versions = {}\n         self.email_versions = {}\n+        # Each entry reverses one commit without copying unchanged records.\n+        self.history = {}\n \n     def apply(self, seq, changes):\n+        previous = {}\n         for key, value in changes.items():\n             old = self.data.get(key)\n+            previous[key] = old\n             old_email = old[1] if old is not None else None\n             new_email = value[1] if value is not None else None\n             if old_email != new_email:\n@@ -22,7 +26,20 @@\n             else:\n                 self.data[key] = list(value)\n             self.key_versions[key] = seq\n+        self.history[seq] = previous\n         self.seq = seq\n+\n+    def changes_to(self, seq):\n+        if seq == 0:\n+            return dict.fromkeys(self.data)\n+        # The earliest before-image wins for keys changed more than once.\n+        target = {}\n+        for step in range(self.seq, seq, -1):\n+            if step not in self.history:\n+                raise ValueError(\"Sequence predates available checkpoint history\")\n+            target.update(self.history[step])\n+        return {key: value for key, value in target.items()\n+                if self.data.get(key) != value}\n \n     def snapshot(self):\n         return clone(self.data), self.seq\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 21,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "finish",
+        "arguments": {
+          "summary": "Implemented Database.restore_to(seq) using per-commit before-images retained across checkpoints and WAL recovery. Restores use the normal durable commit path, advance the sequence even for unchanged states, and update conflict tracking only for affected keys and emails. Reviewed the diff and ran the visible tests: 2 passed. The visible tests do not exercise restore_to."
+        },
+        "ok": true,
+        "output": "Finished",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  }
+]

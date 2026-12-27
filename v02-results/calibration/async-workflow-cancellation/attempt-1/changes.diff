@@ -1,0 +1,218 @@
+diff --git a/flow/graph.py b/flow/graph.py
+--- a/flow/graph.py
++++ b/flow/graph.py
+@@ -1,17 +1,12 @@
++from graphlib import TopologicalSorter
++
++
+ def validate(tasks):
+-    for task in tasks.values():
++    graph = TopologicalSorter()
++    for name, task in tasks.items():
+         for dep in task.deps:
+             if dep not in tasks:
+-                raise ValueError("Unknown dependency: " + dep)
+-    marks = {}
+-    def visit(name):
+-        if marks.get(name) == 1:
+-            raise ValueError("Cycle")
+-        if marks.get(name) == 2:
+-            return
+-        marks[name] = 1
+-        for dep in tasks[name].deps:
+-            visit(dep)
+-        marks[name] = 2
+-    for name in tasks:
+-        visit(name)
++                raise ValueError(f"Unknown dependency: {dep}")
++        graph.add(name, *task.deps)
++    # static_order raises CycleError (a ValueError) for cyclic graphs.
++    return {name: tasks[name] for name in graph.static_order()}
+diff --git a/flow/resources.py b/flow/resources.py
+--- a/flow/resources.py
++++ b/flow/resources.py
+@@ -5,12 +5,9 @@
+         self.active = 0
+ 
+     def acquire(self, names):
+-        if self.active >= self.limit:
++        if self.active >= self.limit or not self.used.isdisjoint(names):
+             return False
+-        for n in names:
+-            if n in self.used:
+-                return False
+-            self.used.add(n)
++        self.used.update(names)
+         self.active += 1
+         return True
+ 
+diff --git a/flow/scheduler.py b/flow/scheduler.py
+--- a/flow/scheduler.py
++++ b/flow/scheduler.py
+@@ -1,73 +1,99 @@
+ import asyncio
++
++from .execution import execute
++from .graph import validate
+ from .model import State
++from .propagation import propagate, TERMINAL
+ from .resources import Resources
+-from .propagation import propagate, TERMINAL
+-from .execution import execute
++
+ 
+ class Scheduler:
+     def __init__(self, tasks, limit):
+         self.tasks = tasks
++        self.dependency_order = validate(tasks)
+         self.states = {name: State() for name in tasks}
+         self.resources = Resources(limit)
+         self.running = {}
+-        self.released = set()
+         self.cancelled = set()
++        self.retrying = set()
+ 
+-    def release(self, name):
+-        if name not in self.released:
+-            self.resources.release(self.tasks[name].resources)
+-            self.released.add(name)
++    def _collect(self):
++        # Each entry owns one slot and its resources until the action (including
++        # any asynchronous cleanup) has actually finished.
++        for name, future in list(self.running.items()):
++            if not future.done():
++                continue
++            del self.running[name]
++            task = self.tasks[name]
++            self.resources.release(task.resources)
++            state = self.states[name]
++            error = None if future.cancelled() else future.exception()
++            if future.cancelled() or name in self.cancelled:
++                state.status = "cancelled"
++            elif error is None:
++                state.status = "success"
++                state.result = future.result()
++            elif state.attempts <= task.retries:
++                state.status = "pending"
++                self.retrying.add(name)
++            else:
++                state.status = "failed"
++        propagate(self.dependency_order, self.states)
+ 
+     def cancel(self, name):
+         if name not in self.states:
+             raise KeyError(name)
++        # An action can finish before the scheduler resumes from asyncio.wait.
++        self._collect()
+         state = self.states[name]
+-        if state.status in TERMINAL:
++        if state.status in TERMINAL or name in self.cancelled:
+             return False
+         if name in self.running:
+             self.cancelled.add(name)
+             self.running[name].cancel()
+         else:
+             state.status = "cancelled"
+-        propagate(self.tasks, self.states)
++            propagate(self.dependency_order, self.states)
+         return True
++
++    def _start_ready(self):
++        for name, task in self.tasks.items():
++            state = self.states[name]
++            if state.status != "pending" or name in self.retrying:
++                continue
++            if not all(self.states[d].status == "success" for d in task.deps):
++                continue
++            if self.resources.acquire(task.resources):
++                state.status = "running"
++                self.running[name] = asyncio.create_task(execute(task, state, self.states))
++
++    async def _shutdown(self):
++        for name, future in self.running.items():
++            if name not in self.cancelled:
++                self.cancelled.add(name)
++                future.cancel()
++        # A second cancellation of run must not interrupt action finalizers.
++        cleanup = asyncio.gather(*self.running.values(), return_exceptions=True)
++        while not cleanup.done():
++            try:
++                await asyncio.shield(cleanup)
++            except asyncio.CancelledError:
++                continue
++        self._collect()
+ 
+     async def run(self):
+         try:
+             while True:
+-                propagate(self.tasks, self.states)
+-                for name, task in self.tasks.items():
+-                    state = self.states[name]
+-                    if state.status == "pending" and all(self.states[d].status == "success" for d in task.deps):
+-                        if self.resources.acquire(task.resources):
+-                            state.status = "running"
+-                            self.released.discard(name)
+-                            self.running[name] = asyncio.create_task(execute(task, state, self.states))
+-                if not self.running:
+-                    break
+-                done, _ = await asyncio.wait(self.running.values(), return_when=asyncio.FIRST_COMPLETED)
+-                retry = False
+-                for name, future in list(self.running.items()):
+-                    if future not in done:
+-                        continue
+-                    del self.running[name]
+-                    self.release(name)
+-                    state = self.states[name]
+-                    if future.cancelled():
+-                        state.status = "cancelled"
+-                    elif future.exception() is not None:
+-                        if state.attempts <= self.tasks[name].retries:
+-                            state.status = "pending"
+-                            retry = True
+-                        else:
+-                            state.status = "failed"
+-                    else:
+-                        state.status = "success"
+-                        state.result = future.result()
+-                if retry:
++                self._collect()
++                self._start_ready()
++                if self.retrying:
++                    # Give other ready tasks first use of the released slots.
++                    self.retrying.clear()
+                     await asyncio.sleep(0)
+-            return {name: state.public() for name, state in self.states.items()}
++                elif self.running:
++                    await asyncio.wait(self.running.values(), return_when=asyncio.FIRST_COMPLETED)
++                else:
++                    return {name: state.public() for name, state in self.states.items()}
+         finally:
+-            for name, future in self.running.items():
+-                future.cancel()
+-            self.running.clear()
++            if self.running:
++                await self._shutdown()
+diff --git a/flow/workflow.py b/flow/workflow.py
+--- a/flow/workflow.py
++++ b/flow/workflow.py
+@@ -1,5 +1,4 @@
+ from .registry import Registry
+-from .graph import validate
+ from .scheduler import Scheduler
+ 
+ class Workflow(Registry):
+@@ -8,9 +7,8 @@
+             raise RuntimeError("Workflow is already running")
+         if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+             raise ValueError("Invalid limit")
+-        validate(self.tasks)
+-        scheduler = Scheduler(self.tasks, limit)
+-        self.current = scheduler
+-        result = await scheduler.run()
+-        self.current = None
+-        return result
++        self.current = Scheduler(self.tasks, limit)
++        try:
++            return await self.current.run()
++        finally:
++            self.current = None

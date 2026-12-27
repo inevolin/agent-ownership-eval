@@ -1,0 +1,20 @@
+{
+  "reason": "Removed mutation of internal graph state from hidden test",
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 6,
+    "passed_count": 6,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_multilayer_cache_consistency.py::test_negative_and_falsy_values": "passed",
+      "_grading/test_hidden_multilayer_cache_consistency.py::test_expiry_and_copies": "passed",
+      "_grading/test_hidden_multilayer_cache_consistency.py::test_transitive_views_and_isolation": "passed",
+      "_grading/test_hidden_multilayer_cache_consistency.py::test_reverse_definition_order": "passed",
+      "_grading/test_hidden_multilayer_cache_consistency.py::test_consistent_view_retry": "passed",
+      "_grading/test_hidden_multilayer_cache_consistency.py::test_events_and_clear": "passed"
+    },
+    "timed_out": false,
+    "output": "......                                                                   [100%]\n6 passed in 0.02s\n"
+  }
+}

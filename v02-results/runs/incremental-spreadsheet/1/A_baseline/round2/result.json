@@ -1,0 +1,85 @@
+{
+  "task_id": "incremental-spreadsheet",
+  "tier": "brutal",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 50,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_incremental_spreadsheet.py::test_lazy_conditional": "passed",
+      "tests/visible/test_incremental_spreadsheet.py::test_batch_notification": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 5,
+    "passed_count": 5,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_incremental_spreadsheet.py::test_cutoff_and_dynamic_dependencies": "passed",
+      "_grading/test_hidden_incremental_spreadsheet.py::test_cycles_and_errors": "passed",
+      "_grading/test_hidden_incremental_spreadsheet.py::test_atomic_batch": "passed",
+      "_grading/test_hidden_incremental_spreadsheet.py::test_nested_notifications": "passed",
+      "_grading/test_hidden_incremental_spreadsheet.py::test_arithmetic": "passed"
+    },
+    "timed_out": false,
+    "output": ".....                                                                    [100%]\n5 passed in 0.02s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 2,
+    "added_lines": 42,
+    "removed_lines": 1,
+    "changed_lines": 43
+  },
+  "usage": {
+    "turns": 18,
+    "input_tokens": 58111,
+    "output_tokens": 1158,
+    "cached_tokens": 48591,
+    "reasoning_tokens": 295,
+    "total_tokens": 59269,
+    "cost_usd": 0.1525104,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 48.112,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": true,
+    "total": 1,
+    "passed_count": 1,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_round2_incremental_spreadsheet.py::test_transactions": "passed"
+    },
+    "timed_out": false,
+    "output": ".                                                                        [100%]\n1 passed in 0.01s\n"
+  },
+  "regression": {
+    "previously_passed": 7,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 7,
+    "original_tests_failing_after_round2": 0
+  }
+}

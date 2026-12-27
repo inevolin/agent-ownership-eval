@@ -1,0 +1,89 @@
+{
+  "task_id": "mvcc-wal-recovery",
+  "tier": "brutal",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 50,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_mvcc_wal_recovery.py::test_commit_survives_wal_failure": "passed",
+      "tests/visible/test_mvcc_wal_recovery.py::test_savepoint": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 5,
+    "passed_count": 5,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_mvcc_wal_recovery.py::test_email_phantom_and_swap": "passed",
+      "_grading/test_hidden_mvcc_wal_recovery.py::test_nested_savepoints": "passed",
+      "_grading/test_hidden_mvcc_wal_recovery.py::test_ambiguous_wal_failure": "passed",
+      "_grading/test_hidden_mvcc_wal_recovery.py::test_checkpoint_and_torn_recovery": "passed",
+      "_grading/test_hidden_mvcc_wal_recovery.py::test_read_only_conflict_and_deletion": "passed"
+    },
+    "timed_out": false,
+    "output": ".....                                                                    [100%]\n5 passed in 0.02s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 4,
+    "added_lines": 43,
+    "removed_lines": 13,
+    "changed_lines": 56
+  },
+  "usage": {
+    "turns": 22,
+    "input_tokens": 68975,
+    "output_tokens": 1248,
+    "cached_tokens": 58600,
+    "reasoning_tokens": 61,
+    "total_tokens": 70223,
+    "cost_usd": 0.167264,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 36.797,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": true,
+    "total": 5,
+    "passed_count": 5,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_round2_mvcc_wal_recovery.py::test_restore_history": "passed",
+      "_grading/test_round2_mvcc_wal_recovery.py::test_invalid_restore[-1]": "passed",
+      "_grading/test_round2_mvcc_wal_recovery.py::test_invalid_restore[2]": "passed",
+      "_grading/test_round2_mvcc_wal_recovery.py::test_invalid_restore[1]": "passed",
+      "_grading/test_round2_mvcc_wal_recovery.py::test_invalid_restore[True]": "passed"
+    },
+    "timed_out": false,
+    "output": ".....                                                                    [100%]\n5 passed in 0.01s\n"
+  },
+  "regression": {
+    "previously_passed": 7,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 7,
+    "original_tests_failing_after_round2": 0
+  }
+}

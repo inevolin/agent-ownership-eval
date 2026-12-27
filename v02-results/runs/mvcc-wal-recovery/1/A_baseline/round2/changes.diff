@@ -1,0 +1,103 @@
+diff --git a/mvcc/checkpoint.py b/mvcc/checkpoint.py
+--- a/mvcc/checkpoint.py
++++ b/mvcc/checkpoint.py
+@@ -1,4 +1,8 @@
+-from .codec import clone
+-
+ def write_checkpoint(wal, versions):
+-    wal.replace({"type": "checkpoint", "seq": versions.seq, "data": clone(versions.data)})
++    # Wal.replace takes a durable copy of the entire record.
++    wal.replace({
++        "type": "checkpoint",
++        "seq": versions.seq,
++        "data": versions.data,
++        "history": versions.history,
++    })
+diff --git a/mvcc/db.py b/mvcc/db.py
+--- a/mvcc/db.py
++++ b/mvcc/db.py
+@@ -31,20 +31,37 @@
+                     return True
+                 # Include concurrent commits, but validate all changes together.
+                 check_unique({**v.data, **tx.writes})
+-                seq = v.seq + 1
+-                record = {"type": "commit", "seq": seq, "changes": clone(tx.writes)}
+-                position = len(self.wal.records)
+-                try:
+-                    self.wal.append(record)
+-                except Exception:
+-                    # An append may fail after the record is already durable.
+-                    if len(self.wal.records) <= position or self.wal.records[position] != record:
+-                        raise
+-                v.apply(seq, record["changes"])
++                self._append_commit(tx.writes)
+                 return True
+             finally:
+                 tx.active = False
+ 
++    def _append_commit(self, changes):
++        seq = self.versions.seq + 1
++        record = {"type": "commit", "seq": seq, "changes": clone(changes)}
++        position = len(self.wal.records)
++        try:
++            self.wal.append(record)
++        except Exception:
++            # An append may fail after the record is already durable.
++            if len(self.wal.records) <= position or self.wal.records[position] != record:
++                raise
++        self.versions.apply(seq, record["changes"])
++
++    def restore_to(self, seq):
++        """Commit the state at seq without rewinding the commit sequence."""
++        with self.lock:
++            v = self.versions
++            if not isinstance(seq, int) or isinstance(seq, bool) or not 0 <= seq <= v.seq:
++                raise ValueError("Invalid commit sequence")
++            if seq not in v.history:
++                raise ValueError("Sequence unavailable in legacy checkpoint")
++            target = v.history[seq]
++            # Only changed records should invalidate active transactions.
++            changes = {key: value for key, value in target.items() if v.data.get(key) != value}
++            changes.update(dict.fromkeys(v.data.keys() - target.keys()))
++            self._append_commit(changes)
++
+     def checkpoint(self):
+         with self.lock:
+             write_checkpoint(self.wal, self.versions)
+diff --git a/mvcc/recovery.py b/mvcc/recovery.py
+--- a/mvcc/recovery.py
++++ b/mvcc/recovery.py
+@@ -1,3 +1,4 @@
++from .codec import clone
+ from .errors import CorruptionError
+ from .versions import Versions
+ 
+@@ -12,6 +13,8 @@
+             break
+         if record["type"] == "checkpoint":
+             versions = Versions()
++            if "history" in record:
++                versions.history = clone(record["history"])
+             versions.apply(record["seq"], record["data"])
+         else:
+             versions.apply(record["seq"], record["changes"])
+diff --git a/mvcc/versions.py b/mvcc/versions.py
+--- a/mvcc/versions.py
++++ b/mvcc/versions.py
+@@ -4,6 +4,7 @@
+     def __init__(self):
+         self.data = {}
+         self.seq = 0
++        self.history = {0: {}}
+         self.key_versions = {}
+         self.email_versions = {}
+ 
+@@ -23,6 +24,8 @@
+                 self.data[key] = list(value)
+             self.key_versions[key] = seq
+         self.seq = seq
++        # Records are replaced, never mutated, so snapshots can share them.
++        self.history[seq] = self.data.copy()
+ 
+     def snapshot(self):
+         return clone(self.data), self.seq

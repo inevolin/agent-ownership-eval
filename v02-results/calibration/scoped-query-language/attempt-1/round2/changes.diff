@@ -1,0 +1,182 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -7,6 +7,7 @@
+ Statements:
+ - let NAME = EXPR : define NAME in the current scope and return its value.
+ - set NAME = EXPR : update the nearest existing binding and return its value. Unknown names raise QueryError.
++- def NAME(NAME, ...) = EXPR : define and return a function in the current scope. Its body can call the function recursively.
+ - EXPR : evaluate and return the expression.
+ 
+ Expressions, from lowest to highest precedence:
+@@ -24,6 +25,10 @@
+ Blocks: { statement; statement; ... } create a child scope and return the value of the last statement, or null for an empty block. The final semicolon is optional.
+ Conditional: if EXPR then EXPR else EXPR. Its branches extend as far to the right as possible. It can appear wherever an expression can appear.
+ 
++Pattern matching: `match EXPR { PATTERN => EXPR, PATTERN => EXPR }` evaluates the subject once and runs only the first matching branch in a child scope. Integer, string, boolean and null patterns match literal values. A name binds the subject in the branch; `_` matches without binding. No match raises QueryError.
++
++Example: `def factorial(n) = match n { 0 => 1, k => k * factorial(k - 1) }; factorial(5)` returns the function followed by 120.
++
+ Boolean operators short-circuit and return the selected operand, using Python truth rules. and and or are left-associative.
+ Arithmetic supports numbers. + also concatenates two strings or two lists. Booleans are not numbers.
+ Division by zero, unknown names, wrong argument counts, invalid operations, and syntax errors raise QueryError.
+diff --git a/query/evaluate.py b/query/evaluate.py
+--- a/query/evaluate.py
++++ b/query/evaluate.py
+@@ -23,6 +23,17 @@
+         return Function(node[1], node[2], scope)
+     if kind == "if":
+         return evaluate(node[2] if evaluate(node[1], scope) else node[3], scope)
++    if kind == "match":
++        value = evaluate(node[1], scope)
++        for (pattern, target), branch in node[2]:
++            # Python considers True == 1 and False == 0; patterns distinguish them.
++            if pattern == "literal" and (type(value) is not type(target) or value != target):
++                continue
++            child = Scope(scope)
++            if pattern == "binding" and target != "_":
++                child.define(target, value)
++            return evaluate(branch, child)
++        raise QueryError("No matching branch")
+     if kind == "block":
+         child = Scope(scope)
+         result = None
+diff --git a/query/lexer.py b/query/lexer.py
+--- a/query/lexer.py
++++ b/query/lexer.py
+@@ -1,7 +1,7 @@
+ import re
+ from .errors import QueryError
+ 
+-TOKEN = re.compile(r'\s+|\#[^\r\n]*|(?P<number>\d+(?:\.\d+)?)|(?P<string>"(?:\\.|[^"\\])*")|(?P<name>[A-Za-z_][A-Za-z_0-9]*)|(?P<op>->|\*\*|==|!=|<=|>=|[+\-*/()<>,;=\[\]{}])')
++TOKEN = re.compile(r'\s+|\#[^\r\n]*|(?P<number>\d+(?:\.\d+)?)|(?P<string>"(?:\\.|[^"\\])*")|(?P<name>[A-Za-z_][A-Za-z_0-9]*)|(?P<op>->|=>|\*\*|==|!=|<=|>=|[+\-*/()<>,;=\[\]{}])')
+ 
+ def tokenize(text):
+     out = []
+diff --git a/query/parser.py b/query/parser.py
+--- a/query/parser.py
++++ b/query/parser.py
+@@ -31,7 +31,7 @@
+ 
+     def name(self):
+         kind, value = self.take()
+-        if kind != "name" or value in ("true", "false", "null", "fn", "if", "then", "else", "and", "or", "not", "let", "set"):
++        if kind != "name" or value in ("true", "false", "null", "fn", "if", "then", "else", "and", "or", "not", "let", "set", "def", "match"):
+             raise QueryError("Expected name")
+         return value
+ 
+@@ -45,7 +45,26 @@
+                 return items
+             self.take(",")
+ 
++    def parameters(self):
++        self.take("(")
++        params = []
++        if not self.accept(")"):
++            while True:
++                params.append(self.name())
++                if self.accept(")"):
++                    break
++                self.take(",")
++        if len(set(params)) != len(params):
++            raise QueryError("Duplicate parameter")
++        return params
++
+     def statement(self):
++        if self.accept("def"):
++            name = self.name()
++            params = self.parameters()
++            self.take("=")
++            # Lambdas capture the scope itself, so the body sees this binding.
++            return ("let", name, ("lambda", params, self.expr()))
+         for kind in ("let", "set"):
+             if self.accept(kind):
+                 name = self.name()
+@@ -74,16 +93,7 @@
+ 
+     def expr(self):
+         if self.accept("fn"):
+-            self.take("(")
+-            params = []
+-            if not self.accept(")"):
+-                while True:
+-                    params.append(self.name())
+-                    if self.accept(")"):
+-                        break
+-                    self.take(",")
+-            if len(set(params)) != len(params):
+-                raise QueryError("Duplicate parameter")
++            params = self.parameters()
+             self.take("->")
+             return ("lambda", params, self.expr())
+         return self.binary(0)
+@@ -123,13 +133,7 @@
+             else:
+                 return node
+ 
+-    def primary(self):
+-        if self.accept("if"):
+-            cond = self.expr()
+-            self.take("then")
+-            yes = self.expr()
+-            self.take("else")
+-            return ("if", cond, yes, self.expr())
++    def literal(self):
+         kind, value = self.tokens[self.i]
+         if kind in ("number", "string"):
+             self.i += 1
+@@ -137,6 +141,45 @@
+         for word, val in (("true", True), ("false", False), ("null", None)):
+             if self.accept(word):
+                 return ("literal", val)
++        return None
++
++    def pattern(self):
++        if self.accept("-"):
++            kind, value = self.take()
++            if kind != "number" or not isinstance(value, int):
++                raise QueryError("Expected integer pattern")
++            return ("literal", -value)
++        literal = self.literal()
++        if literal is not None:
++            if isinstance(literal[1], float):
++                raise QueryError("Invalid decimal pattern")
++            return literal
++        return ("binding", self.name())
++
++    def match_expression(self):
++        subject = self.expr()
++        self.take("{")
++        branches = []
++        while True:
++            pattern = self.pattern()
++            self.take("=>")
++            branches.append((pattern, self.expr()))
++            if self.accept("}"):
++                return ("match", subject, branches)
++            self.take(",")
++
++    def primary(self):
++        if self.accept("match"):
++            return self.match_expression()
++        if self.accept("if"):
++            cond = self.expr()
++            self.take("then")
++            yes = self.expr()
++            self.take("else")
++            return ("if", cond, yes, self.expr())
++        literal = self.literal()
++        if literal is not None:
++            return literal
+         if self.accept("("):
+             node = self.expr()
+             self.take(")")
+@@ -145,7 +188,7 @@
+             return ("list", self.sequence("]"))
+         if self.accept("{"):
+             return ("block", self.block("}"))
+-        if kind == "name":
++        if self.tokens[self.i][0] == "name":
+             return ("name", self.name())
+         raise QueryError("Expected expression")
+ 

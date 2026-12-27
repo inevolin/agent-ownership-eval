@@ -1,3 +1,145 @@
 {
-  "runs": []
+  "runs": [
+    {
+      "task": "async-workflow-cancellation",
+      "attempt": "attempt-1",
+      "status": "finished",
+      "error": null,
+      "visible": true,
+      "hidden": true,
+      "max_consecutive_test_failures": 0,
+      "cost_usd": 0.1975728
+    },
+    {
+      "task": "async-workflow-cancellation",
+      "attempt": "attempt-2",
+      "status": "finished",
+      "error": null,
+      "visible": true,
+      "hidden": true,
+      "max_consecutive_test_failures": 2,
+      "cost_usd": 0.3529672
+    },
+    {
+      "task": "incremental-spreadsheet",
+      "attempt": "attempt-1",
+      "status": "finished",
+      "error": null,
+      "visible": true,
+      "hidden": true,
+      "max_consecutive_test_failures": 0,
+      "cost_usd": 0.2972424
+    },
+    {
+      "task": "multilayer-cache-consistency",
+      "attempt": "attempt-1",
+      "status": "finished",
+      "error": null,
+      "visible": true,
+      "hidden": false,
+      "max_consecutive_test_failures": 0,
+      "cost_usd": 0.2114632
+    },
+    {
+      "task": "mvcc-wal-recovery",
+      "attempt": "attempt-1",
+      "status": "finished",
+      "error": null,
+      "visible": true,
+      "hidden": true,
+      "max_consecutive_test_failures": 0,
+      "cost_usd": 0.1816432
+    },
+    {
+      "task": "replicated-ledger-sync",
+      "attempt": "attempt-1",
+      "status": "finished",
+      "error": null,
+      "visible": true,
+      "hidden": true,
+      "max_consecutive_test_failures": 0,
+      "cost_usd": 0.1150828
+    },
+    {
+      "task": "replicated-ledger-sync",
+      "attempt": "attempt-2",
+      "status": "finished",
+      "error": null,
+      "visible": true,
+      "hidden": true,
+      "max_consecutive_test_failures": 2,
+      "cost_usd": 0.2362328
+    },
+    {
+      "task": "scoped-query-language",
+      "attempt": "attempt-1",
+      "status": "spend_limit",
+      "error": "Calibration spending cap reached",
+      "visible": true,
+      "hidden": true,
+      "max_consecutive_test_failures": 0,
+      "cost_usd": 0.4200492
+    }
+  ],
+  "round2": [
+    {
+      "task": "incremental-spreadsheet",
+      "status": "finished",
+      "round2_hidden": true,
+      "regression": {
+        "previously_passed": 7,
+        "regressed": 0,
+        "regression_rate": 0.0,
+        "original_tests": 7,
+        "original_tests_failing_after_round2": 0
+      },
+      "cost_usd": 0.1523564
+    },
+    {
+      "task": "replicated-ledger-sync",
+      "status": "token_limit",
+      "round2_hidden": false,
+      "regression": {
+        "previously_passed": 9,
+        "regressed": 0,
+        "regression_rate": 0.0,
+        "original_tests": 9,
+        "original_tests_failing_after_round2": 0
+      },
+      "cost_usd": 0.4150704
+    },
+    {
+      "task": "scoped-query-language",
+      "status": "finished",
+      "round2_hidden": true,
+      "regression": {
+        "previously_passed": 11,
+        "regressed": 0,
+        "regression_rate": 0.0,
+        "original_tests": 11,
+        "original_tests_failing_after_round2": 0
+      },
+      "cost_usd": 0.2301856
+    }
+  ],
+  "cache_regrade": {
+    "reason": "Removed mutation of internal graph state from hidden test",
+    "hidden": {
+      "suite": "hidden",
+      "passed": true,
+      "total": 6,
+      "passed_count": 6,
+      "failed_count": 0,
+      "tests": {
+        "_grading/test_hidden_multilayer_cache_consistency.py::test_negative_and_falsy_values": "passed",
+        "_grading/test_hidden_multilayer_cache_consistency.py::test_expiry_and_copies": "passed",
+        "_grading/test_hidden_multilayer_cache_consistency.py::test_transitive_views_and_isolation": "passed",
+        "_grading/test_hidden_multilayer_cache_consistency.py::test_reverse_definition_order": "passed",
+        "_grading/test_hidden_multilayer_cache_consistency.py::test_consistent_view_retry": "passed",
+        "_grading/test_hidden_multilayer_cache_consistency.py::test_events_and_clear": "passed"
+      },
+      "timed_out": false,
+      "output": "......                                                                   [100%]\n6 passed in 0.02s\n"
+    }
+  }
 }

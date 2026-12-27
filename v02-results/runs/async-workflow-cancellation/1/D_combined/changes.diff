@@ -1,0 +1,313 @@
+diff --git a/flow/graph.py b/flow/graph.py
+--- a/flow/graph.py
++++ b/flow/graph.py
+@@ -1,17 +1,12 @@
++from graphlib import TopologicalSorter
++
++
+ def validate(tasks):
+-    for task in tasks.values():
++    graph = TopologicalSorter()
++    for name, task in tasks.items():
+         for dep in task.deps:
+             if dep not in tasks:
+-                raise ValueError("Unknown dependency: " + dep)
+-    marks = {}
+-    def visit(name):
+-        if marks.get(name) == 1:
+-            raise ValueError("Cycle")
+-        if marks.get(name) == 2:
+-            return
+-        marks[name] = 1
+-        for dep in tasks[name].deps:
+-            visit(dep)
+-        marks[name] = 2
+-    for name in tasks:
+-        visit(name)
++                raise ValueError(f"Unknown dependency: {dep}")
++        graph.add(name, *task.deps)
++    # Materialize before starting any actions. CycleError is a ValueError.
++    return tuple(graph.static_order())
+diff --git a/flow/model.py b/flow/model.py
+--- a/flow/model.py
++++ b/flow/model.py
+@@ -7,6 +7,8 @@
+     deps: tuple
+     resources: tuple
+     retries: int = 0
++    priority: int = 0
++    shared: tuple = ()
+ 
+ @dataclass
+ class State:
+diff --git a/flow/propagation.py b/flow/propagation.py
+--- a/flow/propagation.py
++++ b/flow/propagation.py
+@@ -1,7 +1,8 @@
+ TERMINAL = {"success", "failed", "cancelled", "skipped"}
+ 
+-def propagate(tasks, states):
+-    for name, task in tasks.items():
++def propagate(tasks, states, order):
++    for name in order:
++        task = tasks[name]
+         state = states[name]
+         if state.status == "pending" and any(states[d].status in ("failed", "cancelled", "skipped") for d in task.deps):
+             state.status = "skipped"
+diff --git a/flow/registry.py b/flow/registry.py
+--- a/flow/registry.py
++++ b/flow/registry.py
+@@ -1,18 +1,36 @@
+ from .model import Task
++
++
++def validate_priority(priority):
++    if isinstance(priority, bool) or not isinstance(priority, int):
++        raise ValueError("Invalid priority")
++
+ 
+ class Registry:
+     def __init__(self):
+         self.tasks = {}
+         self.current = None
+ 
+-    def add(self, name, action, deps=(), resources=(), retries=0):
++    def add(self, name, action, deps=(), resources=(), retries=0, priority=0, shared=()):
+         if self.current is not None:
+             raise RuntimeError("Workflow is running")
++        validate_priority(priority)
+         deps = tuple(deps)
+         resources = tuple(resources)
+-        if name in self.tasks or retries < 0 or len(set(resources)) != len(resources):
++        shared = tuple(shared)
++        requested = resources + shared
++        if name in self.tasks or retries < 0 or len(set(requested)) != len(requested):
+             raise ValueError("Invalid task")
+-        self.tasks[name] = Task(name, action, deps, resources, retries)
++        self.tasks[name] = Task(name, action, deps, resources, retries, priority, shared)
++
++    def set_priority(self, name, priority):
++        if self.current is None:
++            raise RuntimeError("Workflow is not running")
++        validate_priority(priority)
++        if self.current.states[name].status != "pending":
++            return False
++        self.tasks[name].priority = priority
++        return True
+ 
+     def cancel(self, name):
+         if self.current is None:
+diff --git a/flow/resources.py b/flow/resources.py
+--- a/flow/resources.py
++++ b/flow/resources.py
+@@ -1,19 +1,29 @@
++from collections import Counter
++
++
+ class Resources:
+     def __init__(self, limit):
+         self.limit = limit
+         self.used = set()
++        self.readers = Counter()
+         self.active = 0
+ 
+-    def acquire(self, names):
++    def acquire(self, names, shared=()):
+         if self.active >= self.limit:
+             return False
+-        for n in names:
+-            if n in self.used:
+-                return False
+-            self.used.add(n)
++        if not self.used.isdisjoint(names) or not self.used.isdisjoint(shared):
++            return False
++        if any(name in self.readers for name in names):
++            return False
++        self.used.update(names)
++        self.readers.update(shared)
+         self.active += 1
+         return True
+ 
+-    def release(self, names):
++    def release(self, names, shared=()):
+         self.used.difference_update(names)
++        for name in shared:
++            self.readers[name] -= 1
++            if not self.readers[name]:
++                del self.readers[name]
+         self.active -= 1
+diff --git a/flow/scheduler.py b/flow/scheduler.py
+--- a/flow/scheduler.py
++++ b/flow/scheduler.py
+@@ -1,73 +1,104 @@
+ import asyncio
++
++from .execution import execute
+ from .model import State
++from .propagation import propagate, TERMINAL
+ from .resources import Resources
+-from .propagation import propagate, TERMINAL
+-from .execution import execute
++
+ 
+ class Scheduler:
+-    def __init__(self, tasks, limit):
++    def __init__(self, tasks, limit, order):
+         self.tasks = tasks
++        self.order = order
+         self.states = {name: State() for name in tasks}
+         self.resources = Resources(limit)
+         self.running = {}
+-        self.released = set()
+         self.cancelled = set()
+ 
+-    def release(self, name):
+-        if name not in self.released:
+-            self.resources.release(self.tasks[name].resources)
+-            self.released.add(name)
+-
+     def cancel(self, name):
+-        if name not in self.states:
+-            raise KeyError(name)
+         state = self.states[name]
+-        if state.status in TERMINAL:
++        if state.status in TERMINAL or name in self.cancelled:
+             return False
+         if name in self.running:
++            if not self.running[name].cancel():
++                return False
+             self.cancelled.add(name)
+-            self.running[name].cancel()
+         else:
+             state.status = "cancelled"
+-        propagate(self.tasks, self.states)
++            propagate(self.tasks, self.states, self.order)
+         return True
++
++    def _priorities(self):
++        # Only pending tasks contribute, but every vertex relays contributions.
++        priorities = {name: task.priority for name, task in self.tasks.items()
++                      if self.states[name].status == "pending"}
++        for name in reversed(self.order):
++            if name in priorities:
++                for dep in self.tasks[name].deps:
++                    if dep not in priorities or priorities[dep] < priorities[name]:
++                        priorities[dep] = priorities[name]
++        return priorities
++
++    def _schedule(self, retrying):
++        priorities = self._priorities()
++        ready = [name for name, task in self.tasks.items()
++                 if self.states[name].status == "pending" and name not in retrying
++                 and all(self.states[d].status == "success" for d in task.deps)]
++        for name in sorted(ready, key=priorities.get, reverse=True):
++            task = self.tasks[name]
++            state = self.states[name]
++            if self.resources.acquire(task.resources, task.shared):
++                state.status = "running"
++                self.running[name] = asyncio.create_task(execute(task, state, self.states))
++
++    def _collect(self):
++        retrying = set()
++        for name, future in list(self.running.items()):
++            if not future.done():
++                continue
++            del self.running[name]
++            task = self.tasks[name]
++            self.resources.release(task.resources, task.shared)
++            state = self.states[name]
++            error = None if future.cancelled() else future.exception()
++            if future.cancelled() or name in self.cancelled:
++                state.status = "cancelled"
++            elif error is None:
++                state.status = "success"
++                state.result = future.result()
++            elif state.attempts <= task.retries:
++                state.status = "pending"
++                retrying.add(name)
++            else:
++                state.status = "failed"
++        return retrying
++
++    async def _shutdown(self):
++        for name in self.running:
++            # A second cancel could interrupt an action's async finally block.
++            self.cancel(name)
++        cleanup = asyncio.gather(*self.running.values(), return_exceptions=True)
++        while not cleanup.done():
++            try:
++                await asyncio.shield(cleanup)
++            except asyncio.CancelledError:
++                # Preserve the original cancellation while draining the actions.
++                continue
++        self._collect()
+ 
+     async def run(self):
+         try:
+             while True:
+-                propagate(self.tasks, self.states)
+-                for name, task in self.tasks.items():
+-                    state = self.states[name]
+-                    if state.status == "pending" and all(self.states[d].status == "success" for d in task.deps):
+-                        if self.resources.acquire(task.resources):
+-                            state.status = "running"
+-                            self.released.discard(name)
+-                            self.running[name] = asyncio.create_task(execute(task, state, self.states))
+-                if not self.running:
+-                    break
+-                done, _ = await asyncio.wait(self.running.values(), return_when=asyncio.FIRST_COMPLETED)
+-                retry = False
+-                for name, future in list(self.running.items()):
+-                    if future not in done:
+-                        continue
+-                    del self.running[name]
+-                    self.release(name)
+-                    state = self.states[name]
+-                    if future.cancelled():
+-                        state.status = "cancelled"
+-                    elif future.exception() is not None:
+-                        if state.attempts <= self.tasks[name].retries:
+-                            state.status = "pending"
+-                            retry = True
+-                        else:
+-                            state.status = "failed"
+-                    else:
+-                        state.status = "success"
+-                        state.result = future.result()
+-                if retry:
++                retrying = self._collect()
++                propagate(self.tasks, self.states, self.order)
++                # Offer released slots to other work before retrying an attempt.
++                self._schedule(retrying)
++                if retrying:
+                     await asyncio.sleep(0)
+-            return {name: state.public() for name, state in self.states.items()}
++                elif self.running:
++                    await asyncio.wait(self.running.values(), return_when=asyncio.FIRST_COMPLETED)
++                else:
++                    return {name: state.public() for name, state in self.states.items()}
+         finally:
+-            for name, future in self.running.items():
+-                future.cancel()
+-            self.running.clear()
++            if self.running:
++                await self._shutdown()
+diff --git a/flow/workflow.py b/flow/workflow.py
+--- a/flow/workflow.py
++++ b/flow/workflow.py
+@@ -8,9 +8,9 @@
+             raise RuntimeError("Workflow is already running")
+         if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+             raise ValueError("Invalid limit")
+-        validate(self.tasks)
+-        scheduler = Scheduler(self.tasks, limit)
+-        self.current = scheduler
+-        result = await scheduler.run()
+-        self.current = None
+-        return result
++        order = validate(self.tasks)
++        self.current = Scheduler(self.tasks, limit, order)
++        try:
++            return await self.current.run()
++        finally:
++            self.current = None

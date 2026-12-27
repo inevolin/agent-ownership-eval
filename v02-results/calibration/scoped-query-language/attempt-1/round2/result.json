@@ -1,0 +1,90 @@
+{
+  "task_id": "scoped-query-language",
+  "tier": "brutal",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 50,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_scoped_query_language.py::test_precedence": "passed",
+      "tests/visible/test_scoped_query_language.py::test_short_circuit": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 9,
+    "passed_count": 9,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_scoped_query_language.py::test_lexical_closures": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_precedence_and_calls": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_invalid[1 < 2 < 3]": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_invalid[[1,]]": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_invalid[true + 1]": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_invalid[1 / 0]": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_invalid[fn(a,a)->a]": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_rollback": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_incremental": "passed"
+    },
+    "timed_out": false,
+    "output": ".........                                                                [100%]\n9 passed in 0.02s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 4,
+    "added_lines": 79,
+    "removed_lines": 20,
+    "changed_lines": 99
+  },
+  "usage": {
+    "turns": 24,
+    "input_tokens": 119352,
+    "output_tokens": 1762,
+    "cached_tokens": 106794,
+    "reasoning_tokens": 71,
+    "total_tokens": 121114,
+    "cost_usd": 0.2301856,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 46.669,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_round2_scoped_query_language.py::test_recursive_and_match": "passed",
+      "_grading/test_round2_scoped_query_language.py::test_match_rollback": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "regression": {
+    "previously_passed": 11,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 11,
+    "original_tests_failing_after_round2": 0
+  }
+}

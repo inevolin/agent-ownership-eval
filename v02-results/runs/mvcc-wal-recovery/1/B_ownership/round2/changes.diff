@@ -1,0 +1,115 @@
+diff --git a/mvcc/checkpoint.py b/mvcc/checkpoint.py
+--- a/mvcc/checkpoint.py
++++ b/mvcc/checkpoint.py
+@@ -1,4 +1,9 @@
+ from .codec import clone
+ 
+ def write_checkpoint(wal, versions):
+-    wal.replace({"type": "checkpoint", "seq": versions.seq, "data": clone(versions.data)})
++    wal.replace({
++        "type": "checkpoint",
++        "seq": versions.seq,
++        "data": clone(versions.data),
++        "history": clone(versions.history),
++    })
+diff --git a/mvcc/db.py b/mvcc/db.py
+--- a/mvcc/db.py
++++ b/mvcc/db.py
+@@ -31,19 +31,30 @@
+                     return True
+                 # Validate the final overlay against current data, not the snapshot.
+                 check_unique({**v.data, **tx.writes})
+-                seq = v.seq + 1
+-                record = {"type": "commit", "seq": seq, "changes": clone(tx.writes)}
+-                offset = len(self.wal.records)
+-                try:
+-                    self.wal.append(record)
+-                except Exception:
+-                    # A lost acknowledgement does not undo a durable append.
+-                    if len(self.wal.records) <= offset or self.wal.records[offset] != record:
+-                        raise
+-                v.apply(seq, record["changes"])
+-                return True
++                return self._append_commit(tx.writes)
+             finally:
+                 tx.active = False
++
++    def _append_commit(self, changes):
++        seq = self.versions.seq + 1
++        record = {"type": "commit", "seq": seq, "changes": clone(changes)}
++        offset = len(self.wal.records)
++        try:
++            self.wal.append(record)
++        except Exception:
++            # A lost acknowledgement does not undo a durable append.
++            if len(self.wal.records) <= offset or self.wal.records[offset] != record:
++                raise
++        self.versions.apply(seq, record["changes"])
++        return True
++
++    def restore_to(self, seq):
++        """Commit the state at seq, even if it matches the current state."""
++        with self.lock:
++            if (not isinstance(seq, int) or isinstance(seq, bool)
++                    or not 0 <= seq <= self.versions.seq):
++                raise ValueError("Invalid restore sequence")
++            return self._append_commit(self.versions.changes_to(seq))
+ 
+     def checkpoint(self):
+         with self.lock:
+diff --git a/mvcc/recovery.py b/mvcc/recovery.py
+--- a/mvcc/recovery.py
++++ b/mvcc/recovery.py
+@@ -1,3 +1,4 @@
++from .codec import clone
+ from .errors import CorruptionError
+ from .versions import Versions
+ 
+@@ -13,6 +14,8 @@
+         if record["type"] == "checkpoint":
+             versions = Versions()
+             versions.apply(record["seq"], record["data"])
++            # Loading the checkpoint is not itself a historical commit.
++            versions.history = clone(record.get("history", {}))
+         else:
+             versions.apply(record["seq"], record["changes"])
+     return versions
+diff --git a/mvcc/versions.py b/mvcc/versions.py
+--- a/mvcc/versions.py
++++ b/mvcc/versions.py
+@@ -6,10 +6,14 @@
+         self.seq = 0
+         self.key_versions = {}
+         self.email_versions = {}
++        # Each entry reverses one commit without copying unchanged records.
++        self.history = {}
+ 
+     def apply(self, seq, changes):
++        previous = {}
+         for key, value in changes.items():
+             old = self.data.get(key)
++            previous[key] = old
+             old_email = old[1] if old is not None else None
+             new_email = value[1] if value is not None else None
+             if old_email != new_email:
+@@ -22,7 +26,20 @@
+             else:
+                 self.data[key] = list(value)
+             self.key_versions[key] = seq
++        self.history[seq] = previous
+         self.seq = seq
++
++    def changes_to(self, seq):
++        if seq == 0:
++            return dict.fromkeys(self.data)
++        # The earliest before-image wins for keys changed more than once.
++        target = {}
++        for step in range(self.seq, seq, -1):
++            if step not in self.history:
++                raise ValueError("Sequence predates available checkpoint history")
++            target.update(self.history[step])
++        return {key: value for key, value in target.items()
++                if self.data.get(key) != value}
+ 
+     def snapshot(self):
+         return clone(self.data), self.seq

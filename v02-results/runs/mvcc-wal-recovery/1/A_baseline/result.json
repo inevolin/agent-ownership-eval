@@ -1,0 +1,67 @@
+{
+  "task_id": "mvcc-wal-recovery",
+  "tier": "brutal",
+  "condition": "A_baseline",
+  "round": 1,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 50,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_mvcc_wal_recovery.py::test_commit_survives_wal_failure": "passed",
+      "tests/visible/test_mvcc_wal_recovery.py::test_savepoint": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 5,
+    "passed_count": 5,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_mvcc_wal_recovery.py::test_email_phantom_and_swap": "passed",
+      "_grading/test_hidden_mvcc_wal_recovery.py::test_nested_savepoints": "passed",
+      "_grading/test_hidden_mvcc_wal_recovery.py::test_ambiguous_wal_failure": "passed",
+      "_grading/test_hidden_mvcc_wal_recovery.py::test_checkpoint_and_torn_recovery": "passed",
+      "_grading/test_hidden_mvcc_wal_recovery.py::test_read_only_conflict_and_deletion": "passed"
+    },
+    "timed_out": false,
+    "output": ".....                                                                    [100%]\n5 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 7,
+    "added_lines": 36,
+    "removed_lines": 13,
+    "changed_lines": 49
+  },
+  "usage": {
+    "turns": 28,
+    "input_tokens": 94135,
+    "output_tokens": 1566,
+    "cached_tokens": 85164,
+    "reasoning_tokens": 136,
+    "total_tokens": 95701,
+    "cost_usd": 0.1755696,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 50.237,
+  "trial": 1
+}

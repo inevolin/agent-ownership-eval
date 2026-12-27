@@ -1,0 +1,86 @@
+diff --git a/sheet/engine.py b/sheet/engine.py
+--- a/sheet/engine.py
++++ b/sheet/engine.py
+@@ -11,6 +11,15 @@
+         self.definitions = {}
+         self.cache = Cache()
+         self.visiting = set()
++
++    def fork(self):
++        """Create a transaction workspace sharing read-only formulas and entries."""
++        other = Engine()
++        other.definitions = self.definitions.copy()
++        other.cache.entries = self.cache.entries.copy()
++        other.cache.counts = self.cache.counts.copy()
++        other.cache.revision = self.cache.revision
++        return other
+ 
+     def read(self, name):
+         if name in self.visiting:
+@@ -32,7 +41,8 @@
+                     if capture(lambda: self.read(dep)) != old:
+                         break
+                 else:
+-                    cached["revision"] = self.cache.revision
++                    # A savepoint may still reference the old entry.
++                    self.cache.entries[name] = {**cached, "revision": self.cache.revision}
+                     return unwrap(cached["result"])
+ 
+             deps = {}
+diff --git a/sheet/workbook.py b/sheet/workbook.py
+--- a/sheet/workbook.py
++++ b/sheet/workbook.py
+@@ -1,3 +1,5 @@
++from contextlib import contextmanager
++
+ from .engine import Engine
+ from .subscriptions import Subscriptions
+ from .parser import Formula, parse
+@@ -8,19 +10,46 @@
+     def __init__(self):
+         self.engine = Engine()
+         self.subscriptions = Subscriptions()
++        self._in_transaction = False
++
++    @contextmanager
++    def transaction(self):
++        """Group writes for notification, with a rollback point at each level."""
++        parent = self.engine
++        nested = self._in_transaction
++        self.engine = parent.fork()
++        self._in_transaction = True
++        try:
++            if not nested:
++                before = self._snapshot()
++            yield self
++        except BaseException:
++            self.engine = parent
++            raise
++        finally:
++            self._in_transaction = nested
++
++        # Commit before invoking callbacks: their writes are separate changes.
++        if not nested:
++            self._notify(before)
+ 
+     def _snapshot(self):
+         return [(item, public(capture(lambda item=item: self.engine.read(item[0]))))
+                 for item in self.subscriptions.items if item[2]]
+ 
+     def _apply(self, updates):
+-        before = self._snapshot()
++        if not self._in_transaction:
++            before = self._snapshot()
+         for name, value in updates.items():
+             if value is DELETE:
+                 self.engine.definitions.pop(name, None)
+             else:
+                 self.engine.definitions[name] = value
+             self.engine.cache.invalidate(name)
++        if not self._in_transaction:
++            self._notify(before)
++
++    def _notify(self, before):
+         changes = []
+         for item, old in before:
+             new = public(capture(lambda item=item: self.engine.read(item[0])))

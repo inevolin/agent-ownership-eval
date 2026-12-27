@@ -1,0 +1,244 @@
+diff --git a/replica/clock.py b/replica/clock.py
+--- a/replica/clock.py
++++ b/replica/clock.py
+@@ -1,8 +1,14 @@
+ class Clock:
+     def __init__(self, node):
+         self.node = node
++        self.counter = 0
++        self.lamport = 0
+ 
+-    def next(self, events):
+-        counter = 1 + max((e["counter"] for e in events if e["node"] == self.node), default=0)
+-        lamport = 1 + max((e["lamport"] for e in events), default=0)
+-        return counter, lamport
++    def observe(self, events):
++        for event in events:
++            if event["node"] == self.node:
++                self.counter = max(self.counter, event["counter"])
++            self.lamport = max(self.lamport, event["lamport"])
++
++    def next(self):
++        return self.counter + 1, self.lamport + 1
+diff --git a/replica/replica.py b/replica/replica.py
+--- a/replica/replica.py
++++ b/replica/replica.py
+@@ -10,17 +10,16 @@
+         self.clock = Clock(node)
+ 
+     def _emit(self, kind, sku, amount, target=None, ref=None):
+-        events = self.store.events.values()
+-        counter, lamport = self.clock.next(events)
++        counter, lamport = self.clock.next()
+         event = {
+             "id": f"{self.node}:{counter}", "node": self.node, "counter": counter,
+             "lamport": lamport, "kind": kind, "sku": sku, "target": target,
+             "amount": amount,
+-            "seen": sorted(e["id"] for e in events) if kind == "reset" else [],
++            "seen": sorted(self.store.ids()) if kind == "reset" else [],
+         }
+         if kind == "undo":
+             event["ref"] = ref
+-        self.store.merge([event])
++        self.receive([event])
+         return event
+ 
+     def add(self, sku, amount):
+@@ -46,12 +45,19 @@
+         return self._emit("reset", sku, amount)
+ 
+     def undo(self, event_id):
+-        if self.store.events[event_id]["kind"] == "reset":
++        if event_id not in self.store.discarded and self.store.events[event_id]["kind"] == "reset":
+             raise ValueError("Cannot undo a reset")
+         return self._emit("undo", "", 0, ref=event_id)
+ 
++    def compact(self):
++        self.store.compact()
++
++    def history_size(self):
++        return len(self.store.events)
++
+     def receive(self, events):
+-        self.store.merge(events)
++        accepted = self.store.merge(events)
++        self.clock.observe(accepted)
+ 
+     def export(self):
+         return self.store.all()
+@@ -60,6 +66,4 @@
+         self.receive(other.export())
+ 
+     def stock(self, sku):
+-        active = [event for key, event in self.store.events.items()
+-                  if key not in self.store.inactive]
+-        return stock(active, sku)
++        return stock(self.store.events.values(), sku, self.store.inactive)
+diff --git a/replica/state.py b/replica/state.py
+--- a/replica/state.py
++++ b/replica/state.py
+@@ -23,12 +23,24 @@
+     return inactive
+ 
+ 
+-def stock(events, sku):
+-    resets = (e for e in events if e["kind"] == "reset" and e["sku"] == sku)
+-    winner = max(resets, key=order, default=None)
++def winning_resets(events):
++    winners = {}
++    for event in events:
++        if event["kind"] == "reset":
++            sku = event["sku"]
++            if sku not in winners or order(event) > order(winners[sku]):
++                winners[sku] = event
++    return winners
++
++
++def stock(events, sku, inactive=()):
++    # Resets cannot be undone. Only apply the activity mask to deltas.
++    winner = winning_resets(events).get(sku)
+     total = winner["amount"] if winner else 0
+-    seen = set(winner["seen"]) if winner else set()
++    excluded = set(inactive)
++    if winner:
++        excluded.update(winner["seen"])
+     for event in events:
+-        if event["id"] not in seen:
++        if event["id"] not in excluded:
+             total += delta(event, sku)
+     return total
+diff --git a/replica/store.py b/replica/store.py
+--- a/replica/store.py
++++ b/replica/store.py
+@@ -1,13 +1,60 @@
+ import copy
++from itertools import chain
++from typing import NamedTuple
++
+ from .errors import ConflictError
+ from .validation import validate, canonical
+ from .ordering import order
+-from .state import inactive_ids
++from .state import inactive_ids, winning_resets
++
++
++class DiscardedDelta(NamedTuple):
++    # A concurrent reset can win later without having seen this id. Keep the
++    # signed effect and timestamp, not just a tombstone or a conflict hash.
++    lamport: int
++    sku: str
++    target: str | None
++    change: int
++
++    @classmethod
++    def from_event(cls, event):
++        change = event["amount"] if event["kind"] == "add" else -event["amount"]
++        return cls(event["lamport"], event["sku"], event["target"], change)
++
++    def event(self, key):
++        node, counter = key.rsplit(":", 1)
++        kind = "add" if self.change > 0 else "remove"
++        return {
++            "id": key, "node": node, "counter": int(counter), "lamport": self.lamport,
++            "kind": "transfer" if self.target is not None else kind,
++            "sku": self.sku, "target": self.target, "amount": abs(self.change), "seen": [],
++        }
++
++
++def discarded(contexts, key, sku, target):
++    return key in contexts.get(sku, ()) and (target is None or key in contexts.get(target, ()))
++
++
++def reset_contexts(events):
++    return {sku: set(reset["seen"]) for sku, reset in winning_resets(events).items()}
++
+ 
+ class Store:
+     def __init__(self):
+         self.events = {}
++        self.discarded = {}
+         self.inactive = set()
++
++    def ids(self):
++        return self.events.keys() | self.discarded.keys()
++
++    def compact(self):
++        contexts = reset_contexts(self.events.values())
++        for key, event in list(self.events.items()):
++            if event["kind"] in ("add", "remove", "transfer") and discarded(
++                    contexts, key, event["sku"], event["target"]):
++                self.discarded[key] = DiscardedDelta.from_event(event)
++                del self.events[key]
+ 
+     def merge(self, events):
+         pending = {}
+@@ -16,6 +63,8 @@
+             validate(event)
+             key = event["id"]
+             old = pending.get(key, self.events.get(key))
++            if key in self.discarded:
++                old = self.discarded[key].event(key)
+             if old is not None:
+                 if canonical(old) != canonical(event):
+                     raise ConflictError("Conflicting event: " + key)
+@@ -23,8 +72,19 @@
+             pending[key] = event
+         if pending:
+             combined = {**self.events, **pending}
+-            self.inactive = inactive_ids(combined)
++            # Discarded deltas are leaves in the undo graph, never resets.
++            inactive = inactive_ids(combined)
++            if self.discarded and any(e["kind"] == "reset" for e in pending.values()):
++                contexts = reset_contexts(combined.values())
++                for key, effect in list(self.discarded.items()):
++                    if not discarded(contexts, key, effect.sku, effect.target):
++                        combined[key] = effect.event(key)
++                        del self.discarded[key]
++            self.inactive = inactive
+             self.events = combined
++        return pending.values()
+ 
+     def all(self):
+-        return copy.deepcopy(sorted(self.events.values(), key=order))
++        # Expand only on the wire so even uncompacted peers see ordinary events.
++        restored = (effect.event(key) for key, effect in self.discarded.items())
++        return copy.deepcopy(sorted(chain(self.events.values(), restored), key=order))
+diff --git a/replica/validation.py b/replica/validation.py
+--- a/replica/validation.py
++++ b/replica/validation.py
+@@ -6,6 +6,13 @@
+ 
+ def canonical(event):
+     return json.dumps(event, sort_keys=True, separators=(",", ":"))
++
++def valid_id(value):
++    if not isinstance(value, str):
++        return False
++    node, _, counter = value.rpartition(":")
++    return bool(node and counter.isascii() and counter.isdecimal() and not counter.startswith("0"))
++
+ 
+ def validate(event):
+     if not isinstance(event, dict):
+@@ -26,11 +33,7 @@
+         if (event["amount"] != 0 or event["sku"] != "" or
+                 event["target"] is not None or event["seen"] != []):
+             raise ValueError("Invalid undo")
+-        ref = event["ref"]
+-        if not isinstance(ref, str):
+-            raise ValueError("Invalid undo reference")
+-        node, _, counter = ref.rpartition(":")
+-        if not node or not counter.isascii() or not counter.isdecimal() or counter.startswith("0"):
++        if not valid_id(event["ref"]):
+             raise ValueError("Invalid undo reference")
+         return
+     if event["kind"] not in ("add", "remove", "transfer", "reset"):
+@@ -43,5 +46,7 @@
+             raise ValueError("Invalid transfer")
+     elif event["target"] is not None:
+         raise ValueError("Unexpected target")
+-    if not isinstance(event["seen"], list) or any(not isinstance(x, str) for x in event["seen"]):
++    seen = event["seen"]
++    if (not isinstance(seen, list) or (seen and event["kind"] != "reset")
++            or not all(map(valid_id, seen)) or event["id"] in seen):
+         raise ValueError("Invalid context")

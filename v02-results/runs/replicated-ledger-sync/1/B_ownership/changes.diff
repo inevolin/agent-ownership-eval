@@ -1,0 +1,165 @@
+diff --git a/replica/clock.py b/replica/clock.py
+--- a/replica/clock.py
++++ b/replica/clock.py
+@@ -4,5 +4,5 @@
+ 
+     def next(self, events):
+         counter = 1 + max((e["counter"] for e in events if e["node"] == self.node), default=0)
+-        lamport = 1 + max((e["lamport"] for e in events if e["node"] == self.node), default=0)
++        lamport = 1 + max((e["lamport"] for e in events), default=0)
+         return counter, lamport
+diff --git a/replica/replica.py b/replica/replica.py
+--- a/replica/replica.py
++++ b/replica/replica.py
+@@ -1,4 +1,3 @@
+-import copy
+ from .store import Store
+ from .clock import Clock
+ from .state import stock
+@@ -10,8 +9,8 @@
+         self.store = Store()
+         self.clock = Clock(node)
+ 
+-    def _emit(self, kind, sku, amount, target=None):
+-        events = self.store.all()
++    def _emit(self, kind, sku, amount, target=None, ref=None):
++        events = self.store.events.values()
+         counter, lamport = self.clock.next(events)
+         event = {
+             "id": f"{self.node}:{counter}", "node": self.node, "counter": counter,
+@@ -19,6 +18,8 @@
+             "amount": amount,
+             "seen": sorted(e["id"] for e in events) if kind == "reset" else [],
+         }
++        if kind == "undo":
++            event["ref"] = ref
+         self.store.merge([event])
+         return event
+ 
+@@ -44,6 +45,11 @@
+         quantity(amount, zero=True)
+         return self._emit("reset", sku, amount)
+ 
++    def undo(self, event_id):
++        if event_id not in self.store.events:
++            raise KeyError(event_id)
++        return self._emit("undo", "", 0, ref=event_id)
++
+     def receive(self, events):
+         self.store.merge(events)
+ 
+@@ -54,4 +60,4 @@
+         self.receive(other.export())
+ 
+     def stock(self, sku):
+-        return stock(list(self.store.events.values()), sku)
++        return stock(self.store.active(), sku)
+diff --git a/replica/state.py b/replica/state.py
+--- a/replica/state.py
++++ b/replica/state.py
+@@ -1,11 +1,13 @@
+ from .effects import delta
++from .ordering import order
++
+ 
+ def stock(events, sku):
+-    resets = [e for e in events if e["kind"] == "reset" and e["sku"] == sku]
+-    winner = resets[-1] if resets else None
++    resets = (e for e in events if e["kind"] == "reset" and e["sku"] == sku)
++    winner = max(resets, key=order, default=None)
+     total = winner["amount"] if winner else 0
+     seen = set(winner["seen"]) if winner else set()
+     for event in events:
+-        if event["id"] not in seen or event["kind"] == "transfer":
++        if event["id"] not in seen:
+             total += delta(event, sku)
+     return total
+diff --git a/replica/store.py b/replica/store.py
+--- a/replica/store.py
++++ b/replica/store.py
+@@ -1,11 +1,34 @@
+ import copy
++from graphlib import TopologicalSorter
++
+ from .errors import ConflictError
+ from .validation import validate, canonical
+ from .ordering import order
+ 
++
++def inactive_ids(events):
++    # Each target depends on all its undos. Missing targets are placeholders
++    # until a later merge supplies them. CycleError is a ValueError.
++    graph = TopologicalSorter()
++    for event in events.values():
++        if event["kind"] == "undo":
++            ref = event["ref"]
++            if ref in events and events[ref]["kind"] == "reset":
++                raise ValueError("Cannot undo a reset")
++            graph.add(ref, event["id"])
++
++    inactive = set()
++    for key in graph.static_order():
++        event = events.get(key)
++        if event and event["kind"] == "undo" and key not in inactive:
++            inactive.add(event["ref"])
++    return inactive
++
++
+ class Store:
+     def __init__(self):
+         self.events = {}
++        self._inactive = set()
+ 
+     def merge(self, events):
+         pending = {}
+@@ -18,8 +41,14 @@
+                 if canonical(old) != canonical(event):
+                     raise ConflictError("Conflicting event: " + key)
+                 continue
+-            self.events[key] = event
+-        self.events.update(pending)
++            pending[key] = event
++        if pending:
++            combined = self.events | pending
++            self._inactive = inactive_ids(combined)
++            self.events = combined
++
++    def active(self):
++        return [event for key, event in self.events.items() if key not in self._inactive]
+ 
+     def all(self):
+         return copy.deepcopy(sorted(self.events.values(), key=order))
+diff --git a/replica/validation.py b/replica/validation.py
+--- a/replica/validation.py
++++ b/replica/validation.py
+@@ -1,4 +1,5 @@
+ import json
++import re
+ 
+ def quantity(value, zero=False):
+     if isinstance(value, bool) or not isinstance(value, int) or value < (0 if zero else 1):
+@@ -11,6 +12,8 @@
+     if not isinstance(event, dict):
+         raise ValueError("Invalid event")
+     required = {"id", "node", "counter", "lamport", "kind", "sku", "target", "amount", "seen"}
++    if event.get("kind") == "undo":
++        required.add("ref")
+     if set(event) != required:
+         raise ValueError("Invalid event fields")
+     if not isinstance(event["node"], str) or not event["node"]:
+@@ -19,6 +22,15 @@
+     quantity(event["lamport"])
+     if event["id"] != f'{event["node"]}:{event["counter"]}':
+         raise ValueError("Invalid id")
++    if event["kind"] == "undo":
++        quantity(event["amount"], zero=True)
++        if (event["amount"] != 0 or event["sku"] != "" or
++                event["target"] is not None or event["seen"] != []):
++            raise ValueError("Invalid undo")
++        ref = event["ref"]
++        if not isinstance(ref, str) or not re.fullmatch(r".+:[1-9][0-9]*", ref, re.DOTALL):
++            raise ValueError("Invalid undo reference")
++        return
+     if event["kind"] not in ("add", "remove", "transfer", "reset"):
+         raise ValueError("Invalid kind")
+     quantity(event["amount"], zero=event["kind"] == "reset")

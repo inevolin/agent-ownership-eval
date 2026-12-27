@@ -1,0 +1,136 @@
+diff --git a/mvcc/checkpoint.py b/mvcc/checkpoint.py
+--- a/mvcc/checkpoint.py
++++ b/mvcc/checkpoint.py
+@@ -1,4 +1,4 @@
+ from .codec import clone
+ 
+ def write_checkpoint(wal, versions):
+-    wal.replace({"type": "checkpoint", "seq": 0, "data": clone(versions.data)})
++    wal.replace({"type": "checkpoint", "seq": versions.seq, "data": clone(versions.data)})
+diff --git a/mvcc/codec.py b/mvcc/codec.py
+--- a/mvcc/codec.py
++++ b/mvcc/codec.py
+@@ -1,4 +1,5 @@
+-import json
++from copy import deepcopy
+ 
+ def clone(value):
+-    return json.loads(json.dumps(value))
++    # In-memory snapshots and WAL records must preserve key types.
++    return deepcopy(value)
+diff --git a/mvcc/db.py b/mvcc/db.py
+--- a/mvcc/db.py
++++ b/mvcc/db.py
+@@ -23,14 +23,24 @@
+                 v = self.versions
+                 for key in tx.reads | set(tx.writes):
+                     if v.key_versions.get(key, 0) > tx.seq:
+-                        raise ConflictError("Key conflict: " + key)
++                        raise ConflictError(f"Key conflict: {key}")
++                for email in tx.email_reads:
++                    if v.email_versions.get(email, 0) > tx.seq:
++                        raise ConflictError(f"Email conflict: {email}")
+                 if not tx.writes:
+                     return True
+-                check_unique(tx.view())
++                # Include concurrent commits, but validate all changes together.
++                check_unique({**v.data, **tx.writes})
+                 seq = v.seq + 1
+                 record = {"type": "commit", "seq": seq, "changes": clone(tx.writes)}
++                position = len(self.wal.records)
++                try:
++                    self.wal.append(record)
++                except Exception:
++                    # An append may fail after the record is already durable.
++                    if len(self.wal.records) <= position or self.wal.records[position] != record:
++                        raise
+                 v.apply(seq, record["changes"])
+-                self.wal.append(record)
+                 return True
+             finally:
+                 tx.active = False
+diff --git a/mvcc/indexes.py b/mvcc/indexes.py
+--- a/mvcc/indexes.py
++++ b/mvcc/indexes.py
+@@ -1,4 +1,6 @@
+ def lookup(data, email):
++    if email is None:
++        return None
+     for key, value in data.items():
+         if value[1] == email:
+             return key
+@@ -8,8 +10,10 @@
+     from .errors import UniqueError
+     seen = set()
+     for value in data.values():
++        if value is None:  # Deleted by the pending commit.
++            continue
+         email = value[1]
+         if email is not None:
+             if email in seen:
+-                raise UniqueError("Duplicate email: " + email)
++                raise UniqueError(f"Duplicate email: {email}")
+             seen.add(email)
+diff --git a/mvcc/recovery.py b/mvcc/recovery.py
+--- a/mvcc/recovery.py
++++ b/mvcc/recovery.py
+@@ -6,10 +6,13 @@
+     records = wal.records
+     for i, record in enumerate(records):
+         if record.get("torn"):
++            if i != len(records) - 1:
++                raise CorruptionError("Torn WAL record before end of log")
++            records.pop()
+             break
+         if record["type"] == "checkpoint":
+-            versions.data = {k: list(v) for k, v in record["data"].items()}
+-            versions.seq = record["seq"]
++            versions = Versions()
++            versions.apply(record["seq"], record["data"])
+         else:
+             versions.apply(record["seq"], record["changes"])
+     return versions
+diff --git a/mvcc/transaction.py b/mvcc/transaction.py
+--- a/mvcc/transaction.py
++++ b/mvcc/transaction.py
+@@ -16,6 +16,7 @@
+             raise RuntimeError("Transaction is finished")
+ 
+     def view(self):
++        self.check()
+         data = clone(self.snapshot)
+         for key, value in self.writes.items():
+             if value is None:
+@@ -58,6 +59,7 @@
+         self.check()
+         if name not in self.savepoints:
+             raise KeyError(name)
++        self.writes = clone(self.savepoints[name])
+         names = list(self.savepoints)
+         for later in names[names.index(name) + 1:]:
+             del self.savepoints[later]
+diff --git a/mvcc/versions.py b/mvcc/versions.py
+--- a/mvcc/versions.py
++++ b/mvcc/versions.py
+@@ -10,14 +10,17 @@
+     def apply(self, seq, changes):
+         for key, value in changes.items():
+             old = self.data.get(key)
+-            if old is not None and old[1] is not None:
+-                self.email_versions[old[1]] = seq
++            old_email = old[1] if old is not None else None
++            new_email = value[1] if value is not None else None
++            if old_email != new_email:
++                if old_email is not None:
++                    self.email_versions[old_email] = seq
++                if new_email is not None:
++                    self.email_versions[new_email] = seq
+             if value is None:
+                 self.data.pop(key, None)
+             else:
+                 self.data[key] = list(value)
+-                if value[1] is not None:
+-                    self.email_versions[value[1]] = seq
+             self.key_versions[key] = seq
+         self.seq = seq
+ 

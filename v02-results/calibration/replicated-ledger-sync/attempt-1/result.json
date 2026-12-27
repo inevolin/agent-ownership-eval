@@ -1,0 +1,65 @@
+{
+  "task_id": "replicated-ledger-sync",
+  "tier": "brutal",
+  "condition": "A_baseline",
+  "round": 1,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 50,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 1,
+    "passed_count": 1,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_replicated_ledger_sync.py::test_reset_transfer": "passed"
+    },
+    "timed_out": false,
+    "output": ".                                                                        [100%]\n1 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 5,
+    "passed_count": 5,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_replicated_ledger_sync.py::test_concurrent_resets_and_deltas": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_tie_and_order_independence": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_atomic_conflicts": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_copies_and_restored_node": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_concurrent_negative_and_transfer": "passed"
+    },
+    "timed_out": false,
+    "output": ".....                                                                    [100%]\n5 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 3,
+    "added_lines": 6,
+    "removed_lines": 5,
+    "changed_lines": 11
+  },
+  "usage": {
+    "turns": 19,
+    "input_tokens": 48905,
+    "output_tokens": 702,
+    "cached_tokens": 41032,
+    "reasoning_tokens": 32,
+    "total_tokens": 49607,
+    "cost_usd": 0.1150828,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 33.795
+}

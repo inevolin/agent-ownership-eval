@@ -1,0 +1,306 @@
+diff --git a/sheet/__init__.py b/sheet/__init__.py
+--- a/sheet/__init__.py
++++ b/sheet/__init__.py
+@@ -0,0 +1,5 @@
++from .errors import CycleError, EvalError
++from .parser import Formula, formula
++from .workbook import Workbook
++
++__all__ = ["Workbook", "Formula", "formula", "EvalError", "CycleError"]
+diff --git a/sheet/cache.py b/sheet/cache.py
+--- a/sheet/cache.py
++++ b/sheet/cache.py
+@@ -2,8 +2,10 @@
+     def __init__(self):
+         self.entries = {}
+         self.counts = {}
++        self.revision = 0
+ 
+     def invalidate(self, name):
++        self.revision += 1
+         self.entries.pop(name, None)
+ 
+     def count(self, name):
+diff --git a/sheet/engine.py b/sheet/engine.py
+--- a/sheet/engine.py
++++ b/sheet/engine.py
+@@ -1,44 +1,57 @@
+-from .parser import Formula, parse
++import ast
++
+ from .cache import Cache
+ from .expression import evaluate
+ from .errors import CycleError
+ from .values import capture, unwrap
+ 
++
+ class Engine:
+     def __init__(self):
+         self.definitions = {}
+         self.cache = Cache()
+-        self.visiting = []
++        self.visiting = set()
+ 
+     def read(self, name):
++        return unwrap(self._result(name))
++
++    def _result(self, name):
+         if name in self.visiting:
+-            raise CycleError("Cycle involving " + name)
++            # The same cycle may be entered through different cells on later reads.
++            return ("error", CycleError, "Circular reference")
+         if name not in self.definitions:
+-            return None
+-        self.visiting.append(name)
++            return ("ok", None)
++
++        cached = self.cache.entries.get(name)
++        revision = self.cache.revision
++        if cached is not None and cached["revision"] == revision:
++            return cached["result"]
++
++        self.visiting.add(name)
+         try:
+-            cached = self.cache.entries.get(name)
+-            if cached is not None:
+-                unchanged = True
+-                for dep, old in cached["deps"].items():
+-                    current = capture(lambda dep=dep: self.read(dep))
+-                    if current != old:
+-                        unchanged = False
+-                        break
+-                if unchanged and cached["result"][0] == "ok":
+-                    return unwrap(cached["result"])
++            # Validate in read order. Stop at the first change, since it may
++            # make the remaining dependencies inactive (e.g. a choose guard).
++            if cached is not None and all(
++                self._result(dep) == old for dep, old in cached["deps"].items()
++            ):
++                cached["revision"] = revision
++                return cached["result"]
++
+             deps = {}
++
+             def dependency(dep):
+-                result = capture(lambda: self.read(dep))
+-                deps[dep] = result
+-                return unwrap(result)
++                deps[dep] = self._result(dep)
++                return unwrap(deps[dep])
++
+             definition = self.definitions[name]
+             self.cache.count(name)
+-            if isinstance(definition, Formula):
+-                result = capture(lambda: evaluate(parse(definition.text), dependency))
++            if isinstance(definition, ast.expr):
++                result = capture(lambda: evaluate(definition, dependency))
+             else:
+                 result = ("ok", definition)
+-            self.cache.entries[name] = {"deps": deps, "result": result}
+-            return unwrap(result)
++            self.cache.entries[name] = {
++                "deps": deps, "result": result, "revision": revision
++            }
++            return result
+         finally:
+-            self.visiting.pop()
++            self.visiting.remove(name)
+diff --git a/sheet/expression.py b/sheet/expression.py
+--- a/sheet/expression.py
++++ b/sheet/expression.py
+@@ -30,9 +30,8 @@
+         if name == "ref":
+             return read(node.args[0].id)
+         if name == "choose":
+-            yes = evaluate(node.args[1], read)
+-            no = evaluate(node.args[2], read)
+-            return yes if evaluate(node.args[0], read) else no
++            condition, yes, no = node.args
++            return evaluate(yes if evaluate(condition, read) else no, read)
+         if name == "sum":
+             total = 0
+             for arg in node.args:
+diff --git a/sheet/lexer.py b/sheet/lexer.py
+--- a/sheet/lexer.py
++++ b/sheet/lexer.py
+@@ -1,7 +1,18 @@
+ import re
+ 
++_NAME = r"[A-Za-z][A-Za-z0-9_]*"
++_TOKEN = re.compile(rf"{_NAME}|[0-9]+|\S")
++
++
+ def identifiers(text):
+-    return re.findall(r"[A-Za-z][A-Za-z0-9_]*", text)
++    return re.findall(_NAME, text)
++
+ 
+ def valid_name(name):
+-    return isinstance(name, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name) is not None
++    return isinstance(name, str) and re.fullmatch(_NAME, name) is not None
++
++
++def tokens(text):
++    # Keep unknown punctuation so the parser rejects it rather than skipping it.
++    for match in _TOKEN.finditer(text):
++        yield match.group()
+diff --git a/sheet/parser.py b/sheet/parser.py
+--- a/sheet/parser.py
++++ b/sheet/parser.py
+@@ -1,41 +1,85 @@
+ import ast
+ from dataclasses import dataclass
++
++from .lexer import tokens, valid_name
++
+ 
+ @dataclass(frozen=True)
+ class Formula:
+     text: str
++
+ 
+ def formula(text):
+     if not isinstance(text, str):
+         raise ValueError("Invalid formula")
+     return Formula(text)
+ 
+-def check(node):
+-    if isinstance(node, ast.Constant) and type(node.value) is int:
+-        return
+-    if isinstance(node, ast.Name):
+-        return
+-    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
+-        check(node.left)
+-        check(node.right)
+-        return
+-    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+-        check(node.operand)
+-        return
+-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
+-        name = node.func.id
+-        if name == "sum" or (name == "choose" and len(node.args) == 3):
+-            for arg in node.args:
+-                check(arg)
+-            return
+-        if name == "ref" and len(node.args) == 1 and isinstance(node.args[0], ast.Name):
+-            return
+-    raise ValueError("Invalid formula")
++
++_OPERATORS = {
++    "+": (1, ast.Add), "-": (1, ast.Sub),
++    "*": (2, ast.Mult), "/": (2, ast.Div),
++}
++
++
++class _Parser:
++    def __init__(self, text):
++        self.tokens = tokens(text)
++        self.token = next(self.tokens, None)
++
++    def take(self, expected=None):
++        token = self.token
++        if token is None or (expected is not None and token != expected):
++            raise ValueError("Invalid formula")
++        self.token = next(self.tokens, None)
++        return token
++
++    def expression(self, minimum=1):
++        left = self.operand()
++        while self.token in _OPERATORS:
++            precedence, operator = _OPERATORS[self.token]
++            if precedence < minimum:
++                break
++            self.take()
++            right = self.expression(precedence + 1)
++            left = ast.BinOp(left, operator(), right)
++        return left
++
++    def operand(self):
++        token = self.take()
++        if token == "-":
++            return ast.UnaryOp(ast.USub(), self.operand())
++        if token == "(":
++            node = self.expression()
++            self.take(")")
++            return node
++        if token.isascii() and token.isdigit():
++            return ast.Constant(int(token))
++        if not valid_name(token):
++            raise ValueError("Invalid formula")
++        name = ast.Name(token, ast.Load())
++        if self.token != "(":
++            return name
++
++        self.take("(")
++        args = []
++        if self.token != ")":
++            args.append(self.expression())
++            while self.token == ",":
++                self.take()
++                args.append(self.expression())
++        self.take(")")
++        if token == "sum" or (token == "choose" and len(args) == 3):
++            return ast.Call(name, args, [])
++        if token == "ref" and len(args) == 1 and isinstance(args[0], ast.Name):
++            return ast.Call(name, args, [])
++        raise ValueError("Invalid function or arguments")
++
+ 
+ def parse(text):
+-    try:
+-        tree = ast.parse(text, mode="eval")
+-    except SyntaxError as exc:
+-        raise ValueError("Invalid formula") from exc
+-    check(tree.body)
+-    return tree.body
++    if not isinstance(text, str):
++        raise ValueError("Invalid formula")
++    parser = _Parser(text)
++    node = parser.expression()
++    if parser.token is not None:
++        raise ValueError("Invalid formula")
++    return node
+diff --git a/sheet/subscriptions.py b/sheet/subscriptions.py
+--- a/sheet/subscriptions.py
++++ b/sheet/subscriptions.py
+@@ -14,10 +14,6 @@
+     def enqueue(self, changes):
+         self.queue.append(changes)
+         if self.delivering:
+-            nested = self.queue.pop()
+-            for item, old, new in nested:
+-                if item[2] and old != new:
+-                    item[1](item[0], old, new)
+             return
+         self.delivering = True
+         try:
+diff --git a/sheet/values.py b/sheet/values.py
+--- a/sheet/values.py
++++ b/sheet/values.py
+@@ -5,6 +5,8 @@
+         return ("ok", fn())
+     except EvalError as exc:
+         return ("error", type(exc), str(exc))
++    except OverflowError as exc:
++        return ("error", EvalError, str(exc))
+ 
+ def unwrap(result):
+     if result[0] == "error":
+diff --git a/sheet/workbook.py b/sheet/workbook.py
+--- a/sheet/workbook.py
++++ b/sheet/workbook.py
+@@ -33,12 +33,11 @@
+             if not valid_name(name):
+                 raise ValueError("Invalid cell name")
+             if isinstance(value, Formula):
+-                parse(value.text)
++                value = parse(value.text)
+             elif value is not None and type(value) is not int:
+                 raise ValueError("Invalid cell value")
+             prepared[name] = value
+-        for name, value in prepared.items():
+-            self._apply({name: value})
++        self._apply(prepared)
+ 
+     def set(self, name, value):
+         self.batch({name: value})

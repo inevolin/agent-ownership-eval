@@ -1,0 +1,95 @@
+diff --git a/sheet/cache.py b/sheet/cache.py
+--- a/sheet/cache.py
++++ b/sheet/cache.py
+@@ -3,6 +3,15 @@
+         self.entries = {}
+         self.counts = {}
+         self.revision = 0
++
++    def copy(self):
++        other = Cache()
++        # Validation updates entry revisions in place, but dependency maps
++        # and results are never mutated once an entry is cached.
++        other.entries = {name: entry.copy() for name, entry in self.entries.items()}
++        other.counts = self.counts.copy()
++        other.revision = self.revision
++        return other
+ 
+     def invalidate(self, name):
+         self.revision += 1
+diff --git a/sheet/engine.py b/sheet/engine.py
+--- a/sheet/engine.py
++++ b/sheet/engine.py
+@@ -11,6 +11,12 @@
+         self.definitions = {}
+         self.cache = Cache()
+         self.visiting = set()
++
++    def fork(self):
++        other = Engine()
++        other.definitions = self.definitions.copy()
++        other.cache = self.cache.copy()
++        return other
+ 
+     def read(self, name):
+         return unwrap(self.result(name))
+diff --git a/sheet/workbook.py b/sheet/workbook.py
+--- a/sheet/workbook.py
++++ b/sheet/workbook.py
+@@ -1,3 +1,5 @@
++from contextlib import contextmanager
++
+ from .engine import Engine
+ from .subscriptions import Subscriptions
+ from .parser import Formula, parse
+@@ -12,19 +14,49 @@
+     def __init__(self):
+         self.engine = Engine()
+         self.subscriptions = Subscriptions()
++        self._depth = 0
++        self._before = None
++
++    @contextmanager
++    def transaction(self):
++        """Group writes, using each nested block as a rollback point."""
++        saved_engine = self.engine
++        saved_before = self._before
++        self.engine = saved_engine.fork()
++        self._depth += 1
++        try:
++            yield self
++        except BaseException:
++            self.engine = saved_engine
++            self._before = saved_before
++            raise
++        finally:
++            self._depth -= 1
++
++        if not self._depth and self._before is not None:
++            self._notify()
+ 
+     def _snapshot(self):
+         return [(item, public(self.engine.result(item[0])))
+                 for item in self.subscriptions.items if item[2]]
+ 
+     def _apply(self, updates):
+-        before = self._snapshot()
++        # Only the first write needs a baseline, even across nested blocks.
++        if self._before is None:
++            self._before = self._snapshot()
+         for name, value in updates.items():
+             if value is DELETE:
+                 self.engine.definitions.pop(name, None)
+             else:
+                 self.engine.definitions[name] = value
+             self.engine.cache.invalidate(name)
++        if not self._depth:
++            self._notify()
++
++    def _notify(self):
++        # Clear the baseline before callbacks can start another transaction.
++        before = self._before
++        self._before = None
+         changes = []
+         for item, old in before:
+             new = public(self.engine.result(item[0]))

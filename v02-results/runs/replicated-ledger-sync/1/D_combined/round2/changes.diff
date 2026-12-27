@@ -1,0 +1,196 @@
+diff --git a/replica/clock.py b/replica/clock.py
+--- a/replica/clock.py
++++ b/replica/clock.py
+@@ -1,8 +1,14 @@
+ class Clock:
+     def __init__(self, node):
+         self.node = node
++        self.counter = 0
++        self.lamport = 0
+ 
+-    def next(self, events):
+-        counter = 1 + max((e["counter"] for e in events if e["node"] == self.node), default=0)
+-        lamport = 1 + max((e["lamport"] for e in events), default=0)
+-        return counter, lamport
++    def observe(self, events):
++        for event in events:
++            if event["node"] == self.node:
++                self.counter = max(self.counter, event["counter"])
++            self.lamport = max(self.lamport, event["lamport"])
++
++    def next(self):
++        return self.counter + 1, self.lamport + 1
+diff --git a/replica/replica.py b/replica/replica.py
+--- a/replica/replica.py
++++ b/replica/replica.py
+@@ -10,17 +10,16 @@
+         self.clock = Clock(node)
+ 
+     def _emit(self, kind, sku, amount, target=None, ref=None):
+-        events = self.store.events.values()
+-        counter, lamport = self.clock.next(events)
++        counter, lamport = self.clock.next()
+         event = {
+             "id": f"{self.node}:{counter}", "node": self.node, "counter": counter,
+             "lamport": lamport, "kind": kind, "sku": sku, "target": target,
+             "amount": amount,
+-            "seen": sorted(e["id"] for e in events) if kind == "reset" else [],
++            "seen": self.store.observed_ids() if kind == "reset" else [],
+         }
+         if kind == "undo":
+             event["ref"] = ref
+-        self.store.merge([event])
++        self.receive([event])
+         return event
+ 
+     def add(self, sku, amount):
+@@ -46,12 +45,17 @@
+         return self._emit("reset", sku, amount)
+ 
+     def undo(self, event_id):
+-        if self.store.events[event_id]["kind"] == "reset":
+-            raise ValueError("Cannot undo a reset")
++        self.store.check_undo_target(event_id)
+         return self._emit("undo", "", 0, ref=event_id)
+ 
+     def receive(self, events):
+-        self.store.merge(events)
++        self.clock.observe(self.store.merge(events))
++
++    def compact(self):
++        self.store.compact()
++
++    def history_size(self):
++        return len(self.store.events)
+ 
+     def export(self):
+         return self.store.all()
+diff --git a/replica/state.py b/replica/state.py
+--- a/replica/state.py
++++ b/replica/state.py
+@@ -28,9 +28,18 @@
+     return inactive
+ 
+ 
++def winning_resets(events):
++    winners = {}
++    for event in events:
++        if event["kind"] == "reset":
++            sku = event["sku"]
++            if sku not in winners or order(event) > order(winners[sku]):
++                winners[sku] = event
++    return winners
++
++
+ def stock(events, sku, inactive=()):
+-    resets = [e for e in events if e["kind"] == "reset" and e["sku"] == sku]
+-    winner = max(resets, key=order, default=None)
++    winner = winning_resets(events).get(sku)
+     total = winner["amount"] if winner else 0
+     seen = set(winner["seen"]) if winner else set()
+     for event in events:
+diff --git a/replica/store.py b/replica/store.py
+--- a/replica/store.py
++++ b/replica/store.py
+@@ -1,13 +1,68 @@
+ import copy
++from typing import NamedTuple, Optional
++
+ from .errors import ConflictError
+ from .validation import validate, canonical
+ from .ordering import order
+-from .state import resolve_undos
++from .state import resolve_undos, winning_resets
++
++
++class PackedDelta(NamedTuple):
++    """Source effect and minimal metadata for replay and exact conflict checks."""
++    sku: str
++    change: int
++    target: Optional[str]
++    lamport: int
++    seen: tuple
++
++    @classmethod
++    def pack(cls, event):
++        change = event["amount"] if event["kind"] == "add" else -event["amount"]
++        return cls(event["sku"], change, event["target"], event["lamport"], tuple(event["seen"]))
++
++    def unpack(self, key):
++        node, _, counter = key.rpartition(":")
++        kind = "add" if self.change > 0 else "remove"
++        return {
++            "id": key, "node": node, "counter": int(counter), "lamport": self.lamport,
++            "kind": "transfer" if self.target is not None else kind,
++            "sku": self.sku, "target": self.target, "amount": abs(self.change),
++            "seen": list(self.seen),
++        }
++
++
++def reset_contexts(events):
++    return {sku: set(reset["seen"]) for sku, reset in winning_resets(events).items()}
++
++
++def discarded(contexts, key, sku, target):
++    return (key in contexts.get(sku, ()) and
++            (target is None or key in contexts.get(target, ())))
++
+ 
+ class Store:
+     def __init__(self):
+         self.events = {}
++        self.packed = {}
+         self.inactive = set()
++
++    def observed_ids(self):
++        return sorted(self.events.keys() | self.packed.keys())
++
++    def check_undo_target(self, key):
++        if key not in self.packed and self.events[key]["kind"] == "reset":
++            raise ValueError("Cannot undo a reset")
++
++    def compact(self):
++        contexts = reset_contexts(self.events.values())
++        retained = {}
++        for key, event in self.events.items():
++            if (event["kind"] in ("add", "remove", "transfer") and
++                    discarded(contexts, key, event["sku"], event["target"])):
++                self.packed[key] = PackedDelta.pack(event)
++            else:
++                retained[key] = event
++        self.events = retained
+ 
+     def merge(self, events):
+         pending = {}
+@@ -16,6 +71,8 @@
+             validate(event)
+             key = event["id"]
+             old = pending.get(key, self.events.get(key))
++            if key in self.packed:
++                old = self.packed[key].unpack(key)
+             if old is not None:
+                 if canonical(old) != canonical(event):
+                     raise ConflictError("Conflicting event: " + key)
+@@ -24,8 +81,20 @@
+         if pending:
+             combined = self.events.copy()
+             combined.update(pending)
+-            self.inactive = resolve_undos(combined)
++            # Packed deltas can be undo targets but cannot be resets or form cycles.
++            inactive = resolve_undos(combined)
++            if self.packed and any(e["kind"] == "reset" for e in pending.values()):
++                # A concurrent winner may not have observed a previously hidden effect.
++                contexts = reset_contexts(combined.values())
++                for key, effect in list(self.packed.items()):
++                    if not discarded(contexts, key, effect.sku, effect.target):
++                        combined[key] = effect.unpack(key)
++                        del self.packed[key]
++            self.inactive = inactive
+             self.events = combined
++        return pending.values()
+ 
+     def all(self):
+-        return copy.deepcopy(sorted(self.events.values(), key=order))
++        events = copy.deepcopy(list(self.events.values()))
++        events.extend(effect.unpack(key) for key, effect in self.packed.items())
++        return sorted(events, key=order)

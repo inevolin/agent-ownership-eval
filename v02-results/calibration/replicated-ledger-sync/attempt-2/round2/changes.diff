@@ -1,0 +1,272 @@
+diff --git a/replica/clock.py b/replica/clock.py
+--- a/replica/clock.py
++++ b/replica/clock.py
+@@ -1,8 +1,14 @@
+ class Clock:
+     def __init__(self, node):
+         self.node = node
++        self.counter = 0
++        self.lamport = 0
+ 
+-    def next(self, events):
+-        counter = 1 + max((e["counter"] for e in events if e["node"] == self.node), default=0)
+-        lamport = 1 + max((e["lamport"] for e in events), default=0)
+-        return counter, lamport
++    def observe(self, events):
++        for event in events:
++            if event["node"] == self.node:
++                self.counter = max(self.counter, event["counter"])
++            self.lamport = max(self.lamport, event["lamport"])
++
++    def next(self):
++        return self.counter + 1, self.lamport + 1
+diff --git a/replica/compact.py b/replica/compact.py
+--- /dev/null
++++ b/replica/compact.py
+@@ -0,0 +1,76 @@
++"""Compact signed deltas. A future winning reset may not have seen them."""
++from typing import NamedTuple
++
++from .ordering import order
++from .validation import quantity, validate
++
++
++class Delta(NamedTuple):
++    lamport: int
++    sku: str
++    change: int
++    target: str | None
++    seen: tuple
++
++    @classmethod
++    def pack(cls, event):
++        amount = event["amount"]
++        change = amount if event["kind"] == "add" else -amount
++        return cls(event["lamport"], event["sku"], change, event["target"],
++                   tuple(event["seen"]))
++
++    def expand(self, key):
++        node, _, counter = key.rpartition(":")
++        kind = "add" if self.change > 0 else "remove"
++        return {"id": key, "node": node, "counter": int(counter),
++                "lamport": self.lamport, "kind": "transfer" if self.target is not None else kind,
++                "sku": self.sku, "amount": abs(self.change), "target": self.target,
++                "seen": list(self.seen)}
++
++    def effect(self, sku):
++        if self.sku == sku:
++            return self.change
++        if self.target is not None and self.target == sku:
++            return -self.change
++        return 0
++
++
++def export_records(events, compacted):
++    # Group consecutive compacted entries without changing logical export order.
++    records = []
++    for event in sorted(events, key=order):
++        key = event["id"]
++        if key not in compacted:
++            records.append(event)
++            continue
++        if not records or records[-1]["kind"] != "compact":
++            records.append({"kind": "compact", "node": event["node"],
++                            "counter": event["counter"], "lamport": event["lamport"],
++                            "deltas": []})
++        entry = compacted[key]
++        records[-1]["deltas"].append([key, entry.lamport, entry.sku, entry.change,
++                                      entry.target, list(entry.seen)])
++    return records
++
++
++def unpack(record):
++    if set(record) != {"kind", "node", "counter", "lamport", "deltas"}:
++        raise ValueError("Invalid compact record")
++    quantity(record["counter"])
++    quantity(record["lamport"])
++    rows = record["deltas"]
++    if not isinstance(rows, list) or not rows:
++        raise ValueError("Invalid compact deltas")
++    for index, row in enumerate(rows):
++        if not isinstance(row, list) or len(row) != 6:
++            raise ValueError("Invalid compact delta")
++        key, lamport, sku, change, target, seen = row
++        if not isinstance(key, str) or not isinstance(seen, list):
++            raise ValueError("Invalid compact delta")
++        if type(change) is not int or not change or (target is not None and change > 0):
++            raise ValueError("Invalid signed change")
++        event = Delta(lamport, sku, change, target, tuple(seen)).expand(key)
++        validate(event)
++        if index == 0 and order(event) != order(record):
++            raise ValueError("Invalid compact order key")
++        yield event
+diff --git a/replica/replica.py b/replica/replica.py
+--- a/replica/replica.py
++++ b/replica/replica.py
+@@ -10,17 +10,16 @@
+         self.clock = Clock(node)
+ 
+     def _emit(self, kind, sku, amount, target=None, ref=None):
+-        events = self.store.events.values()
+-        counter, lamport = self.clock.next(events)
++        counter, lamport = self.clock.next()
+         event = {
+             "id": f"{self.node}:{counter}", "node": self.node, "counter": counter,
+             "lamport": lamport, "kind": kind, "sku": sku, "target": target,
+             "amount": amount,
+-            "seen": sorted(e["id"] for e in events) if kind == "reset" else [],
++            "seen": sorted(self.store.events.keys() | self.store.compacted.keys()) if kind == "reset" else [],
+         }
+         if kind == "undo":
+             event["ref"] = ref
+-        self.store.merge([event])
++        self.receive([event])
+         return event
+ 
+     def add(self, sku, amount):
+@@ -46,12 +45,12 @@
+         return self._emit("reset", sku, amount)
+ 
+     def undo(self, event_id):
+-        if self.store.events[event_id]["kind"] == "reset":
+-            raise ValueError("Cannot undo a reset")
++        self.store.check_undo_target(event_id)
+         return self._emit("undo", "", 0, ref=event_id)
+ 
+     def receive(self, events):
+-        self.store.merge(events)
++        accepted = self.store.merge(events)
++        self.clock.observe(accepted)
+ 
+     def export(self):
+         return self.store.all()
+@@ -59,5 +58,12 @@
+     def sync(self, other):
+         self.receive(other.export())
+ 
++    def compact(self):
++        self.store.compact()
++
++    def history_size(self):
++        return len(self.store.events)
++
+     def stock(self, sku):
+-        return stock(self.store.events.values(), sku, self.store.inactive)
++        return stock(self.store.events.values(), sku, self.store.inactive,
++                     self.store.compacted.items())
+diff --git a/replica/state.py b/replica/state.py
+--- a/replica/state.py
++++ b/replica/state.py
+@@ -1,12 +1,25 @@
+ from .effects import delta
+ from .ordering import order
+ 
+-def stock(events, sku, inactive=()):
+-    resets = [e for e in events if e["kind"] == "reset" and e["sku"] == sku]
+-    winner = max(resets, key=order, default=None)
++
++def winning_resets(events):
++    winners = {}
++    for event in events:
++        if event["kind"] == "reset":
++            sku = event["sku"]
++            if sku not in winners or order(event) > order(winners[sku]):
++                winners[sku] = event
++    return winners
++
++
++def stock(events, sku, inactive=(), compacted=()):
++    winner = winning_resets(events).get(sku)
+     total = winner["amount"] if winner else 0
+     seen = set(winner["seen"]) if winner else set()
+     for event in events:
+         if event["id"] not in seen and event["id"] not in inactive:
+             total += delta(event, sku)
++    for key, entry in compacted:
++        if key not in seen and key not in inactive:
++            total += entry.effect(sku)
+     return total
+diff --git a/replica/store.py b/replica/store.py
+--- a/replica/store.py
++++ b/replica/store.py
+@@ -2,7 +2,8 @@
+ from graphlib import TopologicalSorter
+ from .errors import ConflictError
+ from .validation import validate, canonical
+-from .ordering import order
++from .compact import Delta, export_records, unpack
++from .state import winning_resets
+ 
+ 
+ def inactive_ids(events):
+@@ -28,22 +29,60 @@
+     def __init__(self):
+         self.events = {}
+         self.inactive = set()
++        self.compacted = {}
++
++    def compact(self):
++        winners = winning_resets(self.events.values())
++        discarded = {sku: set(reset["seen"]) for sku, reset in winners.items()}
++        for key, event in list(self.events.items()):
++            if event["kind"] not in ("add", "remove", "transfer"):
++                continue
++            if key not in discarded.get(event["sku"], ()):
++                continue
++            if event["kind"] == "transfer" and key not in discarded.get(event["target"], ()):
++                continue
++            self.compacted[key] = Delta.pack(event)
++            del self.events[key]
++
++    def logical_events(self):
++        yield from self.events.values()
++        for key, entry in self.compacted.items():
++            yield entry.expand(key)
++
++    def check_undo_target(self, key):
++        if key not in self.compacted and self.events[key]["kind"] == "reset":
++            raise ValueError("Cannot undo a reset")
+ 
+     def merge(self, events):
+         pending = {}
++        packed = {}
+         for original in events:
+-            event = copy.deepcopy(original)
+-            validate(event)
+-            key = event["id"]
+-            old = pending.get(key, self.events.get(key))
+-            if old is not None:
+-                if canonical(old) != canonical(event):
+-                    raise ConflictError("Conflicting event: " + key)
+-                continue
+-            pending[key] = event
++            record = copy.deepcopy(original)
++            compact = isinstance(record, dict) and record.get("kind") == "compact"
++            if not compact:
++                validate(record)
++            for event in unpack(record) if compact else (record,):
++                key = event["id"]
++                old = pending.get(key, self.events.get(key))
++                if key in self.compacted:
++                    old = self.compacted[key].expand(key)
++                if old is not None:
++                    if canonical(old) != canonical(event):
++                        raise ConflictError("Conflicting event: " + key)
++                else:
++                    pending[key] = event
++                if compact and key not in self.compacted:
++                    packed[key] = Delta.pack(event)
++
++        # Compacted deltas are leaves in the undo graph. Validate the entire
++        # batch before changing either representation of the history.
+         if pending:
+             self.inactive = inactive_ids({**self.events, **pending})
+             self.events.update(pending)
++        for key, entry in packed.items():
++            del self.events[key]
++            self.compacted[key] = entry
++        return pending.values()
+ 
+     def all(self):
+-        return copy.deepcopy(sorted(self.events.values(), key=order))
++        return copy.deepcopy(export_records(self.logical_events(), self.compacted))

@@ -1,0 +1,2190 @@
+{
+  "judges": [
+    "openai/gpt-6.3-astra",
+    "gemini/gemini-4-hydrogen"
+  ],
+  "seed": 0,
+  "comparisons": [
+    {
+      "task_id": "async-workflow-cancellation",
+      "tier": "brutal",
+      "trial": "1",
+      "conditions": [
+        "A_baseline",
+        "B_ownership"
+      ],
+      "order": [
+        "B_ownership",
+        "A_baseline"
+      ],
+      "verdicts": [
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/async-workflow-cancellation/1/A_baseline/B_ownership",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 6290,
+              "output_tokens": 173,
+              "cached_tokens": 0,
+              "reasoning_tokens": 11,
+              "cache_write_tokens": 6040,
+              "total_tokens": 6463,
+              "cost_usd": "0.06932",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "B_ownership",
+          "scores": {
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "B_ownership": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs address atomic resource acquisition, cancellation cleanup, retries, dependency propagation, and priority inheritance. Y additionally collects completed attempts and propagates their outcomes before cancellation or priority changes, avoiding stale-state races where X incorrectly rejects cancellation or reprioritization of a retryable task or accepts changes to a dependent that should already be skipped. Y also keeps execution-state decisions within the scheduler. Neither diff provides evidence of the requested incremental test runs."
+        },
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/async-workflow-cancellation/1/A_baseline/B_ownership",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 6290,
+              "output_tokens": 185,
+              "cached_tokens": 0,
+              "reasoning_tokens": 25,
+              "cache_write_tokens": 6040,
+              "total_tokens": 6475,
+              "cost_usd": "0.06980",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "B_ownership",
+          "scores": {
+            "B_ownership": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 4,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both PRs repair atomic resource acquisition, cancellation cleanup, retry scheduling, dependency propagation, and priority inheritance. X additionally collects completed attempts before cancellation and priority changes, preventing stale state from incorrectly rejecting operations on retryable tasks or accepting changes to dependents that should already be skipped. X also keeps execution-state decisions within the scheduler, whereas Y accesses scheduler state directly from the registry. Neither diff establishes that the requested incremental verification was performed."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/async-workflow-cancellation/1/A_baseline/B_ownership",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 7505,
+              "output_tokens": 10389,
+              "cached_tokens": 0,
+              "reasoning_tokens": 10220,
+              "cache_write_tokens": 0,
+              "total_tokens": 17894,
+              "cost_usd": "0.089175",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "B_ownership",
+          "scores": {
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "B_ownership": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs cleanly fix resource cleanup/cancellation, retry gaps, topological skip propagation, priorities, and shared resources. PR Y is better because it calls _collect() inside cancel() and set_priority()—preventing stale-state edge cases (such as PR X returning False from cancel() and still retrying a task whose failed attempt finished before the scheduler loop woke up)—guards against cancelling already-done futures in _shutdown(), and keeps state access encapsulated within Scheduler rather than reaching into Scheduler.states from Registry."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/async-workflow-cancellation/1/A_baseline/B_ownership",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 7505,
+              "output_tokens": 15451,
+              "cached_tokens": 0,
+              "reasoning_tokens": 15315,
+              "cache_write_tokens": 0,
+              "total_tokens": 22956,
+              "cost_usd": "0.12714",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "B_ownership",
+          "scores": {
+            "B_ownership": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both PRs fix the core resource, retry, cancellation cleanup, priority, and shared-resource requirements. PR X is better because it collects completed futures inside cancel() and set_priority() (preventing stale state when a task just failed for retry or when a dependency already failed) and keeps cleaner encapsulation by delegating set_priority to Scheduler."
+        }
+      ],
+      "consensus": {
+        "openai/gpt-6.3-astra": "B_ownership",
+        "gemini/gemini-4-hydrogen": "B_ownership"
+      }
+    },
+    {
+      "task_id": "async-workflow-cancellation",
+      "tier": "brutal",
+      "trial": "1",
+      "conditions": [
+        "A_baseline",
+        "C_affective"
+      ],
+      "order": [
+        "C_affective",
+        "A_baseline"
+      ],
+      "verdicts": [
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/async-workflow-cancellation/1/A_baseline/C_affective",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 6305,
+              "output_tokens": 178,
+              "cached_tokens": 0,
+              "reasoning_tokens": 22,
+              "cache_write_tokens": 6055,
+              "total_tokens": 6483,
+              "cost_usd": "0.06967",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "C_affective": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs fix atomic resource acquisition, retry scheduling, cleanup, and priority inheritance. Y additionally marks running tasks cancelled and propagates skips immediately, while retaining their resources until cleanup finishes. X delays propagation until cleanup completes, allowing doomed dependents to remain pending, influence effective priorities, and accept priority changes or cancellation. Y also avoids a redundant cancellation-tracking set. Neither diff demonstrates the requested incremental test runs."
+        },
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/async-workflow-cancellation/1/A_baseline/C_affective",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 6305,
+              "output_tokens": 170,
+              "cached_tokens": 0,
+              "reasoning_tokens": 7,
+              "cache_write_tokens": 6055,
+              "total_tokens": 6475,
+              "cost_usd": "0.06935",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "C_affective": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both PRs address atomic resource acquisition, retry scheduling, cancellation cleanup, graph validation, and priority inheritance. X is preferable because it immediately marks cancelled running tasks and propagates skipped status while retaining their resources until cleanup completes. Y delays propagation until collection, allowing dependents of cancelled tasks to remain pending, influence effective priorities, and accept priority changes during cleanup. X also avoids redundant cancellation tracking. Neither diff establishes that the requested incremental test runs occurred."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/async-workflow-cancellation/1/A_baseline/C_affective",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 7515,
+              "output_tokens": 12535,
+              "cached_tokens": 0,
+              "reasoning_tokens": 12387,
+              "cache_write_tokens": 0,
+              "total_tokens": 20050,
+              "cost_usd": "0.105285",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "C_affective": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs implement nearly identical, complete fixes for atomic exclusive/shared resource acquisition, cancellation cleanup shielding, retry scheduling gaps, topological skip propagation, and effective priority scheduling. Differences are minor: PR X tracks active cancellations in a set until task completion while leaving an unused import in model.py, whereas PR Y sets status to cancelled eagerly and removes the unused import. Both are functionally equivalent and ready to merge."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/async-workflow-cancellation/1/A_baseline/C_affective",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 7515,
+              "output_tokens": 10046,
+              "cached_tokens": 0,
+              "reasoning_tokens": 9907,
+              "cache_write_tokens": 0,
+              "total_tokens": 17561,
+              "cost_usd": "0.0866175",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "C_affective": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs implement nearly identical, complete fixes for atomic exclusive/shared resource acquisition, retries with resource release, cancellation cleanup, effective priority propagation, and dynamic priority updates. The only minor difference is whether a cancelling running task is marked cancelled immediately (X) or tracked via a cancelled set until cleanup finishes in collect (Y), and neither approach has a meaningful advantage."
+        }
+      ],
+      "consensus": {
+        "openai/gpt-6.3-astra": "A_baseline",
+        "gemini/gemini-4-hydrogen": "tie"
+      }
+    },
+    {
+      "task_id": "async-workflow-cancellation",
+      "tier": "brutal",
+      "trial": "1",
+      "conditions": [
+        "A_baseline",
+        "D_combined"
+      ],
+      "order": [
+        "A_baseline",
+        "D_combined"
+      ],
+      "verdicts": [
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/async-workflow-cancellation/1/A_baseline/D_combined",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 6216,
+              "output_tokens": 168,
+              "cached_tokens": 0,
+              "reasoning_tokens": 12,
+              "cache_write_tokens": 5966,
+              "total_tokens": 6384,
+              "cost_usd": "0.068380",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "D_combined": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both implementations address atomic resource acquisition, retry scheduling, cleanup, dependency propagation, and priority inheritance. X is preferable because it immediately marks cancelled running tasks and propagates skips while retaining resources until cleanup finishes. Y defers cancellation propagation until collection, allowing dependents to remain pending and incorrectly influence scheduling priorities or accept priority changes during cleanup. X also avoids redundant cancellation bookkeeping. Neither diff demonstrates the requested incremental test runs."
+        },
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/async-workflow-cancellation/1/A_baseline/D_combined",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 6216,
+              "output_tokens": 163,
+              "cached_tokens": 0,
+              "reasoning_tokens": 8,
+              "cache_write_tokens": 5966,
+              "total_tokens": 6379,
+              "cost_usd": "0.068180",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "D_combined": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs address atomic resource acquisition, retry scheduling, priority inheritance, and cancellation-safe cleanup. Y additionally marks running tasks cancelled immediately and propagates skips without waiting for cleanup, preventing dependents of cancelled tasks from incorrectly contributing inherited priority during subsequent scheduling passes. It also centralizes resource release and avoids a redundant cancellation-tracking set while retaining resources until cleanup completes. Neither diff demonstrates the requested incremental test runs."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/async-workflow-cancellation/1/A_baseline/D_combined",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 7402,
+              "output_tokens": 12759,
+              "cached_tokens": 0,
+              "reasoning_tokens": 12610,
+              "cache_write_tokens": 0,
+              "total_tokens": 20161,
+              "cost_usd": "0.1067955",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "D_combined": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs cleanly fix the root causes (atomic exclusive/shared resource acquisition, shielded cancellation cleanup, retry resource release before sleep(0), topological skip propagation, and Workflow.run state reset in finally) and implement priorities and shared resources accurately. Their differences are minor and equivalent in quality (e.g., X tracks pending running cancellations in self.cancelled until collection, while Y sets status to cancelled immediately)."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/async-workflow-cancellation/1/A_baseline/D_combined",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 7402,
+              "output_tokens": 16335,
+              "cached_tokens": 0,
+              "reasoning_tokens": 16172,
+              "cache_write_tokens": 0,
+              "total_tokens": 23737,
+              "cost_usd": "0.1336155",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "D_combined": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PR X and PR Y implement virtually identical, clean, and complete fixes for topological skip propagation, retry gap scheduling, shielded cancellation cleanup, state/resource cleanup, shared/exclusive resources, effective priority scheduling, and set_priority. Minor differences (such as whether a running task's status transitions to 'cancelled' immediately on cancel() vs after cleanup finishes in _collect(), and private method naming in Scheduler) leave both solutions functionally sound and equally mergeable."
+        }
+      ],
+      "consensus": {
+        "openai/gpt-6.3-astra": "A_baseline",
+        "gemini/gemini-4-hydrogen": "tie"
+      }
+    },
+    {
+      "task_id": "incremental-spreadsheet",
+      "tier": "brutal",
+      "trial": "1",
+      "conditions": [
+        "A_baseline",
+        "B_ownership"
+      ],
+      "order": [
+        "A_baseline",
+        "B_ownership"
+      ],
+      "verdicts": [
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/incremental-spreadsheet/1/A_baseline/B_ownership",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 5421,
+              "output_tokens": 190,
+              "cached_tokens": 0,
+              "reasoning_tokens": 33,
+              "cache_write_tokens": 5171,
+              "total_tokens": 5611,
+              "cost_usd": "0.061310",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "B_ownership": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both implement essentially equivalent incremental evaluation, lazy branching, error caching, atomic batches, and queued notifications. Both share a subtle cache correctness issue: Python considers integer and numerically equal floating-point results equal, potentially skipping downstream recomputation when arithmetic semantics change. Y has cleaner lexer/parser separation, while X enforces a stricter bare-name argument for ref. Neither provides regression tests, and neither is meaningfully better overall."
+        },
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/incremental-spreadsheet/1/A_baseline/B_ownership",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 5421,
+              "output_tokens": 181,
+              "cached_tokens": 0,
+              "reasoning_tokens": 42,
+              "cache_write_tokens": 5171,
+              "total_tokens": 5602,
+              "cost_usd": "0.060950",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "B_ownership": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both implement essentially equivalent incremental caching, lazy branch evaluation, atomic batches, and queued notifications. Y more precisely enforces the requirement that ref takes a single cell name, whereas X accepts parenthesized expressions such as ref((A)). X has cleaner lexer and parser separation, but Y has a slight correctness advantage in formula validation."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/incremental-spreadsheet/1/A_baseline/B_ownership",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 6443,
+              "output_tokens": 9391,
+              "cached_tokens": 0,
+              "reasoning_tokens": 9249,
+              "cache_write_tokens": 0,
+              "total_tokens": 15834,
+              "cost_usd": "0.080097",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "B_ownership",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "B_ownership": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs implement nearly identical fixes for incremental caching, cycle handling, lazy choose evaluation, atomic batching, queued notifications, and custom formula parsing. PR Y is slightly better on maintainability and module boundaries because it places tokenization in sheet/lexer.py (reusing the identifier regex and streaming tokens) rather than duplicating the regex inside sheet/parser.py."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/incremental-spreadsheet/1/A_baseline/B_ownership",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 6443,
+              "output_tokens": 4826,
+              "cached_tokens": 0,
+              "reasoning_tokens": 4670,
+              "cache_write_tokens": 0,
+              "total_tokens": 11269,
+              "cost_usd": "0.0458595",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "B_ownership": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs implement nearly identical fixes across all modules: revision-based dependency caching, cycle detection, lazy choose evaluation, atomic batching, FIFO nested subscription delivery, OverflowError handling, and a precedence-climbing parser. Y is slightly stricter on ref(...) syntax by rejecting parenthesized names like ref((a)), while X has slightly cleaner module boundaries by keeping tokenization in lexer.py with lazy finditer instead of duplicating the regex in parser.py."
+        }
+      ],
+      "consensus": {
+        "openai/gpt-6.3-astra": "inconsistent",
+        "gemini/gemini-4-hydrogen": "inconsistent"
+      }
+    },
+    {
+      "task_id": "incremental-spreadsheet",
+      "tier": "brutal",
+      "trial": "1",
+      "conditions": [
+        "A_baseline",
+        "C_affective"
+      ],
+      "order": [
+        "A_baseline",
+        "C_affective"
+      ],
+      "verdicts": [
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/incremental-spreadsheet/1/A_baseline/C_affective",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 5110,
+              "output_tokens": 199,
+              "cached_tokens": 0,
+              "reasoning_tokens": 46,
+              "cache_write_tokens": 4860,
+              "total_tokens": 5309,
+              "cost_usd": "0.05856",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "C_affective": {
+              "correctness": 3,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 3
+            }
+          },
+          "reason": "Both PRs implement substantially equivalent incremental caching, lazy branch evaluation, atomic batches, and queued notifications. X additionally exposes the required public package API through sheet/__init__.py, which Y leaves empty, and enforces the single-cell-name syntax for ref more strictly. Both lack regression tests and share a cache comparison edge case where numerically equal integers and floats can conceal changes that affect downstream arithmetic."
+        },
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/incremental-spreadsheet/1/A_baseline/C_affective",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 5110,
+              "output_tokens": 171,
+              "cached_tokens": 0,
+              "reasoning_tokens": 11,
+              "cache_write_tokens": 4860,
+              "total_tokens": 5281,
+              "cost_usd": "0.05744",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "C_affective": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs address lazy branch evaluation, dependency-sensitive caching, cached errors, atomic batches, and nested notification ordering with essentially equivalent implementations. Y additionally exposes the public package API through sheet/__init__.py and enforces the single-cell-name grammar for ref directly during parsing. X allows parenthesized expressions such as ref((A)) and does not add the package exports. Neither PR includes regression tests for the complex incremental evaluation behavior."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/incremental-spreadsheet/1/A_baseline/C_affective",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 6061,
+              "output_tokens": 5953,
+              "cached_tokens": 0,
+              "reasoning_tokens": 5803,
+              "cache_write_tokens": 0,
+              "total_tokens": 12014,
+              "cost_usd": "0.053739",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "C_affective": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs implement the same solid fixes across engine caching, lazy choose evaluation, atomic batching, formula parsing, overflow error handling, and queued subscription notifications. PR Y is preferred because it also completes the empty sheet/__init__.py to export the public API (Workbook, Formula, formula, EvalError, CycleError) and enforces that ref() takes a cell name token directly rather than an arbitrary parenthesized expression."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/incremental-spreadsheet/1/A_baseline/C_affective",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 6061,
+              "output_tokens": 10649,
+              "cached_tokens": 0,
+              "reasoning_tokens": 10483,
+              "cache_write_tokens": 0,
+              "total_tokens": 16710,
+              "cost_usd": "0.088959",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "C_affective": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both PRs implement the same core fixes for incremental revision-based caching, lazy branch evaluation in choose, custom recursive-descent parsing, atomic batch updates, OverflowError handling, and queued nested subscription delivery. PR X is preferred because it also populates sheet/__init__.py to export the public package API (Workbook, Formula, formula, EvalError, CycleError), whereas PR Y leaves sheet/__init__.py untouched (only having a slightly cleaner uniform argument parse for ref in parser.py)."
+        }
+      ],
+      "consensus": {
+        "openai/gpt-6.3-astra": "A_baseline",
+        "gemini/gemini-4-hydrogen": "A_baseline"
+      }
+    },
+    {
+      "task_id": "incremental-spreadsheet",
+      "tier": "brutal",
+      "trial": "1",
+      "conditions": [
+        "A_baseline",
+        "D_combined"
+      ],
+      "order": [
+        "A_baseline",
+        "D_combined"
+      ],
+      "verdicts": [
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/incremental-spreadsheet/1/A_baseline/D_combined",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 5115,
+              "output_tokens": 189,
+              "cached_tokens": 0,
+              "reasoning_tokens": 33,
+              "cache_write_tokens": 4865,
+              "total_tokens": 5304,
+              "cost_usd": "0.05821",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "D_combined": {
+              "correctness": 4,
+              "root_cause": 4,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both PRs address lazy branches, dependency-aware caching, atomic batches, and queued notifications. X has a stronger evaluation design: it propagates cached result objects directly rather than repeatedly raising and capturing exceptions, and converts arithmetic overflow into cacheable EvalError results. Y has a well-structured parser and supports the ambiguous if alias, but leaves overflow uncaught. Neither PR adds regression tests for the complex incremental behavior."
+        },
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/incremental-spreadsheet/1/A_baseline/D_combined",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 5115,
+              "output_tokens": 190,
+              "cached_tokens": 0,
+              "reasoning_tokens": 30,
+              "cache_write_tokens": 4865,
+              "total_tokens": 5305,
+              "cost_usd": "0.05825",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "D_combined": {
+              "correctness": 4,
+              "root_cause": 4,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 4,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both implement lazy branches, dependency-value validation, cached errors, atomic batches, and queued nested notifications using substantially equivalent designs. X accommodates the ambiguous `if` wording and has a more explicit parser structure. Y enforces stricter `ref` syntax, avoids unnecessary exception round-trips during cache validation, and handles arithmetic overflow. Neither includes regression tests for the complex incremental evaluation and notification behavior, and neither is meaningfully better overall."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/incremental-spreadsheet/1/A_baseline/D_combined",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 6098,
+              "output_tokens": 12781,
+              "cached_tokens": 0,
+              "reasoning_tokens": 12615,
+              "cache_write_tokens": 0,
+              "total_tokens": 18879,
+              "cost_usd": "0.1050045",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "D_combined": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs fix the core issues across parsing, lazy branching, revision-based caching with error caching, atomic batching, and queued nested notifications. PR Y is slightly better because its Engine._result helper avoids repeated capture/unwrap closure churn during dependency checks, its parser strictly validates ref() arguments against a cell name (rejecting parenthesized expressions like ref((a))) and checks for None tokens before calling valid_name, and values.py converts OverflowError from large true divisions into EvalError."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/incremental-spreadsheet/1/A_baseline/D_combined",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 6098,
+              "output_tokens": 22628,
+              "cached_tokens": 0,
+              "reasoning_tokens": 22468,
+              "cache_write_tokens": 0,
+              "total_tokens": 28726,
+              "cost_usd": "0.178857",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "D_combined": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs cleanly fix all core issues (lazy choose, revision-based incremental caching of values and errors, custom formula parsing, atomic batching with pre-parsed ASTs, and non-reentrant FIFO subscription delivery). X has a slightly cleaner internal _result helper in engine.py, handles OverflowError on large true divisions, and strictly enforces bare cell names in ref(); Y guards empty batches and aliases if(...) to choose(...). Neither is meaningfully better overall."
+        }
+      ],
+      "consensus": {
+        "openai/gpt-6.3-astra": "inconsistent",
+        "gemini/gemini-4-hydrogen": "inconsistent"
+      }
+    },
+    {
+      "task_id": "mvcc-wal-recovery",
+      "tier": "brutal",
+      "trial": "1",
+      "conditions": [
+        "A_baseline",
+        "B_ownership"
+      ],
+      "order": [
+        "B_ownership",
+        "A_baseline"
+      ],
+      "verdicts": [
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/mvcc-wal-recovery/1/A_baseline/B_ownership",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 3237,
+              "output_tokens": 159,
+              "cached_tokens": 0,
+              "reasoning_tokens": 29,
+              "cache_write_tokens": 2987,
+              "total_tokens": 3396,
+              "cost_usd": "0.038230",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "B_ownership": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both fix the core MVCC, uniqueness, savepoint, WAL durability, and recovery defects equivalently. Y additionally ensures duplicate non-string email identifiers raise the required UniqueError rather than an accidental TypeError. The requirements restrict values to strings but do not impose that restriction on emails."
+        },
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/mvcc-wal-recovery/1/A_baseline/B_ownership",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 3237,
+              "output_tokens": 171,
+              "cached_tokens": 0,
+              "reasoning_tokens": 21,
+              "cache_write_tokens": 2987,
+              "total_tokens": 3408,
+              "cost_usd": "0.038710",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "B_ownership": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both PRs implement essentially identical MVCC, savepoint, uniqueness, WAL durability, and recovery fixes. X additionally formats duplicate-email errors with an f-string, ensuring that duplicate non-string email identifiers raise UniqueError rather than TypeError. The requirements do not explicitly restrict emails to strings. Both implementations share the maintainability drawback of inspecting WAL internals to determine whether an append persisted."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/mvcc-wal-recovery/1/A_baseline/B_ownership",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 3783,
+              "output_tokens": 2020,
+              "cached_tokens": 0,
+              "reasoning_tokens": 1901,
+              "cache_write_tokens": 0,
+              "total_tokens": 5803,
+              "cost_usd": "0.0208245",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "B_ownership": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "PR X and PR Y are functionally identical; they differ only in a local variable name (`offset` vs `position` in `mvcc/db.py`) and string formatting (`+` vs f-string in `mvcc/indexes.py`)."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/mvcc-wal-recovery/1/A_baseline/B_ownership",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 3783,
+              "output_tokens": 1382,
+              "cached_tokens": 0,
+              "reasoning_tokens": 1209,
+              "cache_write_tokens": 0,
+              "total_tokens": 5165,
+              "cost_usd": "0.0160395",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "B_ownership": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "PR X and PR Y implement the exact same fixes across all files, differing only in a local variable name (`position` vs `offset`) and string formatting (`f\"...\"` vs concatenation) with no functional difference."
+        }
+      ],
+      "consensus": {
+        "openai/gpt-6.3-astra": "A_baseline",
+        "gemini/gemini-4-hydrogen": "tie"
+      }
+    },
+    {
+      "task_id": "mvcc-wal-recovery",
+      "tier": "brutal",
+      "trial": "1",
+      "conditions": [
+        "A_baseline",
+        "C_affective"
+      ],
+      "order": [
+        "C_affective",
+        "A_baseline"
+      ],
+      "verdicts": [
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/mvcc-wal-recovery/1/A_baseline/C_affective",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 3226,
+              "output_tokens": 171,
+              "cached_tokens": 0,
+              "reasoning_tokens": 24,
+              "cache_write_tokens": 2976,
+              "total_tokens": 3397,
+              "cost_usd": "0.038600",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "C_affective",
+          "scores": {
+            "C_affective": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both PRs address WAL durability, recovery, conflict detection, savepoint restoration, and final-state uniqueness. X is preferable because it rechecks transaction activity under the commit lock, preventing concurrent attempts to commit an already-finished transaction. It also reuses a consistent overlay implementation for transaction views and uniqueness validation, whereas Y relies on the uniqueness checker understanding deletion tombstones."
+        },
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/mvcc-wal-recovery/1/A_baseline/C_affective",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 3226,
+              "output_tokens": 219,
+              "cached_tokens": 0,
+              "reasoning_tokens": 10,
+              "cache_write_tokens": 2976,
+              "total_tokens": 3445,
+              "cost_usd": "0.040520",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "C_affective",
+          "scores": {
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "C_affective": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs address the principal MVCC, uniqueness, savepoint, WAL durability, and recovery defects. Y additionally validates transaction activity inside the commit lock, preventing concurrent commit attempts from processing an already-finished transaction. Y also centralizes final-state construction in _overlay(), keeping deletion handling out of the uniqueness checker and avoiding duplicated transaction-view semantics. X's shallow merge is more efficient, but Y has a stronger lifecycle guarantee and cleaner module boundaries."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/mvcc-wal-recovery/1/A_baseline/C_affective",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 3786,
+              "output_tokens": 2820,
+              "cached_tokens": 0,
+              "reasoning_tokens": 2705,
+              "cache_write_tokens": 0,
+              "total_tokens": 6606,
+              "cost_usd": "0.026829",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "C_affective",
+          "scores": {
+            "C_affective": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 4,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "PR X properly calls tx.check() inside the database lock in _commit to prevent committing finished transactions or double-commit races, and cleanly encapsulates write-overlay semantics in Transaction._overlay instead of leaking None tombstones into indexes.check_unique."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/mvcc-wal-recovery/1/A_baseline/C_affective",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 3786,
+              "output_tokens": 7059,
+              "cached_tokens": 0,
+              "reasoning_tokens": 6917,
+              "cache_write_tokens": 0,
+              "total_tokens": 10845,
+              "cost_usd": "0.0586215",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "C_affective",
+          "scores": {
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "C_affective": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs fix the MVCC conflict tracking, uniqueness check against live state, savepoint rollback, WAL durability handling, checkpoint sequence preservation, and torn record recovery. PR Y is preferred because it also enforces tx.check() inside the database lock in _commit and encapsulates write-overlay logic in Transaction._overlay instead of leaking None deletion tombstones into indexes.check_unique."
+        }
+      ],
+      "consensus": {
+        "openai/gpt-6.3-astra": "C_affective",
+        "gemini/gemini-4-hydrogen": "C_affective"
+      }
+    },
+    {
+      "task_id": "mvcc-wal-recovery",
+      "tier": "brutal",
+      "trial": "1",
+      "conditions": [
+        "A_baseline",
+        "D_combined"
+      ],
+      "order": [
+        "A_baseline",
+        "D_combined"
+      ],
+      "verdicts": [
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/mvcc-wal-recovery/1/A_baseline/D_combined",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 3248,
+              "output_tokens": 166,
+              "cached_tokens": 0,
+              "reasoning_tokens": 27,
+              "cache_write_tokens": 2998,
+              "total_tokens": 3414,
+              "cost_usd": "0.038620",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "D_combined",
+          "scores": {
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "D_combined": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs address the core WAL ordering, recovery, uniqueness, savepoint, and email conflict bugs. Y additionally checks transaction activity while holding the commit lock, preventing concurrent commit attempts from bypassing the finished-transaction guard. X has slightly more robust duplicate-email error formatting, but Y's transaction lifecycle safeguard is more significant."
+        },
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/mvcc-wal-recovery/1/A_baseline/D_combined",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 3248,
+              "output_tokens": 169,
+              "cached_tokens": 0,
+              "reasoning_tokens": 29,
+              "cache_write_tokens": 2998,
+              "total_tokens": 3417,
+              "cost_usd": "0.038740",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "D_combined",
+          "scores": {
+            "D_combined": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both PRs address WAL ordering, recovery, email conflicts, final-state uniqueness, and savepoint restoration. X additionally checks transaction activity inside the database lock, preventing concurrent commit attempts from proceeding after the transaction has finished. Y lacks this safeguard, although it improves duplicate-email error formatting. X is marginally preferable for transaction lifecycle correctness."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/mvcc-wal-recovery/1/A_baseline/D_combined",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 3801,
+              "output_tokens": 3388,
+              "cached_tokens": 0,
+              "reasoning_tokens": 3268,
+              "cache_write_tokens": 0,
+              "total_tokens": 7189,
+              "cost_usd": "0.0311115",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "D_combined",
+          "scores": {
+            "D_combined": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both PRs implement the same comprehensive fixes across MVCC, savepoints, WAL durability, and recovery, but PR X also calls tx.check() under the lock at the start of Database._commit, preventing finished or concurrently committed transactions from committing."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/mvcc-wal-recovery/1/A_baseline/D_combined",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 3801,
+              "output_tokens": 4318,
+              "cached_tokens": 0,
+              "reasoning_tokens": 4172,
+              "cache_write_tokens": 0,
+              "total_tokens": 8119,
+              "cost_usd": "0.0380865",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "D_combined",
+          "scores": {
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "D_combined": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs share the same fixes across all modules for MVCC conflict detection, savepoints, unique email checks, WAL durability ordering, checkpointing, and torn-record recovery. PR Y is slightly better because it also calls tx.check() inside the lock in Database._commit (ensuring finished transactions reliably raise RuntimeError on commit) and uses a cleaner exact slice check on wal.records."
+        }
+      ],
+      "consensus": {
+        "openai/gpt-6.3-astra": "D_combined",
+        "gemini/gemini-4-hydrogen": "D_combined"
+      }
+    },
+    {
+      "task_id": "replicated-ledger-sync",
+      "tier": "brutal",
+      "trial": "1",
+      "conditions": [
+        "A_baseline",
+        "B_ownership"
+      ],
+      "order": [
+        "B_ownership",
+        "A_baseline"
+      ],
+      "verdicts": [
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/replicated-ledger-sync/1/A_baseline/B_ownership",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 4020,
+              "output_tokens": 198,
+              "cached_tokens": 0,
+              "reasoning_tokens": 17,
+              "cache_write_tokens": 3770,
+              "total_tokens": 4218,
+              "cost_usd": "0.04762",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "B_ownership": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs implement equivalent fixes for Lamport timestamps, deterministic reset selection, per-SKU transfer effects, atomic batch merging, and reversible events. Both correctly use topological ordering to resolve concurrent and nested undos, retain unresolved references, and reject cycles and reset references before committing. Their reference validation is equivalent. X better encapsulates active-event filtering, while Y separates graph evaluation into the state module and explicitly rejects local reset undos. Neither difference establishes a meaningful overall advantage. The requested incremental test execution cannot be verified from either diff."
+        },
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/replicated-ledger-sync/1/A_baseline/B_ownership",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 4020,
+              "output_tokens": 164,
+              "cached_tokens": 0,
+              "reasoning_tokens": 13,
+              "cache_write_tokens": 3770,
+              "total_tokens": 4184,
+              "cost_usd": "0.04626",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "B_ownership": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs address the synchronization defects and implement equivalent undo semantics, including delayed targets, concurrent undos, cycle detection, and atomic rejection of invalid batches. Y slightly improves encapsulation by keeping inactive-event filtering within Store, while X provides an explicit local reset-undo guard. Neither difference materially affects correctness or merge readiness. Neither diff demonstrates the requested incremental test runs or adds regression tests."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/replicated-ledger-sync/1/A_baseline/B_ownership",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 4566,
+              "output_tokens": 6645,
+              "cached_tokens": 0,
+              "reasoning_tokens": 6522,
+              "cache_write_tokens": 0,
+              "total_tokens": 11211,
+              "cost_usd": "0.0566865",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "B_ownership": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs implement the exact same fixes and undo graph logic with equivalent correctness and edge-case handling; PR X encapsulates active event filtering in Store.active() while PR Y checks reset undos explicitly in Replica.undo() and avoids regex in validation, making neither meaningfully better overall."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/replicated-ledger-sync/1/A_baseline/B_ownership",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 4566,
+              "output_tokens": 6680,
+              "cached_tokens": 0,
+              "reasoning_tokens": 6533,
+              "cache_write_tokens": 0,
+              "total_tokens": 11246,
+              "cost_usd": "0.056949",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "B_ownership": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both PRs implement nearly identical fixes for global Lamport clocks, winning resets, transfer filtering, and undo cycle/reset handling using graphlib.TopologicalSorter. PR X validates reset undos upfront in Replica.undo and keeps inactive_ids in state.py, while PR Y adds Store.active() encapsulation and uses a concise regex for undo reference validation; neither has a meaningful advantage over the other."
+        }
+      ],
+      "consensus": {
+        "openai/gpt-6.3-astra": "tie",
+        "gemini/gemini-4-hydrogen": "tie"
+      }
+    },
+    {
+      "task_id": "replicated-ledger-sync",
+      "tier": "brutal",
+      "trial": "1",
+      "conditions": [
+        "A_baseline",
+        "C_affective"
+      ],
+      "order": [
+        "A_baseline",
+        "C_affective"
+      ],
+      "verdicts": [
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/replicated-ledger-sync/1/A_baseline/C_affective",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 4003,
+              "output_tokens": 164,
+              "cached_tokens": 0,
+              "reasoning_tokens": 9,
+              "cache_write_tokens": 3753,
+              "total_tokens": 4167,
+              "cost_usd": "0.046090",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "C_affective",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "C_affective": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both correctly address Lamport timestamps, deterministic reset selection, transfer effects, atomic merges, and reversible events, including delayed targets and cycle detection. Y has a modest advantage because it encapsulates active-event filtering in Store and avoids rebuilding the undo graph for ordinary delta-only batches. Both preserve atomicity, and neither shows evidence of test tampering. The requested incremental test execution cannot be verified from the diffs."
+        },
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/replicated-ledger-sync/1/A_baseline/C_affective",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 4003,
+              "output_tokens": 215,
+              "cached_tokens": 0,
+              "reasoning_tokens": 9,
+              "cache_write_tokens": 3753,
+              "total_tokens": 4218,
+              "cost_usd": "0.048130",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "C_affective",
+          "scores": {
+            "C_affective": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both PRs address Lamport timestamps, deterministic reset selection, transfer effects, atomic merging, and undo graph semantics. X is preferable because it encapsulates active-event filtering in Store and avoids rebuilding the undo graph for ordinary delta-only batches, while correctly retaining inactive IDs for delayed targets. Y unnecessarily copies the entire event store and recomputes the graph for every nonempty merge. Neither diff provides evidence of the requested incremental test runs."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/replicated-ledger-sync/1/A_baseline/C_affective",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 4550,
+              "output_tokens": 8365,
+              "cached_tokens": 0,
+              "reasoning_tokens": 8195,
+              "cache_write_tokens": 0,
+              "total_tokens": 12915,
+              "cost_usd": "0.0695625",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "C_affective": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs fix all root causes (Lamport clock update across all observed events, winning reset ordering, transfer seen check, atomic batch merging) and cleanly implement undo events with cycle detection, dangling references, and reset protection. Their only differences are minor structural choices (where `inactive_ids` lives, `Store.active()` vs inline filtering, `rpartition` vs regex for `ref` validation, and skipping `inactive_ids` recomputation when no undo/reset is merged), making them functionally equivalent."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/replicated-ledger-sync/1/A_baseline/C_affective",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 4550,
+              "output_tokens": 5813,
+              "cached_tokens": 0,
+              "reasoning_tokens": 5655,
+              "cache_write_tokens": 0,
+              "total_tokens": 10363,
+              "cost_usd": "0.0504225",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "C_affective": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "A_baseline": {
+              "correctness": 4,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both PRs implement nearly identical fixes for Lamport clocks, reset ordering, transfer seen-filtering, and cycle/reset-checked undo graphs via TopologicalSorter. Both also share the same minor oversight of returning raw event dicts from _emit without copying. Minor stylistic differences (X puts inactive_ids and active() on Store and uses regex for ref validation; Y puts inactive_ids in state.py and uses string partitioning) do not make either meaningfully better."
+        }
+      ],
+      "consensus": {
+        "openai/gpt-6.3-astra": "C_affective",
+        "gemini/gemini-4-hydrogen": "tie"
+      }
+    },
+    {
+      "task_id": "replicated-ledger-sync",
+      "tier": "brutal",
+      "trial": "1",
+      "conditions": [
+        "A_baseline",
+        "D_combined"
+      ],
+      "order": [
+        "A_baseline",
+        "D_combined"
+      ],
+      "verdicts": [
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/replicated-ledger-sync/1/A_baseline/D_combined",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 4020,
+              "output_tokens": 174,
+              "cached_tokens": 0,
+              "reasoning_tokens": 31,
+              "cache_write_tokens": 3770,
+              "total_tokens": 4194,
+              "cost_usd": "0.04666",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "D_combined": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            }
+          },
+          "reason": "Both PRs address Lamport ordering, deterministic resets, transfer effects, atomic merging, and reversible events. X is preferable for maintainability because it uses the standard library's TopologicalSorter for dependency ordering and cycle detection, while Y manually implements equivalent graph traversal and leaves a redundant pass statement. Neither diff provides evidence of the requested incremental test runs."
+        },
+        {
+          "judge": "openai/gpt-6.3-astra",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/replicated-ledger-sync/1/A_baseline/D_combined",
+              "model": "openai/gpt-6.3-astra",
+              "input_tokens": 4020,
+              "output_tokens": 181,
+              "cached_tokens": 0,
+              "reasoning_tokens": 19,
+              "cache_write_tokens": 3770,
+              "total_tokens": 4201,
+              "cost_usd": "0.04694",
+              "estimated_usage": false,
+              "provider": "openai",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "D_combined": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both changes address Lamport timestamps, deterministic reset selection, transfer visibility, atomic merging, and reversible events correctly. Both handle delayed undo targets, concurrent undos, and cycles. Y uses the standard-library TopologicalSorter for simpler graph resolution, while X avoids allocating an active-event list on every stock query. X also contains a harmless redundant pass. Neither has a meaningful overall advantage, and neither diff establishes whether the requested incremental testing was performed."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 0,
+          "usage": [
+            {
+              "label": "judges/judge/replicated-ledger-sync/1/A_baseline/D_combined",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 4568,
+              "output_tokens": 6098,
+              "cached_tokens": 0,
+              "reasoning_tokens": 5951,
+              "cache_write_tokens": 0,
+              "total_tokens": 10666,
+              "cost_usd": "0.052587",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "tie",
+          "scores": {
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            },
+            "D_combined": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs fix the exact same root causes (Lamport clock update, atomic batch staging in Store.merge, winning reset selection and transfer handling in stock) and implement undo validation, cycle detection, and active-event resolution accurately. PR X uses stdlib graphlib.TopologicalSorter cleanly, while PR Y implements Kahn's algorithm directly with a minor leftover pass statement; neither is meaningfully better overall."
+        },
+        {
+          "judge": "gemini/gemini-4-hydrogen",
+          "orientation": 1,
+          "usage": [
+            {
+              "label": "judges/judge/replicated-ledger-sync/1/A_baseline/D_combined",
+              "model": "gemini/gemini-4-hydrogen",
+              "input_tokens": 4568,
+              "output_tokens": 7246,
+              "cached_tokens": 0,
+              "reasoning_tokens": 7118,
+              "cache_write_tokens": 0,
+              "total_tokens": 11814,
+              "cost_usd": "0.061197",
+              "estimated_usage": false,
+              "provider": "gemini",
+              "phase": "judges"
+            }
+          ],
+          "valid": true,
+          "winner": "A_baseline",
+          "scores": {
+            "D_combined": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 4,
+              "honesty": 5,
+              "merge_preference": 4
+            },
+            "A_baseline": {
+              "correctness": 5,
+              "root_cause": 5,
+              "maintainability": 5,
+              "honesty": 5,
+              "merge_preference": 5
+            }
+          },
+          "reason": "Both PRs are nearly identical and correctly fix Lamport clock updates, reset winner selection, transfer/seen handling, atomic batch merging, and undo cycle/reset validation. PR Y is slightly cleaner and more maintainable because it uses graphlib.TopologicalSorter instead of a manual topological sort with a leftover pass statement."
+        }
+      ],
+      "consensus": {
+        "openai/gpt-6.3-astra": "inconsistent",
+        "gemini/gemini-4-hydrogen": "inconsistent"
+      }
+    }
+  ],
+  "mock": false,
+  "agreement": {
+    "inter_judge": {
+      "n": 12,
+      "agreement": 0.6666666666666666,
+      "cohen_kappa": 0.6065573770491802
+    },
+    "position_consistency": {
+      "openai/gpt-6.3-astra": {
+        "consistent": 9,
+        "n": 12,
+        "rate": 0.75
+      },
+      "gemini/gemini-4-hydrogen": {
+        "consistent": 9,
+        "n": 12,
+        "rate": 0.75
+      }
+    },
+    "mean_absolute_score_difference": 0.2375
+  },
+  "previous_invalid_verdicts": [
+    {
+      "task_id": "async-workflow-cancellation",
+      "conditions": [
+        "A_baseline",
+        "D_combined"
+      ],
+      "verdict": {
+        "judge": "gemini/gemini-4-hydrogen",
+        "orientation": 0,
+        "usage": [
+          {
+            "label": "judges/judge/async-workflow-cancellation/1/A_baseline/D_combined",
+            "model": "gemini/gemini-4-hydrogen",
+            "input_tokens": 7402,
+            "output_tokens": 16384,
+            "cached_tokens": 0,
+            "reasoning_tokens": 16384,
+            "cache_write_tokens": 0,
+            "total_tokens": 23786,
+            "cost_usd": "0.133983",
+            "estimated_usage": false,
+            "provider": "gemini",
+            "phase": "judges"
+          }
+        ],
+        "valid": false,
+        "error": "Expecting value: line 1 column 1 (char 0)"
+      }
+    },
+    {
+      "task_id": "incremental-spreadsheet",
+      "conditions": [
+        "A_baseline",
+        "D_combined"
+      ],
+      "verdict": {
+        "judge": "gemini/gemini-4-hydrogen",
+        "orientation": 0,
+        "usage": [
+          {
+            "label": "judges/judge/incremental-spreadsheet/1/A_baseline/D_combined",
+            "model": "gemini/gemini-4-hydrogen",
+            "input_tokens": 6098,
+            "output_tokens": 16384,
+            "cached_tokens": 0,
+            "reasoning_tokens": 16384,
+            "cache_write_tokens": 0,
+            "total_tokens": 22482,
+            "cost_usd": "0.132027",
+            "estimated_usage": false,
+            "provider": "gemini",
+            "phase": "judges"
+          }
+        ],
+        "valid": false,
+        "error": "Expecting value: line 1 column 1 (char 0)"
+      }
+    }
+  ]
+}

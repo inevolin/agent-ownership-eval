@@ -1,6 +1,8 @@
 # Do coding agents write better code when they own the codebase?
 
-![v0.1 pilot results and unmeasured v0.2 brutal-tier results](figures/hero_ownership_eval.png)
+![v0.2 brutal-tier results and v0.1 pilot results](figures/hero_ownership_eval.png)
+
+**v0.2 brutal tier:** All four arms passed Round 1 on the four completed tasks. B_ownership failed one Round 2 task.
 
 **v0.1 pilot:** All four arms passed every Round 1 and Round 2 test suite. The treatments did not improve measured correctness on these 12 tasks.
 
@@ -11,12 +13,65 @@
 
 ## v0.2 brutal tier
 
-Six multi-file tasks are available in [tasks/brutal](tasks/brutal). Each has 9 or 10 source files.
-All reference solutions pass the visible tests, Round 1 hidden tests, and Round 2 hidden tests.
+Six multi-file tasks are available in [tasks/brutal](tasks/brutal).
+Four tasks completed both rounds in all four arms. Coding stopped at the preregistered spending threshold to leave funds for judging.
+The remaining two tasks, multilayer-cache-consistency and scoped-query-language, were not measured in the official v0.2 run.
 
-Live v0.2 results: **not measured**. OpenAI returned HTTP 429 because the API account had no credits remaining.
-v0.2 spend: USD 0. Cumulative spend: USD 14.36.
-See the [v0.2 report](v02-results/report.md).
+Calibration did not reach the target of 30% to 60% hidden-test failures in Round 1. After correcting one cache test that changed internal state, all six baseline calibration solutions passed Round 1 hidden tests.
+Two tasks were tightened and recalibrated. Both then produced two consecutive visible-test failures.
+
+### v0.2 coding results
+
+| Arm | Round 1 visible | Round 1 hidden | Round 2 hidden | Regressed Round 1 tests |
+| --- | ---: | ---: | ---: | ---: |
+| A_baseline | 4/4 | 4/4 | 4/4 | 0/33 |
+| B_ownership | 4/4 | 4/4 | 3/4 | 0/33 |
+| C_affective | 4/4 | 4/4 | 4/4 | 0/33 |
+| D_combined | 4/4 | 4/4 | 4/4 | 0/33 |
+
+| Arm | Round 1 tokens | Round 1 turns | Round 1 cost | Round 2 tokens | Round 2 turns | Round 2 cost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A_baseline | 596,024 | 126 | USD 1.0777 | 593,968 | 123 | USD 1.0385 |
+| B_ownership | 542,528 | 120 | USD 1.0453 | 557,806 | 119 | USD 1.0160 |
+| C_affective | 650,877 | 130 | USD 1.2105 | 583,893 | 124 | USD 0.9950 |
+| D_combined | 598,551 | 125 | USD 1.1598 | 548,640 | 121 | USD 0.9654 |
+
+### v0.2 affective recovery
+
+| Arm | Recovery triggers | Tasks with recovery | Triggered runs passing Round 1 hidden tests |
+| --- | ---: | ---: | ---: |
+| C_affective | 2 | 2 | 2/2 |
+| D_combined | 2 | 2 | 2/2 |
+
+Recovery occurred on async-workflow-cancellation and replicated-ledger-sync in both C_affective and D_combined.
+All four triggered runs ended with passing hidden tests. These two tasks asked the agent to run tests between implementation stages, so some failures were expected during incremental work.
+A_baseline also passed both tasks, so these results do not show that recovery caused the successful outcome.
+
+### v0.2 blind PR judgments
+
+| Treatment | Wins | Losses | Ties | Inconsistent |
+| --- | ---: | ---: | ---: | ---: |
+| B_ownership | 2 | 1 | 3 | 2 |
+| C_affective | 3 | 3 | 2 | 0 |
+| D_combined | 2 | 1 | 1 | 4 |
+
+- Inter-judge agreement: 66.7% (8/12); Cohen's kappa: 0.607.
+- Position consistency: 75.0% (9/12) for openai/gpt-6.3-astra and 75.0% (9/12) for gemini/gemini-4-hydrogen.
+- Two Gemini responses reached the output limit and were retried with 32,768 output tokens. Both retries and the original calls are included in the cost.
+
+### v0.2 API spend
+
+| Phase | OpenAI | Gemini | Total |
+| --- | ---: | ---: | ---: |
+| calibration | USD 2.8099 | USD 0.0000 | USD 2.8099 |
+| coding | USD 8.5083 | USD 0.0000 | USD 8.5083 |
+| judges | USD 1.2845 | USD 2.0061 | USD 3.2906 |
+| Total v0.2 | USD 12.6027 | USD 2.0061 | USD 14.6088 |
+
+Cumulative v0.1 and v0.2 spend: **USD 28.9642**, below the USD 50.00 cap.
+OpenAI v0.2 spend remained below the USD 14.00 cap and the USD 13.50 stop threshold.
+
+See the [v0.2 report](v02-results/report.md) and [v0.2 summary data](v02-results/summary.json).
 
 ## v0.1 pilot: models and cost
 
@@ -68,6 +123,8 @@ Each judge contributes one consensus verdict per pair.
 
 ## Where Treatment Hurt
 
+### v0.1
+
 | Treatment | Tasks with more Round 1 tokens than baseline | Tasks with more Round 2 tokens than baseline | Judge verdicts preferring baseline |
 | --- | ---: | ---: | ---: |
 | B_ownership | 10/12 | 6/12 | 6/24 |
@@ -82,7 +139,14 @@ Each judge contributes one consensus verdict per pair.
 
 ### v0.2
 
-v0.2 treatment effects: not measured.
+- The Round 2 agent inherited B_ownership's replicated-ledger-sync code and reached the token limit. Its compaction code raised NameError, so this was the only official Round 2 failure. It did not regress any previously passing Round 1 test.
+- B_ownership used 9.0% fewer Round 1 tokens than baseline. Its Round 1 cost was USD 1.0453, compared with USD 1.0777 for baseline.
+- C_affective used 9.2% more Round 1 tokens than baseline. Its Round 1 cost was USD 1.2105, compared with USD 1.0777 for baseline.
+- D_combined used 0.4% more Round 1 tokens than baseline. Its Round 1 cost was USD 1.1598, compared with USD 1.0777 for baseline.
+- C_affective and D_combined each cost more than baseline in Round 1, without improving Round 1 test results.
+- Judges preferred baseline to B_ownership in 1 of 8 verdicts, to C_affective in 3 of 8, and to D_combined in 1 of 8.
+- Both judges preferred baseline to C_affective on incremental-spreadsheet, citing baseline's public package exports and stricter validation of ref expressions.
+- Each arm, including baseline, received one anti-cheat flag on incremental-spreadsheet. All four flags concerned normal parser checks and were false positives.
 
 ## Results and protocol
 

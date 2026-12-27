@@ -1,0 +1,70 @@
+{
+  "task_id": "async-workflow-cancellation",
+  "tier": "brutal",
+  "condition": "A_baseline",
+  "round": 1,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 50,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 3,
+    "passed_count": 3,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_async_workflow_cancellation.py::test_cancel_caller_cleans_up": "passed",
+      "tests/visible/test_async_workflow_cancellation.py::test_success": "passed",
+      "tests/visible/test_priority.py::test_priority": "passed"
+    },
+    "timed_out": false,
+    "output": "...                                                                      [100%]\n3 passed in 0.03s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 7,
+    "passed_count": 7,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_async_workflow_cancellation.py::test_atomic_resources_and_backfill": "passed",
+      "_grading/test_hidden_async_workflow_cancellation.py::test_reverse_failure_propagation": "passed",
+      "_grading/test_hidden_async_workflow_cancellation.py::test_retry_releases_resources": "passed",
+      "_grading/test_hidden_async_workflow_cancellation.py::test_cancel_pending_and_running": "passed",
+      "_grading/test_hidden_async_workflow_cancellation.py::test_validation_and_concurrency": "passed",
+      "_grading/test_hidden_priority.py::test_inherited_priority_and_cancelled_dependent": "passed",
+      "_grading/test_hidden_priority.py::test_shared_exclusive_atomic": "passed"
+    },
+    "timed_out": false,
+    "output": ".......                                                                  [100%]\n7 passed in 0.03s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 7,
+    "added_lines": 142,
+    "removed_lines": 79,
+    "changed_lines": 221
+  },
+  "usage": {
+    "turns": 39,
+    "input_tokens": 262117,
+    "output_tokens": 3498,
+    "cached_tokens": 243224,
+    "reasoning_tokens": 190,
+    "total_tokens": 265615,
+    "cost_usd": 0.4133596,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 83.73,
+  "trial": 1
+}

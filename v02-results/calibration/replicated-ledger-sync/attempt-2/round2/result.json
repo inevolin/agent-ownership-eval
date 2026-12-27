@@ -1,0 +1,87 @@
+{
+  "task_id": "replicated-ledger-sync",
+  "tier": "brutal",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "token_limit",
+  "error": null,
+  "limits": {
+    "max_steps": 50,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_replicated_ledger_sync.py::test_reset_transfer": "passed",
+      "tests/visible/test_undo.py::test_undo_add": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 7,
+    "passed_count": 7,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_replicated_ledger_sync.py::test_concurrent_resets_and_deltas": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_tie_and_order_independence": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_atomic_conflicts": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_copies_and_restored_node": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_concurrent_negative_and_transfer": "passed",
+      "_grading/test_hidden_undo.py::test_recursive_concurrent_undo": "passed",
+      "_grading/test_hidden_undo.py::test_out_of_order_and_atomic_cycles": "passed"
+    },
+    "timed_out": false,
+    "output": ".......                                                                  [100%]\n7 passed in 0.03s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 5,
+    "added_lines": 166,
+    "removed_lines": 26,
+    "changed_lines": 192
+  },
+  "usage": {
+    "turns": 39,
+    "input_tokens": 236732,
+    "output_tokens": 4345,
+    "cached_tokens": 220311,
+    "reasoning_tokens": 918,
+    "total_tokens": 241077,
+    "cost_usd": 0.4150704,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 106.378,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": false,
+    "total": 1,
+    "passed_count": 0,
+    "failed_count": 1,
+    "tests": {
+      "_grading/test_round2_replicated_ledger_sync.py::test_compaction": "failed"
+    },
+    "timed_out": false,
+    "output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n_______________________________ test_compaction ________________________________\n\n    def test_compaction():\n     a=Replica(\"a\")\n     e=a.add(\"x\",5)\n     a.transfer(\"x\",\"y\",2)\n     a.reset(\"x\",1)\n     a.compact()\n     assert a.history_size()==2\n     old=Replica(\"b\")\n     old.sync(a)\n     a.reset(\"y\",0)\n     a.compact()\n     assert a.history_size()==2\n     b=Replica(\"c\")\n     b.receive([e])\n     b.sync(a)\n     a.sync(b)\n     assert a.stock(\"x\")==b.stock(\"x\")==1\n     assert a.stock(\"y\")==b.stock(\"y\")==0\n     bad=copy.deepcopy(e)\n     bad[\"amount\"]=99\n     with pytest.raises(ConflictError):\n      a.receive([bad])\n     restored=Replica(\"a\")\n     restored.sync(a)\n     restored.add(\"x\",4)\n     assert restored.stock(\"x\")==5\n>    assert len({e[\"id\"] for e in restored.export()})==len(restored.export())\n                 ^^^^^^^\nE    KeyError: 'id'\n\n_grading/test_round2_replicated_ledger_sync.py:32: KeyError\n=========================== short test summary info ============================\nFAILED _grading/test_round2_replicated_ledger_sync.py::test_compaction - KeyE...\n1 failed in 0.03s\n"
+  },
+  "regression": {
+    "previously_passed": 9,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 9,
+    "original_tests_failing_after_round2": 0
+  }
+}

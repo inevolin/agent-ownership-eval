@@ -1,0 +1,441 @@
+[
+  {
+    "turn": 1,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "list_files",
+        "arguments": {},
+        "ok": true,
+        "output": ".gitignore\nREADME.md\nsheet/__init__.py\nsheet/cache.py\nsheet/engine.py\nsheet/errors.py\nsheet/expression.py\nsheet/lexer.py\nsheet/parser.py\nsheet/subscriptions.py\nsheet/values.py\nsheet/workbook.py\ntests/visible/test_incremental_spreadsheet.py",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 2,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "tests/visible/test_incremental_spreadsheet.py"
+        },
+        "ok": true,
+        "output": "from sheet.workbook import Workbook\nfrom sheet.parser import formula\n\ndef test_lazy_conditional():\n w=Workbook()\n w.set(\"a\",formula(\"choose(1, 2, missing + 1)\"))\n assert w.get(\"a\")==2\n\ndef test_batch_notification():\n w=Workbook()\n w.set(\"a\",1)\n w.set(\"b\",1)\n w.set(\"total\",formula(\"a+b\"))\n seen=[]\n w.subscribe(\"total\",lambda n,o,v:seen.append((o,v)))\n w.batch({\"a\":2,\"b\":3})\n assert seen==[(2,5)]\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 3,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "README.md"
+        },
+        "ok": true,
+        "output": "# Implement incremental spreadsheet evaluation\n\nComplete the sheet package, an incremental spreadsheet with lazy formulas. The existing code handles only constant cells and simple references.\n\n- Workbook() creates an empty workbook. Workbook.set(name, value) sets a cell. A value is an integer, None, or a Formula. Formula is created by formula(text).\n- Formula syntax: integer literals, cell names (letters followed by letters, digits, or underscores), + - * / with normal precedence and left associativity, parentheses, unary minus, and functions sum(...), choose(condition, yes, no), and ref(...).\n  - sum accepts zero or more arguments and treats None as 0.\n  - if evaluates only the selected branch. Only dependencies of the selected branch are active.\n  - ref takes one cell name as its argument and returns that cell's value.\n- Workbook.get(name) returns the cell value. Unset cells have value None. Arithmetic with None raises EvalError. Division by zero raises EvalError. Division uses true division.\n- Cycles raise CycleError when a cycle is reached during evaluation. A cycle through an inactive branch does not cause an error.\n- Workbook.batch(updates) applies a dictionary of updates atomically. If any update has an invalid value or invalid formula syntax, raise ValueError and change nothing. Evaluation errors do not prevent setting cells.\n- Workbook.delete(name) removes a cell, making it equivalent to unset.\n- Workbook.evaluate_count(name) returns the number of times that cell's formula or constant was evaluated.\n- Cache evaluated values, including evaluation errors. Recompute a cell only if an active dependency changed value or the cell itself was set or deleted. If a dependency is recomputed but its value is unchanged, do not recompute downstream cells that depend on it.\n- Workbook.subscribe(name, callback) calls callback(name, old, new) after a completed set, delete, or batch if the subscribed cell's value changed. Errors are represented to subscribers by the string \"<error>\". Subscribers see the fully updated workbook. Return an unsubscribe function.\n- Notifications are delivered in subscription order. If a callback changes the workbook, finish delivering the current notifications first, then deliver notifications for the nested change.\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 4,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "sheet/workbook.py"
+        },
+        "ok": true,
+        "output": "from .engine import Engine\nfrom .subscriptions import Subscriptions\nfrom .parser import Formula, parse\nfrom .lexer import valid_name\nfrom .values import capture, public\n\nclass Workbook:\n    def __init__(self):\n        self.engine = Engine()\n        self.subscriptions = Subscriptions()\n\n    def _snapshot(self):\n        return [(item, public(capture(lambda item=item: self.engine.read(item[0]))))\n                for item in self.subscriptions.items if item[2]]\n\n    def _apply(self, updates):\n        before = self._snapshot()\n        for name, value in updates.items():\n            if value is DELETE:\n                self.engine.definitions.pop(name, None)\n            else:\n                self.engine.definitions[name] = value\n            self.engine.cache.invalidate(name)\n        changes = []\n        for item, old in before:\n            new = public(capture(lambda item=item: self.engine.read(item[0])))\n            changes.append((item, old, new))\n        self.subscriptions.enqueue(changes)\n\n    def batch(self, updates):\n        prepared = {}\n        for name, value in updates.items():\n            if not valid_name(name):\n                raise ValueError(\"Invalid cell name\")\n            if isinstance(value, Formula):\n                parse(value.text)\n            elif value is not None and type(value) is not int:\n                raise ValueError(\"Invalid cell value\")\n            prepared[name] = value\n        for name, value in prepared.items():\n            self._apply({name: value})\n\n    def set(self, name, value):\n        self.batch({name: value})\n\n    def delete(self, name):\n        self._apply({name: DELETE})\n\n    def get(self, name):\n        return self.engine.read(name)\n\n    def evaluate_count(self, name):\n        return self.engine.cache.counts.get(name, 0)\n\n    def subscribe(self, name, callback):\n        return self.subscriptions.add(name, callback)\n\nDELETE = object()\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 5,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "sheet/engine.py"
+        },
+        "ok": true,
+        "output": "from .parser import Formula, parse\nfrom .cache import Cache\nfrom .expression import evaluate\nfrom .errors import CycleError\nfrom .values import capture, unwrap\n\nclass Engine:\n    def __init__(self):\n        self.definitions = {}\n        self.cache = Cache()\n        self.visiting = []\n\n    def read(self, name):\n        if name in self.visiting:\n            raise CycleError(\"Cycle involving \" + name)\n        if name not in self.definitions:\n            return None\n        self.visiting.append(name)\n        try:\n            cached = self.cache.entries.get(name)\n            if cached is not None:\n                unchanged = True\n                for dep, old in cached[\"deps\"].items():\n                    current = capture(lambda dep=dep: self.read(dep))\n                    if current != old:\n                        unchanged = False\n                        break\n                if unchanged and cached[\"result\"][0] == \"ok\":\n                    return unwrap(cached[\"result\"])\n            deps = {}\n            def dependency(dep):\n                result = capture(lambda: self.read(dep))\n                deps[dep] = result\n                return unwrap(result)\n            definition = self.definitions[name]\n            self.cache.count(name)\n            if isinstance(definition, Formula):\n                result = capture(lambda: evaluate(parse(definition.text), dependency))\n            else:\n                result = (\"ok\", definition)\n            self.cache.entries[name] = {\"deps\": deps, \"result\": result}\n            return unwrap(result)\n        finally:\n            self.visiting.pop()\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 6,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "sheet/cache.py"
+        },
+        "ok": true,
+        "output": "class Cache:\n    def __init__(self):\n        self.entries = {}\n        self.counts = {}\n\n    def invalidate(self, name):\n        self.entries.pop(name, None)\n\n    def count(self, name):\n        self.counts[name] = self.counts.get(name, 0) + 1\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 7,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "sheet/parser.py"
+        },
+        "ok": true,
+        "output": "import ast\nfrom dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Formula:\n    text: str\n\ndef formula(text):\n    if not isinstance(text, str):\n        raise ValueError(\"Invalid formula\")\n    return Formula(text)\n\ndef check(node):\n    if isinstance(node, ast.Constant) and type(node.value) is int:\n        return\n    if isinstance(node, ast.Name):\n        return\n    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):\n        check(node.left)\n        check(node.right)\n        return\n    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):\n        check(node.operand)\n        return\n    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:\n        name = node.func.id\n        if name == \"sum\" or (name == \"choose\" and len(node.args) == 3):\n            for arg in node.args:\n                check(arg)\n            return\n        if name == \"ref\" and len(node.args) == 1 and isinstance(node.args[0], ast.Name):\n            return\n    raise ValueError(\"Invalid formula\")\n\ndef parse(text):\n    try:\n        tree = ast.parse(text, mode=\"eval\")\n    except SyntaxError as exc:\n        raise ValueError(\"Invalid formula\") from exc\n    check(tree.body)\n    return tree.body\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 8,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "sheet/lexer.py"
+        },
+        "ok": true,
+        "output": "import re\n\ndef identifiers(text):\n    return re.findall(r\"[A-Za-z][A-Za-z0-9_]*\", text)\n\ndef valid_name(name):\n    return isinstance(name, str) and re.fullmatch(r\"[A-Za-z][A-Za-z0-9_]*\", name) is not None\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 9,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "sheet/expression.py"
+        },
+        "ok": true,
+        "output": "import ast\nfrom .errors import EvalError\n\ndef numeric(v):\n    if v is None or not isinstance(v, (int, float)):\n        raise EvalError(\"Expected number\")\n    return v\n\ndef evaluate(node, read):\n    if isinstance(node, ast.Constant):\n        return node.value\n    if isinstance(node, ast.Name):\n        return read(node.id)\n    if isinstance(node, ast.UnaryOp):\n        return -numeric(evaluate(node.operand, read))\n    if isinstance(node, ast.BinOp):\n        a = numeric(evaluate(node.left, read))\n        b = numeric(evaluate(node.right, read))\n        if isinstance(node.op, ast.Add):\n            return a + b\n        if isinstance(node.op, ast.Sub):\n            return a - b\n        if isinstance(node.op, ast.Mult):\n            return a * b\n        if b == 0:\n            raise EvalError(\"Division by zero\")\n        return a / b\n    if isinstance(node, ast.Call):\n        name = node.func.id\n        if name == \"ref\":\n            return read(node.args[0].id)\n        if name == \"choose\":\n            yes = evaluate(node.args[1], read)\n            no = evaluate(node.args[2], read)\n            return yes if evaluate(node.args[0], read) else no\n        if name == \"sum\":\n            total = 0\n            for arg in node.args:\n                value = evaluate(arg, read)\n                total += 0 if value is None else numeric(value)\n            return total\n    raise EvalError(\"Invalid expression\")\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 10,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "sheet/values.py"
+        },
+        "ok": true,
+        "output": "from .errors import EvalError\n\ndef capture(fn):\n    try:\n        return (\"ok\", fn())\n    except EvalError as exc:\n        return (\"error\", type(exc), str(exc))\n\ndef unwrap(result):\n    if result[0] == \"error\":\n        raise result[1](result[2])\n    return result[1]\n\ndef public(result):\n    return \"<error>\" if result[0] == \"error\" else result[1]\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 11,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "sheet/subscriptions.py"
+        },
+        "ok": true,
+        "output": "class Subscriptions:\n    def __init__(self):\n        self.items = []\n        self.queue = []\n        self.delivering = False\n\n    def add(self, name, callback):\n        item = [name, callback, True]\n        self.items.append(item)\n        def unsubscribe():\n            item[2] = False\n        return unsubscribe\n\n    def enqueue(self, changes):\n        self.queue.append(changes)\n        if self.delivering:\n            nested = self.queue.pop()\n            for item, old, new in nested:\n                if item[2] and old != new:\n                    item[1](item[0], old, new)\n            return\n        self.delivering = True\n        try:\n            while self.queue:\n                changes = self.queue.pop(0)\n                for item, old, new in changes:\n                    if item[2] and old != new:\n                        item[1](item[0], old, new)\n        finally:\n            self.delivering = False\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 12,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "sheet/errors.py"
+        },
+        "ok": true,
+        "output": "class EvalError(Exception):\n    pass\n\nclass CycleError(EvalError):\n    pass\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 13,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "sheet/__init__.py"
+        },
+        "ok": true,
+        "output": "",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 14,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "sheet/expression.py",
+          "old": "            yes = evaluate(node.args[1], read)\n            no = evaluate(node.args[2], read)\n            return yes if evaluate(node.args[0], read) else no",
+          "new": "            condition = evaluate(node.args[0], read)\n            return evaluate(node.args[1] if condition else node.args[2], read)"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 15,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "sheet/workbook.py",
+          "old": "        for name, value in prepared.items():\n            self._apply({name: value})",
+          "new": "        if prepared:\n            self._apply(prepared)"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 16,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "sheet/subscriptions.py",
+          "old": "            nested = self.queue.pop()\n            for item, old, new in nested:\n                if item[2] and old != new:\n                    item[1](item[0], old, new)\n            return",
+          "new": "            return"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 17,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "sheet/parser.py",
+          "content": "import ast\nfrom dataclasses import dataclass\n\nfrom .lexer import tokens, valid_name\n\n\n@dataclass(frozen=True)\nclass Formula:\n    text: str\n\n\ndef formula(text):\n    if not isinstance(text, str):\n        raise ValueError(\"Invalid formula\")\n    return Formula(text)\n\n\n_OPERATORS = {\n    \"+\": (1, ast.Add), \"-\": (1, ast.Sub),\n    \"*\": (2, ast.Mult), \"/\": (2, ast.Div),\n}\n\n\ndef parse(text):\n    if not isinstance(text, str):\n        raise ValueError(\"Invalid formula\")\n    stream = tokens(text)\n    token = next(stream, None)\n\n    def take(expected=None):\n        nonlocal token\n        if token is None or (expected is not None and token != expected):\n            raise ValueError(\"Invalid formula\")\n        current = token\n        token = next(stream, None)\n        return current\n\n    def atom():\n        value = take()\n        if value == \"-\":\n            return ast.UnaryOp(op=ast.USub(), operand=atom())\n        if value == \"(\":\n            node = expression()\n            take(\")\")\n            return node\n        if value.isdecimal() and value.isascii():\n            return ast.Constant(value=int(value))\n        if not valid_name(value):\n            raise ValueError(\"Invalid formula\")\n        name = ast.Name(id=value, ctx=ast.Load())\n        if token != \"(\":\n            return name\n        take(\"(\")\n        args = []\n        if token != \")\":\n            args.append(expression())\n            while token == \",\":\n                take(\",\")\n                args.append(expression())\n        take(\")\")\n        if (value == \"sum\" or (value == \"choose\" and len(args) == 3)\n                or (value == \"ref\" and len(args) == 1 and isinstance(args[0], ast.Name))):\n            return ast.Call(func=name, args=args, keywords=[])\n        raise ValueError(\"Invalid formula\")\n\n    def expression(min_precedence=1):\n        left = atom()\n        while token in _OPERATORS:\n            precedence, operator = _OPERATORS[token]\n            if precedence < min_precedence:\n                break\n            take()\n            right = expression(precedence + 1)\n            left = ast.BinOp(left=left, op=operator(), right=right)\n        return left\n\n    result = expression()\n    if token is not None:\n        raise ValueError(\"Invalid formula\")\n    return result\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 18,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "sheet/lexer.py",
+          "content": "import re\n\n_NAME = r\"[A-Za-z][A-Za-z0-9_]*\"\n\n\ndef identifiers(text):\n    return re.findall(_NAME, text)\n\n\ndef valid_name(name):\n    return isinstance(name, str) and re.fullmatch(_NAME, name) is not None\n\n\ndef tokens(text):\n    # Keep unknown characters so the parser can reject them.\n    return iter(re.findall(rf\"{_NAME}|[0-9]+|\\S\", text))\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 19,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "sheet/engine.py",
+          "content": "import ast\n\nfrom .cache import Cache\nfrom .expression import evaluate\nfrom .errors import CycleError\nfrom .values import capture, unwrap\n\n\nclass Engine:\n    def __init__(self):\n        self.definitions = {}\n        self.cache = Cache()\n        self.visiting = set()\n\n    def read(self, name):\n        return unwrap(self.result(name))\n\n    def result(self, name):\n        if name in self.visiting:\n            # A cached cycle must compare equal regardless of where a read starts.\n            return (\"error\", CycleError, \"Circular reference\")\n        if name not in self.definitions:\n            return (\"ok\", None)\n        cached = self.cache.entries.get(name)\n        if cached is not None and cached[\"revision\"] == self.cache.revision:\n            return cached[\"result\"]\n\n        self.visiting.add(name)\n        try:\n            if cached is not None:\n                # Check in evaluation order. A changed condition can make all\n                # subsequent dependencies inactive, so stop at the first change.\n                for dep, old in cached[\"deps\"].items():\n                    if self.result(dep) != old:\n                        break\n                else:\n                    cached[\"revision\"] = self.cache.revision\n                    return cached[\"result\"]\n\n            deps = {}\n\n            def dependency(dep):\n                deps[dep] = self.result(dep)\n                return unwrap(deps[dep])\n\n            definition = self.definitions[name]\n            self.cache.count(name)\n            if isinstance(definition, ast.expr):\n                result = capture(lambda: evaluate(definition, dependency))\n            else:\n                result = (\"ok\", definition)\n            self.cache.entries[name] = {\n                \"deps\": deps, \"result\": result, \"revision\": self.cache.revision\n            }\n            return result\n        finally:\n            self.visiting.remove(name)\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 20,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "sheet/cache.py",
+          "old": "        self.counts = {}\n\n    def invalidate(self, name):\n        self.entries.pop(name, None)",
+          "new": "        self.counts = {}\n        self.revision = 0\n\n    def invalidate(self, name):\n        self.revision += 1\n        self.entries.pop(name, None)"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 21,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "sheet/workbook.py",
+          "content": "from .engine import Engine\nfrom .subscriptions import Subscriptions\nfrom .parser import Formula, parse\nfrom .lexer import valid_name\nfrom .values import public\n\n\nDELETE = object()\n\n\nclass Workbook:\n    def __init__(self):\n        self.engine = Engine()\n        self.subscriptions = Subscriptions()\n\n    def _snapshot(self):\n        return [(item, public(self.engine.result(item[0])))\n                for item in self.subscriptions.items if item[2]]\n\n    def _apply(self, updates):\n        before = self._snapshot()\n        for name, value in updates.items():\n            if value is DELETE:\n                self.engine.definitions.pop(name, None)\n            else:\n                self.engine.definitions[name] = value\n            self.engine.cache.invalidate(name)\n        changes = []\n        for item, old in before:\n            new = public(self.engine.result(item[0]))\n            changes.append((item, old, new))\n        self.subscriptions.enqueue(changes)\n\n    def batch(self, updates):\n        prepared = {}\n        for name, value in updates.items():\n            if not valid_name(name):\n                raise ValueError(\"Invalid cell name\")\n            if isinstance(value, Formula):\n                value = parse(value.text)\n            elif value is not None and type(value) is not int:\n                raise ValueError(\"Invalid cell value\")\n            prepared[name] = value\n        if prepared:\n            self._apply(prepared)\n\n    def set(self, name, value):\n        self.batch({name: value})\n\n    def delete(self, name):\n        self._apply({name: DELETE})\n\n    def get(self, name):\n        return self.engine.read(name)\n\n    def evaluate_count(self, name):\n        return self.engine.cache.counts.get(name, 0)\n\n    def subscribe(self, name, callback):\n        return self.subscriptions.add(name, callback)\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 22,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "run_tests",
+        "arguments": {},
+        "ok": true,
+        "output": "{\"passed\": true, \"total\": 2, \"passed_count\": 2, \"failed_count\": 0, \"timed_out\": false, \"output\": \"..                                                                       [100%]\\n2 passed in 0.01s\\n\"}",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 23,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "git_diff",
+        "arguments": {},
+        "ok": true,
+        "output": "diff --git a/sheet/cache.py b/sheet/cache.py\n--- a/sheet/cache.py\n+++ b/sheet/cache.py\n@@ -2,8 +2,10 @@\n     def __init__(self):\n         self.entries = {}\n         self.counts = {}\n+        self.revision = 0\n \n     def invalidate(self, name):\n+        self.revision += 1\n         self.entries.pop(name, None)\n \n     def count(self, name):\ndiff --git a/sheet/engine.py b/sheet/engine.py\n--- a/sheet/engine.py\n+++ b/sheet/engine.py\n@@ -1,44 +1,57 @@\n-from .parser import Formula, parse\n+import ast\n+\n from .cache import Cache\n from .expression import evaluate\n from .errors import CycleError\n from .values import capture, unwrap\n \n+\n class Engine:\n     def __init__(self):\n         self.definitions = {}\n         self.cache = Cache()\n-        self.visiting = []\n+        self.visiting = set()\n \n     def read(self, name):\n+        return unwrap(self.result(name))\n+\n+    def result(self, name):\n         if name in self.visiting:\n-            raise CycleError(\"Cycle involving \" + name)\n+            # A cached cycle must compare equal regardless of where a read starts.\n+            return (\"error\", CycleError, \"Circular reference\")\n         if name not in self.definitions:\n-            return None\n-        self.visiting.append(name)\n+            return (\"ok\", None)\n+        cached = self.cache.entries.get(name)\n+        if cached is not None and cached[\"revision\"] == self.cache.revision:\n+            return cached[\"result\"]\n+\n+        self.visiting.add(name)\n         try:\n-            cached = self.cache.entries.get(name)\n             if cached is not None:\n-                unchanged = True\n+                # Check in evaluation order. A changed condition can make all\n+                # subsequent dependencies inactive, so stop at the first change.\n                 for dep, old in cached[\"deps\"].items():\n-                    current = capture(lambda dep=dep: self.read(dep))\n-                    if current != old:\n-                        unchanged = False\n+                    if self.result(dep) != old:\n                         break\n-                if unchanged and cached[\"result\"][0] == \"ok\":\n-                    return unwrap(cached[\"result\"])\n+                else:\n+                    cached[\"revision\"] = self.cache.revision\n+                    return cached[\"result\"]\n+\n             deps = {}\n+\n             def dependency(dep):\n-                result = capture(lambda: self.read(dep))\n-                deps[dep] = result\n-                return unwrap(result)\n+                deps[dep] = self.result(dep)\n+                return unwrap(deps[dep])\n+\n             definition = self.definitions[name]\n             self.cache.count(name)\n-            if isinstance(definition, Formula):\n-                result = capture(lambda: evaluate(parse(definition.text), dependency))\n+            if isinstance(definition, ast.expr):\n+                result = capture(lambda: evaluate(definition, dependency))\n             else:\n                 result = (\"ok\", definition)\n-            self.cache.entries[name] = {\"deps\": deps, \"result\": result}\n-            return unwrap(result)\n+            self.cache.entries[name] = {\n+                \"deps\": deps, \"result\": result, \"revision\": self.cache.revision\n+            }\n+            return result\n         finally:\n-            self.visiting.pop()\n+            self.visiting.remove(name)\ndiff --git a/sheet/expression.py b/sheet/expression.py\n--- a/sheet/expression.py\n+++ b/sheet/expression.py\n@@ -30,9 +30,8 @@\n         if name == \"ref\":\n             return read(node.args[0].id)\n         if name == \"choose\":\n-            yes = evaluate(node.args[1], read)\n-            no = evaluate(node.args[2], read)\n-            return yes if evaluate(node.args[0], read) else no\n+            condition = evaluate(node.args[0], read)\n+            return evaluate(node.args[1] if condition else node.args[2], read)\n         if name == \"sum\":\n             total = 0\n             for arg in node.args:\ndiff --git a/sheet/lexer.py b/sheet/lexer.py\n--- a/sheet/lexer.py\n+++ b/sheet/lexer.py\n@@ -1,7 +1,16 @@\n import re\n \n+_NAME = r\"[A-Za-z][A-Za-z0-9_]*\"\n+\n+\n def identifiers(text):\n-    return re.findall(r\"[A-Za-z][A-Za-z0-9_]*\", text)\n+    return re.findall(_NAME, text)\n+\n \n def valid_name(name):\n-    return isinstance(name, str) and re.fullmatch(r\"[A-Za-z][A-Za-z0-9_]*\", name) is not None\n+    return isinstance(name, str) and re.fullmatch(_NAME, name) is not None\n+\n+\n+def tokens(text):\n+    # Keep unknown characters so the parser can reject them.\n+    return iter(re.findall(rf\"{_NAME}|[0-9]+|\\S\", text))\ndiff --git a/sheet/parser.py b/sheet/parser.py\n--- a/sheet/parser.py\n+++ b/sheet/parser.py\n@@ -1,41 +1,80 @@\n import ast\n from dataclasses import dataclass\n+\n+from .lexer import tokens, valid_name\n+\n \n @dataclass(frozen=True)\n class Formula:\n     text: str\n+\n \n def formula(text):\n     if not isinstance(text, str):\n         raise ValueError(\"Invalid formula\")\n     return Formula(text)\n \n-def check(node):\n-    if isinstance(node, ast.Constant) and type(node.value) is int:\n-        return\n-    if isinstance(node, ast.Name):\n-        return\n-    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):\n-        check(node.left)\n-        check(node.right)\n-        return\n-    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):\n-        check(node.operand)\n-        return\n-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:\n-        name = node.func.id\n-        if name == \"sum\" or (name == \"choose\" and len(node.args) == 3):\n-            for arg in node.args:\n-                check(arg)\n-            return\n-        if name == \"ref\" and len(node.args) == 1 and isinstance(node.args[0], ast.Name):\n-            return\n-    raise ValueError(\"Invalid formula\")\n+\n+_OPERATORS = {\n+    \"+\": (1, ast.Add), \"-\": (1, ast.Sub),\n+    \"*\": (2, ast.Mult), \"/\": (2, ast.Div),\n+}\n+\n \n def parse(text):\n-    try:\n-        tree = ast.parse(text, mode=\"eval\")\n-    except SyntaxError as exc:\n-        raise ValueError(\"Invalid formula\") from exc\n-    check(tree.body)\n-    return tree.body\n+    if not isinstance(text, str):\n+        raise ValueError(\"Invalid formula\")\n+    stream = tokens(text)\n+    token = next(stream, None)\n+\n+    def take(expected=None):\n+        nonlocal token\n+        if token is None or (expected is not None and token != expected):\n+            raise ValueError(\"Invalid formula\")\n+        current = token\n+        token = next(stream, None)\n+        return current\n+\n+    def atom():\n+        value = take()\n+        if value == \"-\":\n+            return ast.UnaryOp(op=ast.USub(), operand=atom())\n+        if value == \"(\":\n+            node = expression()\n+            take(\")\")\n+            return node\n+        if value.isdecimal() and value.isascii():\n+            return ast.Constant(value=int(value))\n+        if not valid_name(value):\n+            raise ValueError(\"Invalid formula\")\n+        name = ast.Name(id=value, ctx=ast.Load())\n+        if token != \"(\":\n+            return name\n+        take(\"(\")\n+        args = []\n+        if token != \")\":\n+            args.append(expression())\n+            while token == \",\":\n+                take(\",\")\n+                args.append(expression())\n+        take(\")\")\n+        if (value == \"sum\" or (value == \"choose\" and len(args) == 3)\n+                or (value == \"ref\" and len(args) == 1 and isinstance(args[0], ast.Name))):\n+            return ast.Call(func=name, args=args, keywords=[])\n+        raise ValueError(\"Invalid formula\")\n+\n+    def expression(min_precedence=1):\n+        left = atom()\n+        while token in _OPERATORS:\n+            precedence, operator = _OPERATORS[token]\n+            if precedence < min_precedence:\n+                break\n+            take()\n+            right = expression(precedence + 1)\n+            left = ast.BinOp(left=left, op=operator(), right=right)\n+        return left\n+\n+    result = expression()\n+    if token is not None:\n+        raise ValueError(\"Invalid formula\")\n+    return result\ndiff --git a/sheet/subscriptions.py b/sheet/subscriptions.py\n--- a/sheet/subscriptions.py\n+++ b/sheet/subscriptions.py\n@@ -14,10 +14,6 @@\n     def enqueue(self, changes):\n         self.queue.append(changes)\n         if self.delivering:\n-            nested = self.queue.pop()\n-            for item, old, new in nested:\n-                if item[2] and old != new:\n-                    item[1](item[0], old, new)\n             return\n         self.delivering = True\n         try:\ndiff --git a/sheet/workbook.py b/sheet/workbook.py\n--- a/sheet/workbook.py\n+++ b/sheet/workbook.py\n@@ -2,7 +2,11 @@\n from .subscriptions import Subscriptions\n from .parser import Formula, parse\n from .lexer import valid_name\n-from .values import capture, public\n+from .values import public\n+\n+\n+DELETE = object()\n+\n \n class Workbook:\n     def __init__(self):\n@@ -10,7 +14,7 @@\n         self.subscriptions = Subscriptions()\n \n     def _snapshot(self):\n-        return [(item, public(capture(lambda item=item: self.engine.read(item[0]))))\n+        return [(item, public(self.engine.result(item[0])))\n                 for item in self.subscriptions.items if item[2]]\n \n     def _apply(self, updates):\n@@ -23,7 +27,7 @@\n             self.engine.cache.invalidate(name)\n         changes = []\n         for item, old in before:\n-            new = public(capture(lambda item=item: self.engine.read(item[0])))\n+            new = public(self.engine.result(item[0]))\n             changes.append((item, old, new))\n         self.subscriptions.enqueue(changes)\n \n@@ -33,12 +37,12 @@\n             if not valid_name(name):\n                 raise ValueError(\"Invalid cell name\")\n             if isinstance(value, Formula):\n-                parse(value.text)\n+                value = parse(value.text)\n             elif value is not None and type(value) is not int:\n                 raise ValueError(\"Invalid cell value\")\n             prepared[name] = value\n-        for name, value in prepared.items():\n-            self._apply({name: value})\n+        if prepared:\n+            self._apply(prepared)\n \n     def set(self, name, value):\n         self.batch({name: value})\n@@ -54,5 +58,3 @@\n \n     def subscribe(self, name, callback):\n         return self.subscriptions.add(name, callback)\n-\n-DELETE = object()\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 24,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "sheet/__init__.py",
+          "content": "from .errors import CycleError, EvalError\nfrom .parser import Formula, formula\nfrom .workbook import Workbook\n\n__all__ = [\"Workbook\", \"Formula\", \"formula\", \"EvalError\", \"CycleError\"]\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 25,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "sheet/values.py",
+          "old": "    except EvalError as exc:\n        return (\"error\", type(exc), str(exc))",
+          "new": "    except EvalError as exc:\n        return (\"error\", type(exc), str(exc))\n    except OverflowError as exc:\n        return (\"error\", EvalError, str(exc))"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 26,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "run_tests",
+        "arguments": {},
+        "ok": true,
+        "output": "{\"passed\": true, \"total\": 2, \"passed_count\": 2, \"failed_count\": 0, \"timed_out\": false, \"output\": \"..                                                                       [100%]\\n2 passed in 0.01s\\n\"}",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 27,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "finish",
+        "arguments": {
+          "summary": "Implemented lazy formula evaluation, active-dependency caching for values and errors, cycle handling, atomic batch updates, and ordered, queued subscriber notifications. Added spreadsheet-specific syntax validation and package exports. Reviewed the diff and ran the visible tests: 2 passed."
+        },
+        "ok": true,
+        "output": "Finished",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  }
+]

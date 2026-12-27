@@ -1,0 +1,75 @@
+diff --git a/sheet/cache.py b/sheet/cache.py
+--- a/sheet/cache.py
++++ b/sheet/cache.py
+@@ -3,6 +3,14 @@
+         self.entries = {}
+         self.counts = {}
+         self.revision = 0
++
++    def copy(self):
++        cache = Cache()
++        # Validation mutates entry revisions, but never the saved dependencies.
++        cache.entries = {name: entry.copy() for name, entry in self.entries.items()}
++        cache.counts = self.counts.copy()
++        cache.revision = self.revision
++        return cache
+ 
+     def invalidate(self, name):
+         self.revision += 1
+diff --git a/sheet/workbook.py b/sheet/workbook.py
+--- a/sheet/workbook.py
++++ b/sheet/workbook.py
+@@ -1,3 +1,5 @@
++from contextlib import contextmanager
++
+ from .engine import Engine
+ from .subscriptions import Subscriptions
+ from .parser import Formula, parse
+@@ -8,19 +10,46 @@
+     def __init__(self):
+         self.engine = Engine()
+         self.subscriptions = Subscriptions()
++        self._transaction_depth = 0
++
++    @contextmanager
++    def transaction(self):
++        """Group notifications at commit, with a savepoint for each nested block."""
++        definitions = self.engine.definitions.copy()
++        cache = self.engine.cache.copy()
++        self._transaction_depth += 1
++        try:
++            if self._transaction_depth == 1:
++                before = self._snapshot()
++            yield self
++        except BaseException:
++            self.engine.definitions = definitions
++            self.engine.cache = cache
++            raise
++        finally:
++            self._transaction_depth -= 1
++
++        # Commit before callbacks run: their writes start independent changes.
++        if not self._transaction_depth:
++            self._notify(before)
+ 
+     def _snapshot(self):
+         return [(item, public(capture(lambda item=item: self.engine.read(item[0]))))
+                 for item in self.subscriptions.items if item[2]]
+ 
+     def _apply(self, updates):
+-        before = self._snapshot()
++        if not self._transaction_depth:
++            before = self._snapshot()
+         for name, value in updates.items():
+             if value is DELETE:
+                 self.engine.definitions.pop(name, None)
+             else:
+                 self.engine.definitions[name] = value
+             self.engine.cache.invalidate(name)
++        if not self._transaction_depth:
++            self._notify(before)
++
++    def _notify(self, before):
+         changes = []
+         for item, old in before:
+             new = public(capture(lambda item=item: self.engine.read(item[0])))

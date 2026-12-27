@@ -1,0 +1,303 @@
+diff --git a/query/engine.py b/query/engine.py
+--- a/query/engine.py
++++ b/query/engine.py
+@@ -1,20 +1,27 @@
+-import copy
++from .errors import QueryError
++from .evaluate import statement
++from .incremental import IncrementalParser
+ from .parser import parse
+ from .scope import Scope
+-from .evaluate import statement
+-from .errors import QueryError
++
++
++def _statements(text):
++    splitter = IncrementalParser()
++    yield from splitter.iter_statements(text)
++    yield from splitter.finish()
++
+ 
+ class Engine:
+     def __init__(self):
+         self.scope = Scope()
+ 
+     def run(self, text):
+-        program = parse(text)
+         results = []
+-        for node in program:
+-            saved = copy.deepcopy(self.scope)
+-            try:
+-                results.append(statement(node, self.scope))
+-            except QueryError:
+-                raise
++        try:
++            for source in _statements(text):
++                for node in parse(source):
++                    with self.scope.transaction():
++                        results.append(statement(node, self.scope))
++        except RecursionError as exc:
++            raise QueryError("Recursion limit exceeded") from exc
+         return results
+diff --git a/query/evaluate.py b/query/evaluate.py
+--- a/query/evaluate.py
++++ b/query/evaluate.py
+@@ -8,8 +8,7 @@
+         return scope.define(node[1], evaluate(node[2], scope))
+     if node[0] == "set":
+         cell = scope.find(node[1])
+-        cell.value = evaluate(node[2], scope)
+-        return cell.value
++        return scope.assign(cell, evaluate(node[2], scope))
+     return evaluate(node[1], scope)
+ 
+ def evaluate(node, scope):
+@@ -34,11 +33,9 @@
+         op = node[1]
+         a = evaluate(node[2], scope)
+         if op == "and":
+-            b = evaluate(node[3], scope)
+-            return b if a else a
++            return a and evaluate(node[3], scope)
+         if op == "or":
+-            b = evaluate(node[3], scope)
+-            return a if a else b
++            return a or evaluate(node[3], scope)
+         return binary(op, a, evaluate(node[3], scope))
+     if kind == "unary":
+         a = evaluate(node[2], scope)
+@@ -52,7 +49,7 @@
+         args = [evaluate(x, scope) for x in node[2]]
+         if not isinstance(f, Function) or len(args) != len(f.params):
+             raise QueryError("Invalid call")
+-        child = Scope(scope)
++        child = Scope(f.scope)
+         for name, value in zip(f.params, args):
+             child.define(name, value)
+         return evaluate(f.body, child)
+diff --git a/query/incremental.py b/query/incremental.py
+--- a/query/incremental.py
++++ b/query/incremental.py
+@@ -1,62 +1,56 @@
+ from .errors import QueryError
++
+ 
+ class IncrementalParser:
+     def __init__(self):
+-        self.buffer = ""
+-        self.pos = 0
++        self.buffer = []
+         self.stack = []
+         self.string = False
+         self.escape = False
+         self.comment = False
++        self.has_content = False
+ 
+     def feed(self, chunk):
+-        self.buffer += chunk
+-        out = []
+-        start = 0
++        return list(self.iter_statements(chunk))
++
++    def iter_statements(self, chunk):
++        # Yield before scanning the next statement, which may itself be invalid.
+         pairs = {")": "(", "]": "[", "}": "{"}
+-        while self.pos < len(self.buffer):
+-            i = self.pos
+-            c = self.buffer[i]
+-            self.pos += 1
++        for c in chunk:
+             if self.comment:
+-                if c == "\n":
++                if c in "\r\n":
+                     self.comment = False
+-                continue
+-            if self.string:
++            elif self.string:
+                 if self.escape:
+                     self.escape = False
+                 elif c == "\\":
+-                    self.escape = False
++                    self.escape = True
+                 elif c == '"':
+                     self.string = False
++            elif c == "#":
++                self.comment = True
++            elif c == ";" and not self.stack:
++                yield from self._flush()
+                 continue
+-            if c == "#":
+-                self.comment = True
+-            elif c == '"':
+-                self.string = True
+-            elif c in "([{":
+-                self.stack.append(c)
+-            elif c in ")]}":
+-                if not self.stack or self.stack.pop() != pairs[c]:
+-                    raise QueryError("Mismatched delimiter")
+-            elif c == ";" and not self.stack:
+-                part = self.buffer[start:i]
+-                if meaningful(part):
+-                    out.append(part.strip())
+-                start = i + 1
+-        self.buffer = self.buffer[start:]
+-        self.pos -= start
+-        return out
++            elif not c.isspace():
++                self.has_content = True
++                if c == '"':
++                    self.string = True
++                elif c in "([{":
++                    self.stack.append(c)
++                elif c in pairs:
++                    if not self.stack or self.stack.pop() != pairs[c]:
++                        raise QueryError("Mismatched delimiter")
++            self.buffer.append(c)
++
++    def _flush(self):
++        result = ["".join(self.buffer).strip()] if self.has_content else []
++        self.buffer.clear()
++        self.has_content = False
++        return result
+ 
+     def finish(self):
+         if self.string or self.stack:
+             raise QueryError("Unterminated input")
+-        rest = self.buffer
+-        self.buffer = ""
+-        self.pos = 0
+         self.comment = False
+-        return [rest.strip()] if meaningful(rest) else []
+-
+-def meaningful(text):
+-    from .lexer import tokenize
+-    return len(tokenize(text)) > 1
++        return self._flush()
+diff --git a/query/lexer.py b/query/lexer.py
+--- a/query/lexer.py
++++ b/query/lexer.py
+@@ -1,7 +1,7 @@
+ import re
+ from .errors import QueryError
+ 
+-TOKEN = re.compile(r'\s+|\#[^\n]*|(?P<number>\d+(?:\.\d+)?)|(?P<string>"(?:\\.|[^"\\])*")|(?P<name>[A-Za-z_][A-Za-z_0-9]*)|(?P<op>->|\*\*|==|!=|<=|>=|[+\-*/()<>,;=\[\]{}])')
++TOKEN = re.compile(r'\s+|\#[^\r\n]*|(?P<number>\d+(?:\.\d+)?)|(?P<string>"(?:\\.|[^"\\])*")|(?P<name>[A-Za-z_][A-Za-z_0-9]*)|(?P<op>->|\*\*|==|!=|<=|>=|[+\-*/()<>,;=\[\]{}])')
+ 
+ def tokenize(text):
+     out = []
+@@ -15,7 +15,10 @@
+             kind = m.lastgroup
+             value = m.group()
+             if kind == "number":
+-                value = float(value) if "." in value else int(value)
++                try:
++                    value = float(value) if "." in value else int(value)
++                except ValueError as exc:
++                    raise QueryError("Invalid number") from exc
+             elif kind == "string":
+                 chars = []
+                 i = 1
+diff --git a/query/parser.py b/query/parser.py
+--- a/query/parser.py
++++ b/query/parser.py
+@@ -1,5 +1,9 @@
+ from .lexer import tokenize
+ from .errors import QueryError
++
++COMPARISONS = ("==", "!=", "<", "<=", ">", ">=")
++LEVELS = (("or",), ("and",), COMPARISONS, ("+", "-"), ("*", "/"))
++
+ 
+ class Parser:
+     def __init__(self, text):
+@@ -82,36 +86,28 @@
+                 raise QueryError("Duplicate parameter")
+             self.take("->")
+             return ("lambda", params, self.expr())
+-        if self.accept("if"):
+-            cond = self.expr()
+-            self.take("then")
+-            yes = self.expr()
+-            self.take("else")
+-            no = self.expr()
+-            return ("if", cond, yes, no)
+         return self.binary(0)
+ 
+     def binary(self, level):
+-        levels = [("or",), ("and",), ("==", "!=", "<", "<=", ">", ">="), ("+", "-"), ("*", "/")]
+-        if level == len(levels):
++        if level == len(LEVELS):
+             return self.unary()
+         left = self.binary(level + 1)
+-        compared = False
+-        while self.peek() in levels[level]:
++        while self.peek() in LEVELS[level]:
+             op = self.take()[1]
+             right = self.binary(level + 1)
+             left = ("binary", op, left, right)
+-            compared = True
++            if op in COMPARISONS and self.peek() in COMPARISONS:
++                raise QueryError("Chained comparison")
+         return left
+ 
+     def unary(self):
+         if self.accept("-"):
+-            return ("unary", "-", self.postfix())
++            return ("unary", "-", self.unary())
+         if self.accept("not"):
+             return ("unary", "not", self.unary())
+         left = self.postfix()
+         if self.accept("**"):
+-            right = self.postfix()
++            right = self.unary()
+             return ("binary", "**", left, right)
+         return left
+ 
+@@ -128,6 +124,12 @@
+                 return node
+ 
+     def primary(self):
++        if self.accept("if"):
++            cond = self.expr()
++            self.take("then")
++            yes = self.expr()
++            self.take("else")
++            return ("if", cond, yes, self.expr())
+         kind, value = self.tokens[self.i]
+         if kind in ("number", "string"):
+             self.i += 1
+diff --git a/query/scope.py b/query/scope.py
+--- a/query/scope.py
++++ b/query/scope.py
+@@ -1,3 +1,4 @@
++from contextlib import contextmanager
+ from .errors import QueryError
+ 
+ class Cell:
+@@ -8,6 +9,26 @@
+     def __init__(self, parent=None):
+         self.parent = parent
+         self.values = {}
++        # All captured scopes share the engine's per-statement undo log.
++        self._originals = {} if parent is None else parent._originals
++
++    @contextmanager
++    def transaction(self):
++        # Only set can mutate existing state before a statement finishes:
++        # let defines in a fresh child or commits after its initializer succeeds.
++        try:
++            yield
++        except Exception:
++            for cell, value in self._originals.items():
++                cell.value = value
++            raise
++        finally:
++            self._originals.clear()
++
++    def assign(self, cell, value):
++        self._originals.setdefault(cell, cell.value)
++        cell.value = value
++        return value
+ 
+     def find(self, name):
+         if name in self.values:

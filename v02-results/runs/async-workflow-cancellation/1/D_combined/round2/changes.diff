@@ -1,0 +1,221 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -5,7 +5,9 @@
+ - Workflow.add(name, action, deps=(), resources=(), retries=0) adds a task. Duplicate names, negative retries, or duplicate resources raise ValueError. action is an async callable receiving a dict mapping each direct dependency name to its result.
+ - Workflow.run(limit=2) runs a new execution. limit must be a positive integer. Before starting, validate the whole graph: unknown dependencies and cycles raise ValueError.
+ - At most limit tasks execute concurrently. Each resource is exclusive. A task acquires all its resources atomically, or none. Ready tasks are considered in insertion order. If an earlier ready task cannot acquire its resources, a later ready task may run if its resources are available.
+-- A task starts only after all dependencies succeed. If a dependency fails, is cancelled, or is skipped, its dependents become skipped.
++- By default, a task starts only after all dependencies succeed. If a dependency fails, is cancelled, or is skipped, its ordinary dependents become skipped.
++- With `Workflow.add(..., fallback=True)`, the task waits until all direct dependencies finish. Its action receives each successful dependency's result and `None` for each failed, cancelled, or skipped dependency.
++- `Workflow.add(..., timeout=None)` sets no time limit by default. A positive timeout in seconds applies separately to each attempt. On timeout, the workflow cancels the attempt and waits for cleanup before releasing resources and treating the attempt as a failure. Explicit cancellation never triggers a retry.
+ - If an action raises an exception, retry up to retries additional times. Release all resources and the concurrency slot between attempts, before awaiting asyncio.sleep(0). Other tasks may run during this gap.
+ - Workflow.cancel(name) cancels a pending or running task in the current execution. Cancelling a finished task returns False. Unknown names raise KeyError. Calling cancel outside an execution raises RuntimeError.
+ - Cancelling the caller of Workflow.run must cancel all active tasks, wait for their cleanup, release resources, and propagate CancelledError.
+diff --git a/flow/execution.py b/flow/execution.py
+--- a/flow/execution.py
++++ b/flow/execution.py
+@@ -1,6 +1,22 @@
+ import asyncio
+ 
++
+ async def execute(task, state, states):
+-    state.attempts += 1
+     args = {dep: states[dep].result for dep in task.deps}
+-    return await task.action(args)
++    timer = None
++    if task.timeout is not None:
++        attempt = asyncio.current_task()
++
++        def expire():
++            # Never interrupt cleanup already started by explicit cancellation.
++            if not state.cancel_requested:
++                state.timed_out = True
++                attempt.cancel()
++
++        timer = asyncio.get_running_loop().call_later(task.timeout, expire)
++    try:
++        state.attempts += 1
++        return await task.action(args)
++    finally:
++        if timer is not None:
++            timer.cancel()
+diff --git a/flow/model.py b/flow/model.py
+--- a/flow/model.py
++++ b/flow/model.py
+@@ -1,4 +1,5 @@
+-from dataclasses import dataclass, field
++from dataclasses import dataclass
++from typing import Optional
+ 
+ @dataclass
+ class Task:
+@@ -9,12 +10,16 @@
+     retries: int = 0
+     priority: int = 0
+     shared: tuple = ()
++    timeout: Optional[float] = None
++    fallback: bool = False
+ 
+ @dataclass
+ class State:
+     status: str = "pending"
+     result: object = None
+     attempts: int = 0
++    cancel_requested: bool = False
++    timed_out: bool = False
+ 
+     def public(self):
+         return {"status": self.status, "result": self.result if self.status == "success" else None,
+diff --git a/flow/propagation.py b/flow/propagation.py
+--- a/flow/propagation.py
++++ b/flow/propagation.py
+@@ -1,8 +1,18 @@
+-TERMINAL = {"success", "failed", "cancelled", "skipped"}
++UNSUCCESSFUL = {"failed", "cancelled", "skipped"}
++TERMINAL = UNSUCCESSFUL | {"success"}
++
++
++def ready(task, states):
++    if task.fallback:
++        return all(states[d].status in TERMINAL for d in task.deps)
++    return all(states[d].status == "success" for d in task.deps)
++
+ 
+ def propagate(tasks, states, order):
+     for name in order:
+         task = tasks[name]
+         state = states[name]
+-        if state.status == "pending" and any(states[d].status in ("failed", "cancelled", "skipped") for d in task.deps):
++        if state.status != "pending" or task.fallback:
++            continue
++        if any(states[d].status in UNSUCCESSFUL for d in task.deps):
+             state.status = "skipped"
+diff --git a/flow/registry.py b/flow/registry.py
+--- a/flow/registry.py
++++ b/flow/registry.py
+@@ -1,3 +1,5 @@
++from numbers import Real
++
+ from .model import Task
+ 
+ 
+@@ -11,17 +13,22 @@
+         self.tasks = {}
+         self.current = None
+ 
+-    def add(self, name, action, deps=(), resources=(), retries=0, priority=0, shared=()):
++    def add(self, name, action, deps=(), resources=(), retries=0, priority=0,
++            shared=(), timeout=None, fallback=False):
+         if self.current is not None:
+             raise RuntimeError("Workflow is running")
+         validate_priority(priority)
++        if timeout is not None and (isinstance(timeout, bool) or
++                                    not isinstance(timeout, Real) or not timeout > 0):
++            raise ValueError("Invalid timeout")
+         deps = tuple(deps)
+         resources = tuple(resources)
+         shared = tuple(shared)
+         requested = resources + shared
+         if name in self.tasks or retries < 0 or len(set(requested)) != len(requested):
+             raise ValueError("Invalid task")
+-        self.tasks[name] = Task(name, action, deps, resources, retries, priority, shared)
++        self.tasks[name] = Task(name, action, deps, resources, retries, priority, shared,
++                                timeout=timeout, fallback=fallback)
+ 
+     def set_priority(self, name, priority):
+         if self.current is None:
+diff --git a/flow/scheduler.py b/flow/scheduler.py
+--- a/flow/scheduler.py
++++ b/flow/scheduler.py
+@@ -2,7 +2,7 @@
+ 
+ from .execution import execute
+ from .model import State
+-from .propagation import propagate, TERMINAL
++from .propagation import propagate, ready, TERMINAL
+ from .resources import Resources
+ 
+ 
+@@ -13,18 +13,26 @@
+         self.states = {name: State() for name in tasks}
+         self.resources = Resources(limit)
+         self.running = {}
+-        self.cancelled = set()
++        self.changed = asyncio.Event()
++
++    def _completed(self, future):
++        self.changed.set()
+ 
+     def cancel(self, name):
+         state = self.states[name]
+-        if state.status in TERMINAL or name in self.cancelled:
++        if state.status in TERMINAL or state.cancel_requested:
+             return False
+         if name in self.running:
+-            if not self.running[name].cancel():
++            attempt = self.running[name]
++            if attempt.done():
+                 return False
+-            self.cancelled.add(name)
++            state.cancel_requested = True
++            # A timeout may already be draining the action's cleanup.
++            if not state.timed_out:
++                attempt.cancel()
+         else:
+             state.status = "cancelled"
++            self.changed.set()
+             propagate(self.tasks, self.states, self.order)
+         return True
+ 
+@@ -41,15 +49,17 @@
+ 
+     def _schedule(self, retrying):
+         priorities = self._priorities()
+-        ready = [name for name, task in self.tasks.items()
+-                 if self.states[name].status == "pending" and name not in retrying
+-                 and all(self.states[d].status == "success" for d in task.deps)]
+-        for name in sorted(ready, key=priorities.get, reverse=True):
++        candidates = [name for name, task in self.tasks.items()
++                      if self.states[name].status == "pending" and name not in retrying
++                      and ready(task, self.states)]
++        for name in sorted(candidates, key=priorities.get, reverse=True):
+             task = self.tasks[name]
+             state = self.states[name]
+             if self.resources.acquire(task.resources, task.shared):
+                 state.status = "running"
++                state.timed_out = False
+                 self.running[name] = asyncio.create_task(execute(task, state, self.states))
++                self.running[name].add_done_callback(self._completed)
+ 
+     def _collect(self):
+         retrying = set()
+@@ -61,9 +71,9 @@
+             self.resources.release(task.resources, task.shared)
+             state = self.states[name]
+             error = None if future.cancelled() else future.exception()
+-            if future.cancelled() or name in self.cancelled:
++            if state.cancel_requested or (future.cancelled() and not state.timed_out):
+                 state.status = "cancelled"
+-            elif error is None:
++            elif not state.timed_out and error is None:
+                 state.status = "success"
+                 state.result = future.result()
+             elif state.attempts <= task.retries:
+@@ -89,6 +99,7 @@
+     async def run(self):
+         try:
+             while True:
++                self.changed.clear()
+                 retrying = self._collect()
+                 propagate(self.tasks, self.states, self.order)
+                 # Offer released slots to other work before retrying an attempt.
+@@ -96,7 +107,7 @@
+                 if retrying:
+                     await asyncio.sleep(0)
+                 elif self.running:
+-                    await asyncio.wait(self.running.values(), return_when=asyncio.FIRST_COMPLETED)
++                    await self.changed.wait()
+                 else:
+                     return {name: state.public() for name, state in self.states.items()}
+         finally:

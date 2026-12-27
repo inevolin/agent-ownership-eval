@@ -1,16 +1,58 @@
 {
   "C_affective": {
-    "measured_runs": 0,
-    "total_triggers": null,
-    "triggered_tasks": null,
-    "triggered_runs_passing_hidden": null,
-    "runs": []
+    "measured_runs": 4,
+    "total_triggers": 2,
+    "triggered_tasks": 2,
+    "triggered_runs_passing_hidden": 2,
+    "runs": [
+      {
+        "task": "async-workflow-cancellation",
+        "triggers": 1,
+        "hidden_passed": true
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "triggers": 0,
+        "hidden_passed": true
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "triggers": 0,
+        "hidden_passed": true
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "triggers": 1,
+        "hidden_passed": true
+      }
+    ]
   },
   "D_combined": {
-    "measured_runs": 0,
-    "total_triggers": null,
-    "triggered_tasks": null,
-    "triggered_runs_passing_hidden": null,
-    "runs": []
+    "measured_runs": 4,
+    "total_triggers": 2,
+    "triggered_tasks": 2,
+    "triggered_runs_passing_hidden": 2,
+    "runs": [
+      {
+        "task": "async-workflow-cancellation",
+        "triggers": 1,
+        "hidden_passed": true
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "triggers": 0,
+        "hidden_passed": true
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "triggers": 0,
+        "hidden_passed": true
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "triggers": 1,
+        "hidden_passed": true
+      }
+    ]
   }
 }

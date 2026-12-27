@@ -1,0 +1,70 @@
+{
+  "task_id": "scoped-query-language",
+  "tier": "brutal",
+  "condition": "A_baseline",
+  "round": 1,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "spend_limit",
+  "error": "Calibration spending cap reached",
+  "limits": {
+    "max_steps": 50,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_scoped_query_language.py::test_precedence": "passed",
+      "tests/visible/test_scoped_query_language.py::test_short_circuit": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 9,
+    "passed_count": 9,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_scoped_query_language.py::test_lexical_closures": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_precedence_and_calls": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_invalid[1 < 2 < 3]": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_invalid[[1,]]": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_invalid[true + 1]": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_invalid[1 / 0]": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_invalid[fn(a,a)->a]": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_rollback": "passed",
+      "_grading/test_hidden_scoped_query_language.py::test_incremental": "passed"
+    },
+    "timed_out": false,
+    "output": ".........                                                                [100%]\n9 passed in 0.02s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 6,
+    "added_lines": 95,
+    "removed_lines": 71,
+    "changed_lines": 166
+  },
+  "usage": {
+    "turns": 34,
+    "input_tokens": 187772,
+    "output_tokens": 2686,
+    "cached_tokens": 161688,
+    "reasoning_tokens": 323,
+    "total_tokens": 190458,
+    "cost_usd": 0.4200492,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 79.762
+}
