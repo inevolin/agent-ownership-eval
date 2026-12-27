@@ -1,0 +1,36 @@
+id: invoice-discount-refunds
+tier: medium
+title: Fix stacked invoice discounts and partial refunds
+problem_statement: 'Billing stores all money as integer cents. Fix invoice calculation and refunds across
+  the billing package.
+
+
+  - Item(sku, unit_price, quantity, discount_percent=0) describes a line. SKUs are unique within an invoice.
+  Prices are nonnegative integers, quantities are positive integers, and percentages are integers from
+  0 to 100. Invalid values raise ValueError.
+
+  - For each line, compute gross = unit_price * quantity. Apply the line discount and round the discount
+  to the nearest cent, half up. Subtract it to get the line subtotal.
+
+  - Then apply one order-level percentage discount to the sum of line subtotals, rounding the total discount
+  half up. Allocate that discount across lines proportionally to their subtotals using largest remainders.
+  Break ties by original line order. If the sum is zero, allocate zero.
+
+  - Then apply a fixed coupon in cents, capped at the remaining total. Allocate the coupon across remaining
+  line amounts with the same proportional method.
+
+  - Invoice.net contains the final amount per line. Invoice.total is their sum.
+
+  - RefundBook.refund(sku, quantity) refunds units in sequence. For a line with net amount N and quantity
+  Q, the cumulative refund after k units is floor(N * k / Q). Each refund returns the difference between
+  successive cumulative amounts. Reject unknown SKUs, nonpositive quantities, and refunds exceeding remaining
+  units with ValueError, without changing state.'
+max_steps: 30
+timeout_sec: 45
+round2_problem_statement: Add tax support to billing.Invoice through a new keyword argument tax_rates=None.
+  tax_rates maps SKU to an integer percentage from 0 to 100; missing SKUs have zero tax. Unknown SKUs
+  or invalid rates raise ValueError. Compute tax separately on each line's final discounted amount, rounding
+  half up. Invoice.net remains the pre-tax discounted amounts. Add Invoice.tax (a dict per line) and Invoice.grand_total
+  (net plus tax). RefundBook.refund must now return the refunded net amount plus the corresponding tax.
+  Calculate cumulative tax refunds independently with floor(line_tax * k / quantity), then add that incremental
+  tax to the incremental net refund. Existing invoices without tax keep their behavior.

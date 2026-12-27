@@ -1,0 +1,32 @@
+id: sliding-rate-limiter
+tier: easy
+title: Correct sliding-window rate limits
+problem_statement: 'The rate limiter uses fixed time buckets, which allows bursts across bucket boundaries.
+  Replace this with a sliding window.
+
+
+  - RateLimiter(limit, window) allows at most limit accepted requests per key. A request at time now counts
+  previous accepted requests whose timestamps are strictly greater than now - window. An event exactly
+  window seconds old has expired.
+
+  - limit must be a positive integer and window a positive finite number. Otherwise raise ValueError.
+
+  - RateLimiter.allow(key, now, cost=1) returns True and records the request if it fits; otherwise returns
+  False and records nothing. cost must be a positive integer no greater than limit, otherwise raise ValueError.
+
+  - now must be finite and nonnegative. Time may stay equal but must not move backwards for the same key,
+  even after a rejected request. Raise ValueError for invalid time without changing state. Different keys
+  have independent clocks.
+
+  - RateLimiter.remaining(key, now) returns remaining capacity at that time and follows the same clock
+  rules.
+
+  - Service.handle(user, now) returns {"allowed": bool, "remaining": int}. It uses the same limiter for
+  all users.'
+max_steps: 20
+timeout_sec: 30
+round2_problem_statement: Add RateLimiter.retry_after(key, now, cost=1). It returns the minimum nonnegative
+  number of seconds after now until a request of that cost could be accepted, assuming no other requests
+  arrive. Return 0 if it can be accepted now. Use the same validation and clock rules as allow. Service.handle(user,
+  now, cost=1) must support weighted requests and also return "retry_after", computed at the same time
+  after processing the request. Preserve existing behavior of the allowed and remaining fields.

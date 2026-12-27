@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="260" viewBox="0 0 1200 260">
+<rect width="1200" height="260" fill="#f7f8fa"/>
+<text x="600" y="110" text-anchor="middle" font-family="sans-serif" font-size="32" fill="#222">v0.1 pilot: live results not measured</text>
+<text x="600" y="160" text-anchor="middle" font-family="sans-serif" font-size="21" fill="#444">12 tasks, 4 arms, 2 rounds</text>
+</svg>

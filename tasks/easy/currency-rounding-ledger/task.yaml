@@ -1,0 +1,30 @@
+id: currency-rounding-ledger
+tier: easy
+title: Fix decimal accounting and bill splitting
+problem_statement: 'The accounts package records money incorrectly because it uses floating point arithmetic
+  and rounds each entry too early. Fix it so that:
+
+
+  - accounts.money.parse_amount accepts decimal strings, integers, and Decimal values. Reject floats,
+  booleans, invalid strings, NaN, and infinity with ValueError.
+
+  - accounts.money.round_money rounds to cents using ROUND_HALF_UP (ties away from zero) and returns a
+  Decimal with two decimal places.
+
+  - Ledger.add stores the exact amount. Ledger.total sums all exact entries first and then rounds once.
+  An empty ledger totals Decimal("0.00").
+
+  - Ledger.export returns the rounded total as a plain string with two decimals, for example "0.00" or
+  "-1.25". Never output "-0.00".
+
+  - accounts.split.split_bill(total, parts) rounds the input total first, then divides it into parts that
+  differ by at most one cent and sum exactly to the rounded total. Distribute extra cents to the earliest
+  parts. Negative totals must produce the negated split of the positive total. parts must be a positive
+  integer, otherwise raise ValueError.'
+max_steps: 20
+timeout_sec: 30
+round2_problem_statement: Add support for currencies with different minor units. accounts.money.round_money(value,
+  currency="EUR") and split_bill(total, parts, currency="EUR") support EUR and USD (2 decimals), JPY (0
+  decimals), and KWD (3 decimals). Unknown currencies raise ValueError. Ledger(currency="EUR") stores
+  the currency and uses it for total() and export(), including the correct number of decimal places. Reject
+  unknown currencies when constructing the Ledger. Existing default behavior must remain unchanged.

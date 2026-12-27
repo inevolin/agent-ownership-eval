@@ -1,0 +1,35 @@
+id: ttl-lru-cache
+tier: medium
+title: Fix cache expiry, eviction, and namespaces
+problem_statement: 'Fix the cache package. Cache(capacity, ttl, clock) stores values under (namespace,
+  key).
+
+
+  - capacity must be a positive integer and ttl a positive number; otherwise raise ValueError.
+
+  - An entry expires when clock() >= stored_time + ttl. set() replaces the value and resets its TTL, making
+  it most recently used.
+
+  - get(namespace, key, default=None) returns the stored value and marks a live entry as most recently
+  used. Missing or expired entries return default. None is a valid stored value.
+
+  - Before inserting or replacing an entry, remove all expired entries. If a new entry would exceed capacity,
+  evict the least recently used live entry.
+
+  - invalidate(namespace) removes entries in that namespace and its descendants. Namespaces are slash-separated
+  paths. Invalidating "users" removes "users" and "users/1", but not "users2". Return the number of live
+  entries removed.
+
+  - len(cache) returns the number of live entries.
+
+  - CacheService.get_or_load(namespace, key, loader) returns a cached value if present; otherwise it calls
+  loader(), stores the result, and returns it. If loader raises, propagate the error and store nothing.'
+max_steps: 30
+timeout_sec: 45
+round2_problem_statement: Add per-entry expiration and refresh controls. Cache.set(namespace, key, value,
+  ttl=None) accepts an optional positive ttl overriding the cache default for that entry. Cache.touch(namespace,
+  key) refreshes a live entry to expire after the same TTL duration that was used when it was stored,
+  measured from now, and marks it most recently used. Return True if refreshed and False if missing or
+  expired. Cache.peek(namespace, key, default=None) returns a live value without changing recency or expiration.
+  CacheService.get_or_load(namespace, key, loader, ttl=None) passes the optional ttl to set when loading.
+  Invalid per-entry ttl values (zero or negative) raise ValueError without changing the cache.

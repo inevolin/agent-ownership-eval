@@ -1,0 +1,49 @@
+id: event-sourced-inventory
+tier: hard
+title: Fix out-of-order event replay and compaction
+problem_statement: 'Fix the event-sourced inventory service.
+
+
+  - Event(stream, seq, kind, amount) is an immutable event. seq is a positive integer. kind is "add",
+  "remove", or "reset". add and remove require a positive integer amount; reset requires a nonnegative
+  integer amount. Booleans are invalid. Invalid events raise ValueError.
+
+  - EventStore.append(events) accepts an iterable of events atomically. Exact duplicate events are ignored.
+  If the same (stream, seq) already exists with different content, or the batch contains conflicting duplicates,
+  raise ValueError and store nothing from that batch.
+
+  - Events may arrive out of order. Only the contiguous prefix starting at seq 1 is applied for each stream.
+
+  - Applying add increases stock. Applying remove decreases stock, but never below zero: excess removal
+  is discarded and stock becomes zero. reset sets stock to amount.
+
+  - Inventory.stock(stream) returns the current applied stock, or zero for an unknown stream.
+
+  - EventStore.compact(stream) stores a snapshot of the applied prefix and discards applied event payloads,
+  while retaining enough information to recognize duplicate and conflicting old events. Later events must
+  continue to apply correctly.
+
+  - EventStore.export() returns a JSON-serializable representation. EventStore.restore(data) recreates
+  an equivalent store, including duplicate detection. Export and restore must not share mutable data with
+  the caller.
+
+  - Inventory.pending(stream) returns the number of stored events that are waiting behind a gap.'
+max_steps: 40
+timeout_sec: 60
+round2_problem_statement: 'Add historical queries and event corrections. EventStore supports a new event
+  kind "correct": Event(stream, seq, "correct", amount, target=None) replaces the amount of an earlier
+  event in the same stream. For this kind, target must be a positive integer smaller than seq, and amount
+  must be a valid amount for the original target event. Corrections cannot target another correction.
+  Validate the target when the correction becomes part of the contiguous applied prefix; if invalid, raise
+  ValueError and reject the entire append batch atomically.
+
+  After a correction, recompute stock by replaying the logical history in sequence order, because removing
+  stock is clamped at zero. If several corrections target the same event, the correction with the highest
+  sequence wins.
+
+  Inventory.stock_at(stream, seq) returns stock after applying the logical prefix through seq, incorporating
+  all currently applied corrections whose own sequence is <= seq. seq=0 returns zero. A negative seq or
+  a seq beyond the applied version raises ValueError.
+
+  Compaction and export/restore must preserve historical queries, corrections, and duplicate detection.
+  Existing Event constructors and behavior remain valid.'

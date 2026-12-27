@@ -1,0 +1,36 @@
+id: hierarchical-rbac
+tier: medium
+title: Resolve hierarchical permissions with deny overrides
+problem_statement: 'Fix the hierarchical access control package.
+
+
+  - Policy.add_role(name, parents=(), allow=(), deny=()) defines a role. Duplicate role names raise ValueError.
+  Parents may be defined later; unknown parents are ignored until defined.
+
+  - Policy.assign(user, role) assigns a role to a user. Users may have several roles. Unknown assigned
+  roles grant nothing.
+
+  - Permission strings are "action:resource". A rule matches when its action equals the requested action
+  or is "*", and its resource equals the requested resource or is "*". A resource ending in "/*" matches
+  that prefix and all descendants, but not the prefix itself: "read:docs/*" matches "read:docs/a" and
+  "read:docs/a/b", not "read:docs".
+
+  - A user is allowed only if at least one inherited or direct allow rule matches and no inherited or
+  direct deny rule matches. Deny always wins.
+
+  - Role inheritance may contain cycles and shared ancestors. Traversal must terminate and still collect
+  all rules.
+
+  - Directory.can(user, action, resource) delegates to the policy. Directory.filter(user, action, resources)
+  returns allowed resources in input order.
+
+  - Changes to roles or assignments must be reflected immediately in later checks.'
+max_steps: 30
+timeout_sec: 45
+round2_problem_statement: 'Add reversible access management. Policy.remove_role(name) removes a role if
+  it exists; references to that role become inactive until a role with the same name is added again. Policy.revoke(user,
+  role) removes that assignment if present. Add Policy.suspend(user) and Policy.restore(user): a suspended
+  user is denied every permission, and restoring the user reinstates existing assignments. Directory methods
+  must respect all changes. Add Directory.explain(user, action, resource), returning "deny" if a matching
+  deny rule exists or the user is suspended, "allow" if allowed, and "default_deny" otherwise. Existing
+  boolean checks remain unchanged.'
