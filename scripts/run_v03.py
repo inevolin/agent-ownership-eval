@@ -98,7 +98,17 @@ def cell_dir(model, task, trial, arm):
     return OUT / "runs" / model.split("/", 1)[1] / task / str(trial) / arm
 
 
+def policy_flagged(path):
+    path = Path(path)
+    if not path.exists():
+        return False
+    r = read_json(path)
+    return r["status"] == "provider_error" and "flagged as potentially violating" in str(r.get("error") or "")
+
 def complete_cell(d):
+    # A cell whose prompt the provider rejected under its usage policy is recorded and not retried.
+    if policy_flagged(d / "result.json") or policy_flagged(d / "round2" / "result.json"):
+        return True
     if not (d / "result.json").exists() or not (d / "round2" / "result.json").exists():
         return False
     r1 = read_json(d / "result.json")
@@ -184,6 +194,9 @@ def run_model(model, tasks, conditions, ledger, model_cap, stop):
         else:
             print(json.dumps({"model": model, "task": task_id, "trial": trial, "arm": arm, "stopped": stopped,
                               "pool_left": ledger.remaining(model)}), flush=True)
+            if stopped == "provider_error" and (policy_flagged(d / "result.json") or policy_flagged(d / "round2" / "result.json")):
+                log.append({"model": model, "skipped": "provider usage-policy flag", "cell": [trial, task_id, arm]})
+                continue
             if stopped == "spend_limit":
                 log.append({"model": model, "stopped": "daily token cap reached", "cell": [trial, task_id, arm]})
                 break
