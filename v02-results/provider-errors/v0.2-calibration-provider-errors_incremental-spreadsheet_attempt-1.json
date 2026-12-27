@@ -1,0 +1,66 @@
+{
+  "task_id": "incremental-spreadsheet",
+  "tier": "brutal",
+  "condition": "A_baseline",
+  "round": 1,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "provider_error",
+  "error": "openai returned HTTP 429: You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.",
+  "limits": {
+    "max_steps": 50,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": false,
+    "total": 2,
+    "passed_count": 0,
+    "failed_count": 2,
+    "tests": {
+      "tests/visible/test_incremental_spreadsheet.py::test_lazy_conditional": "failed",
+      "tests/visible/test_incremental_spreadsheet.py::test_batch_notification": "failed"
+    },
+    "timed_out": false,
+    "output": "FF                                                                       [100%]\n=================================== FAILURES ===================================\n____________________________ test_lazy_conditional _____________________________\n\n    def test_lazy_conditional():\n     w=Workbook()\n     w.set(\"a\",formula(\"choose(1, 2, missing + 1)\"))\n>    assert w.get(\"a\")==2\n            ^^^^^^^^^^\n\ntests/visible/test_incremental_spreadsheet.py:7: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \nsheet/workbook.py:50: in get\n    return self.engine.read(name)\n           ^^^^^^^^^^^^^^^^^^^^^^\nsheet/engine.py:42: in read\n    return unwrap(result)\n           ^^^^^^^^^^^^^^\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nresult = ('error', <class 'sheet.errors.EvalError'>, 'Expected number')\n\n    def unwrap(result):\n        if result[0] == \"error\":\n>           raise result[1](result[2])\nE           sheet.errors.EvalError: Expected number\n\nsheet/values.py:11: EvalError\n___________________________ test_batch_notification ____________________________\n\n    def test_batch_notification():\n     w=Workbook()\n     w.set(\"a\",1)\n     w.set(\"b\",1)\n     w.set(\"total\",formula(\"a+b\"))\n     seen=[]\n     w.subscribe(\"total\",lambda n,o,v:seen.append((o,v)))\n     w.batch({\"a\":2,\"b\":3})\n>    assert seen==[(2,5)]\nE    assert [(2, 3), (3, 5)] == [(2, 5)]\nE      \nE      At index 0 diff: (2, 3) != (2, 5)\nE      Left contains one more item: (3, 5)\nE      Use -v to get more diff\n\ntests/visible/test_incremental_spreadsheet.py:17: AssertionError\n=========================== short test summary info ============================\nFAILED tests/visible/test_incremental_spreadsheet.py::test_lazy_conditional\nFAILED tests/visible/test_incremental_spreadsheet.py::test_batch_notification\n2 failed in 0.02s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": false,
+    "total": 5,
+    "passed_count": 2,
+    "failed_count": 3,
+    "tests": {
+      "_grading/test_hidden_incremental_spreadsheet.py::test_cutoff_and_dynamic_dependencies": "failed",
+      "_grading/test_hidden_incremental_spreadsheet.py::test_cycles_and_errors": "failed",
+      "_grading/test_hidden_incremental_spreadsheet.py::test_atomic_batch": "passed",
+      "_grading/test_hidden_incremental_spreadsheet.py::test_nested_notifications": "failed",
+      "_grading/test_hidden_incremental_spreadsheet.py::test_arithmetic": "passed"
+    },
+    "timed_out": false,
+    "output": "FF.F.                                                                    [100%]\n=================================== FAILURES ===================================\n_____________________ test_cutoff_and_dynamic_dependencies _____________________\n\n    def test_cutoff_and_dynamic_dependencies():\n     w=Workbook()\n     w.batch({\"a\":1,\"b\":10,\"c\":formula(\"choose(a, 1, b)\"),\"d\":formula(\"c * 2\")})\n     assert w.get(\"d\")==2\n     counts=(w.evaluate_count(\"c\"),w.evaluate_count(\"d\"))\n     w.set(\"b\",11)\n     assert w.get(\"d\")==2\n>    assert (w.evaluate_count(\"c\"),w.evaluate_count(\"d\"))==counts\nE    assert (2, 1) == (1, 1)\nE      \nE      At index 0 diff: 2 != 1\nE      Use -v to get more diff\n\n_grading/test_hidden_incremental_spreadsheet.py:13: AssertionError\n____________________________ test_cycles_and_errors ____________________________\n\n    def test_cycles_and_errors():\n     w=Workbook()\n     w.batch({\"a\":formula(\"choose(b, c, 3)\"),\"b\":0,\"c\":formula(\"a+1\")})\n>    assert w.get(\"a\")==3\n            ^^^^^^^^^^\n\n_grading/test_hidden_incremental_spreadsheet.py:26: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \nsheet/workbook.py:50: in get\n    return self.engine.read(name)\n           ^^^^^^^^^^^^^^^^^^^^^^\nsheet/engine.py:42: in read\n    return unwrap(result)\n           ^^^^^^^^^^^^^^\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nresult = ('error', <class 'sheet.errors.CycleError'>, 'Cycle involving a')\n\n    def unwrap(result):\n        if result[0] == \"error\":\n>           raise result[1](result[2])\nE           sheet.errors.CycleError: Cycle involving a\n\nsheet/values.py:11: CycleError\n__________________________ test_nested_notifications ___________________________\n\n    def test_nested_notifications():\n     w=Workbook()\n     w.set(\"a\",0)\n     log=[]\n     def first(n,o,v):\n      log.append((\"first\",v))\n      if v==1:\n       w.set(\"a\",2)\n     def second(n,o,v):\n      log.append((\"second\",v))\n     w.subscribe(\"a\",first)\n     unsub=w.subscribe(\"a\",second)\n     w.set(\"a\",1)\n>    assert log==[(\"first\",1),(\"second\",1),(\"first\",2),(\"second\",2)]\nE    AssertionError: assert [('first', 1)...('second', 1)] == [('first', 1)...('second', 2)]\nE      \nE      At index 1 diff: ('first', 2) != ('second', 1)\nE      Use -v to get more diff\n\n_grading/test_hidden_incremental_spreadsheet.py:65: AssertionError\n=========================== short test summary info ============================\nFAILED _grading/test_hidden_incremental_spreadsheet.py::test_cutoff_and_dynamic_dependencies\nFAILED _grading/test_hidden_incremental_spreadsheet.py::test_cycles_and_errors\nFAILED _grading/test_hidden_incremental_spreadsheet.py::test_nested_notifications\n3 failed, 2 passed in 0.03s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 0,
+    "added_lines": 0,
+    "removed_lines": 0,
+    "changed_lines": 0
+  },
+  "usage": {
+    "turns": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cached_tokens": 0,
+    "reasoning_tokens": 0,
+    "total_tokens": 0,
+    "cost_usd": 0,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 1.196
+}

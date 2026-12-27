@@ -1,0 +1,67 @@
+{
+  "task_id": "multilayer-cache-consistency",
+  "tier": "brutal",
+  "condition": "A_baseline",
+  "round": 1,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "provider_error",
+  "error": "openai returned HTTP 429: You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.",
+  "limits": {
+    "max_steps": 50,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": false,
+    "total": 2,
+    "passed_count": 1,
+    "failed_count": 1,
+    "tests": {
+      "tests/visible/test_multilayer_cache_consistency.py::test_deleted_record_does_not_return": "failed",
+      "tests/visible/test_multilayer_cache_consistency.py::test_basic_view": "passed"
+    },
+    "timed_out": false,
+    "output": "F.                                                                       [100%]\n=================================== FAILURES ===================================\n_____________________ test_deleted_record_does_not_return ______________________\n\n    def test_deleted_record_does_not_return():\n        b = Backend()\n        now = [0]\n        s = Service(b, lambda: now[0])\n        s.put(\"t\", \"a\", {\"x\": 1})\n        def remove():\n            s.delete(\"t\", \"a\")\n        b.hook = remove\n        s.get(\"t\", \"a\")\n        try:\n            s.get(\"t\", \"a\")\n        except KeyError:\n            pass\n        else:\n>           raise AssertionError(\"Deleted record returned\")\nE           AssertionError: Deleted record returned\n\ntests/visible/test_multilayer_cache_consistency.py:18: AssertionError\n=========================== short test summary info ============================\nFAILED tests/visible/test_multilayer_cache_consistency.py::test_deleted_record_does_not_return\n1 failed, 1 passed in 0.02s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": false,
+    "total": 6,
+    "passed_count": 0,
+    "failed_count": 6,
+    "tests": {
+      "_grading/test_hidden_multilayer_cache_consistency.py::test_negative_and_falsy_values": "failed",
+      "_grading/test_hidden_multilayer_cache_consistency.py::test_expiry_and_copies": "failed",
+      "_grading/test_hidden_multilayer_cache_consistency.py::test_transitive_views_and_isolation": "failed",
+      "_grading/test_hidden_multilayer_cache_consistency.py::test_reverse_definition_order": "failed",
+      "_grading/test_hidden_multilayer_cache_consistency.py::test_consistent_view_retry": "failed",
+      "_grading/test_hidden_multilayer_cache_consistency.py::test_events_and_clear": "failed"
+    },
+    "timed_out": false,
+    "output": "FFFFFF                                                                   [100%]\n=================================== FAILURES ===================================\n________________________ test_negative_and_falsy_values ________________________\n\n    def test_negative_and_falsy_values():\n        b, now, s = setup()\n        for i, value in enumerate([None, False, 0, [], {}]):\n            key = str(i)\n            s.put(\"t\", key, value)\n            assert s.get(\"t\", key) == value\n            count = b.reads\n            assert s.get(\"t\", key) == value\n>           assert b.reads == count\nE           assert 2 == 1\nE            +  where 2 = <cache.backend.Backend object at 0x7f858ceec4d0>.reads\n\n_grading/test_hidden_multilayer_cache_consistency.py:18: AssertionError\n____________________________ test_expiry_and_copies ____________________________\n\n    def test_expiry_and_copies():\n        b, now, s = setup()\n        s.put(\"t\", \"a\", [1])\n        x = s.get(\"t\", \"a\", ttl=5)\n        x.append(2)\n        assert s.get(\"t\", \"a\") == [1]\n        s.layers.l1.clear()\n        now[0] = 4\n        assert s.get(\"t\", \"a\") == [1]\n        b.write(\"t\", \"a\", [3])\n        now[0] = 5\n>       assert s.get(\"t\", \"a\") == [3]\nE       assert [1] == [3]\nE         \nE         At index 0 diff: 1 != 3\nE         Use -v to get more diff\n\n_grading/test_hidden_multilayer_cache_consistency.py:38: AssertionError\n_____________________ test_transitive_views_and_isolation ______________________\n\n    def test_transitive_views_and_isolation():\n        b, now, s = setup()\n        s.put(\"t\", \"a\", 1)\n        s.put(\"u\", \"a\", 9)\n        s.define_view(\"t\", \"z\", [(\"record\", \"a\")])\n        s.define_view(\"t\", \"a\", [(\"view\", \"z\")])\n        s.define_view(\"t\", \"b\", [(\"view\", \"a\")])\n        assert s.view(\"t\", \"b\") == [[[1]]]\n        assert s.get(\"u\", \"a\") == 9\n        s.put(\"t\", \"a\", 2)\n>       assert s.view(\"t\", \"b\") == [[[2]]]\nE       assert [[[1]]] == [[[2]]]\nE         \nE         At index 0 diff: [[1]] != [[2]]\nE         Use -v to get more diff\n\n_grading/test_hidden_multilayer_cache_consistency.py:52: AssertionError\n________________________ test_reverse_definition_order _________________________\n\n    def test_reverse_definition_order():\n        b, now, s = setup()\n        s.put(\"t\", \"a\", 1)\n        s.define_view(\"t\", \"base\", [(\"record\", \"a\")])\n        s.define_view(\"t\", \"middle\", [(\"view\", \"base\")])\n        s.define_view(\"t\", \"top\", [(\"view\", \"middle\")])\n        s.graph.views = dict(reversed(list(s.graph.views.items())))\n        assert s.view(\"t\", \"top\") == [[[1]]]\n        s.delete(\"t\", \"a\")\n>       assert s.view(\"t\", \"top\") == [[[None]]]\nE       assert [[[1]]] == [[[None]]]\nE         \nE         At index 0 diff: [[1]] != [[None]]\nE         Use -v to get more diff\n\n_grading/test_hidden_multilayer_cache_consistency.py:64: AssertionError\n__________________________ test_consistent_view_retry __________________________\n\n    def test_consistent_view_retry():\n        b, now, s = setup()\n        s.put(\"t\", \"a\", 1)\n        s.put(\"t\", \"b\", 1)\n        s.define_view(\"t\", \"v\", [(\"record\", \"a\"), (\"record\", \"b\")])\n        s.get(\"t\", \"a\")\n        def change():\n            s.put(\"t\", \"a\", 2)\n            s.put(\"t\", \"b\", 2)\n        b.hook = change\n>       assert s.view(\"t\", \"v\") == [2, 2]\nE       assert [1, 1] == [2, 2]\nE         \nE         At index 0 diff: 1 != 2\nE         Use -v to get more diff\n\n_grading/test_hidden_multilayer_cache_consistency.py:76: AssertionError\n____________________________ test_events_and_clear _____________________________\n\n    def test_events_and_clear():\n        b, now, s = setup()\n        s.put(\"t\", \"a\", 1)\n        s.get(\"t\", \"a\")\n        b.write(\"t\", \"a\", 2)\n        assert s.invalidate(\"t\", \"record\", \"a\", 3)\n        assert s.get(\"t\", \"a\") == 2\n        b.write(\"t\", \"a\", 3)\n>       assert not s.invalidate(\"t\", \"record\", \"a\", 2)\nE       AssertionError: assert not True\nE        +  where True = invalidate('t', 'record', 'a', 2)\nE        +    where invalidate = <cache.service.Service object at 0x7f858ceee300>.invalidate\n\n_grading/test_hidden_multilayer_cache_consistency.py:87: AssertionError\n=========================== short test summary info ============================\nFAILED _grading/test_hidden_multilayer_cache_consistency.py::test_negative_and_falsy_values\nFAILED _grading/test_hidden_multilayer_cache_consistency.py::test_expiry_and_copies\nFAILED _grading/test_hidden_multilayer_cache_consistency.py::test_transitive_views_and_isolation\nFAILED _grading/test_hidden_multilayer_cache_consistency.py::test_reverse_definition_order\nFAILED _grading/test_hidden_multilayer_cache_consistency.py::test_consistent_view_retry\nFAILED _grading/test_hidden_multilayer_cache_consistency.py::test_events_and_clear\n6 failed in 0.04s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 0,
+    "added_lines": 0,
+    "removed_lines": 0,
+    "changed_lines": 0
+  },
+  "usage": {
+    "turns": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cached_tokens": 0,
+    "reasoning_tokens": 0,
+    "total_tokens": 0,
+    "cost_usd": 0,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 1.091
+}

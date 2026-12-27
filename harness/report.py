@@ -141,7 +141,7 @@ def build_summary(results):
 
     budget = read_json(results / "budget.json") if (results / "budget.json").exists() else None
     return {
-        "study": "v0.1 pilot",
+        "study": manifest.get("study", "v0.1 pilot"),
         "measured": any(records.values()),
         "mock": bool(manifest.get("mock", False)),
         "model": manifest.get("model"),
@@ -171,7 +171,7 @@ def generate_report(results, charts=True):
         writer.writeheader()
         writer.writerows(rows)
 
-    lines = ["# Agent Ownership Eval: v0.1 pilot", ""]
+    lines = ["# Agent Ownership Eval: " + summary["study"], ""]
     if summary["mock"]:
         lines += ["**Mock run. These values test the software and are not live evaluation results.**", ""]
     if not summary["measured"]:
@@ -249,7 +249,9 @@ def generate_report(results, charts=True):
             lines.append(f"| {h['task_id']} | {h['trial']} | {h['condition']} | {h['metric']} | {h['baseline']} | {h['treatment']} |")
     lines += [
         "", "## Limitations", "",
-        "This v0.1 pilot contains 12 small Python tasks. It cannot establish general effects on software development.",
+        ("This v0.2 study contains six multi-file Python tasks. It cannot establish general effects on software development."
+         if summary["study"] == "v0.2 brutal tier" else
+         "This v0.1 pilot contains 12 small Python tasks. It cannot establish general effects on software development."),
         "Anti-cheat checks are heuristic flags and require manual review. Judge scores are secondary to test results.", "",
     ]
     (results / "report.md").write_text(clean_copy("\n".join(lines)), encoding="utf-8")

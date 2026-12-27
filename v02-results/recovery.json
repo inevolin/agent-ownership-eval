@@ -1,0 +1,16 @@
+{
+  "C_affective": {
+    "measured_runs": 0,
+    "total_triggers": null,
+    "triggered_tasks": null,
+    "triggered_runs_passing_hidden": null,
+    "runs": []
+  },
+  "D_combined": {
+    "measured_runs": 0,
+    "total_triggers": null,
+    "triggered_tasks": null,
+    "triggered_runs_passing_hidden": null,
+    "runs": []
+  }
+}

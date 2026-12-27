@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TIERS = ("easy", "medium", "hard")
+TIERS = ("easy", "medium", "hard", "brutal")
 ARMS = ("A_baseline", "B_ownership", "C_affective", "D_combined")
 SECRET_ENV = ("OPENAI_API_KEY", "DEEPSEEK_API_KEY", "XAI_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY")
 

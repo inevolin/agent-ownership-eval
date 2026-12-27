@@ -1,0 +1,43 @@
+id: incremental-spreadsheet
+tier: brutal
+title: Implement incremental spreadsheet evaluation
+problem_statement: "Complete the sheet package, an incremental spreadsheet with lazy formulas. The existing\
+  \ code handles only constant cells and simple references.\n\n- Workbook() creates an empty workbook.\
+  \ Workbook.set(name, value) sets a cell. A value is an integer, None, or a Formula. Formula is created\
+  \ by formula(text).\n- Formula syntax: integer literals, cell names (letters followed by letters, digits,\
+  \ or underscores), + - * / with normal precedence and left associativity, parentheses, unary minus,\
+  \ and functions sum(...), choose(condition, yes, no), and ref(...).\n  - sum accepts zero or more arguments\
+  \ and treats None as 0.\n  - if evaluates only the selected branch. Only dependencies of the selected\
+  \ branch are active.\n  - ref takes one cell name as its argument and returns that cell's value.\n-\
+  \ Workbook.get(name) returns the cell value. Unset cells have value None. Arithmetic with None raises\
+  \ EvalError. Division by zero raises EvalError. Division uses true division.\n- Cycles raise CycleError\
+  \ when a cycle is reached during evaluation. A cycle through an inactive branch does not cause an error.\n\
+  - Workbook.batch(updates) applies a dictionary of updates atomically. If any update has an invalid value\
+  \ or invalid formula syntax, raise ValueError and change nothing. Evaluation errors do not prevent setting\
+  \ cells.\n- Workbook.delete(name) removes a cell, making it equivalent to unset.\n- Workbook.evaluate_count(name)\
+  \ returns the number of times that cell's formula or constant was evaluated.\n- Cache evaluated values,\
+  \ including evaluation errors. Recompute a cell only if an active dependency changed value or the cell\
+  \ itself was set or deleted. If a dependency is recomputed but its value is unchanged, do not recompute\
+  \ downstream cells that depend on it.\n- Workbook.subscribe(name, callback) calls callback(name, old,\
+  \ new) after a completed set, delete, or batch if the subscribed cell's value changed. Errors are represented\
+  \ to subscribers by the string \"<error>\". Subscribers see the fully updated workbook. Return an unsubscribe\
+  \ function.\n- Notifications are delivered in subscription order. If a callback changes the workbook,\
+  \ finish delivering the current notifications first, then deliver notifications for the nested change."
+max_steps: 50
+timeout_sec: 60
+round2_problem_statement: 'Add Workbook.transaction(), a context manager that groups changes.
+
+  - All set, delete, and batch operations inside the outermost transaction are committed together when
+  the block exits normally.
+
+  - Reads inside a transaction see its uncommitted changes.
+
+  - Nested transactions roll back only their own changes if they raise an exception. If the outer transaction
+  raises, roll back all changes made within it.
+
+  - Subscribers receive only one notification per subscription after the outermost transaction commits,
+  comparing the value before the transaction with the final value.
+
+  - If a transaction rolls back, subscribers receive no notification for the rolled-back changes.
+
+  - Preserve incremental caching and existing behavior outside transactions.'

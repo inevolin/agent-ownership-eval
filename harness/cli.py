@@ -113,8 +113,11 @@ def main(argv=None):
                 print("Live evaluation results: not measured")
             return 0
 
-        tasks = load_tasks(root / "tasks", selected=getattr(args, "tasks", None),
-                           tiers=getattr(args, "tiers", None))
+        tiers = getattr(args, "tiers", None)
+        if args.command == "run" and not tiers and not getattr(args, "tasks", None):
+            # Preserve the default v0.1 task set. Select v0.2 with --tier brutal.
+            tiers = ["easy", "medium", "hard"]
+        tasks = load_tasks(root / "tasks", selected=getattr(args, "tasks", None), tiers=tiers)
         if args.command == "run":
             available = {}
             for path in sorted((root / "conditions").glob("*.yaml")):

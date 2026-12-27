@@ -1,6 +1,6 @@
 # Do coding agents write better code when they own the codebase?
 
-![v0.1 pilot results across four arms](figures/hero_ownership_eval.png)
+![v0.1 pilot results and unmeasured v0.2 brutal-tier results](figures/hero_ownership_eval.png)
 
 **v0.1 pilot:** All four arms passed every Round 1 and Round 2 test suite. The treatments did not improve measured correctness on these 12 tasks.
 
@@ -9,7 +9,16 @@
 - Test results come first. Blind model judgments come second.
 - Live runs require an explicit flag and a spending cap.
 
-## Models and cost
+## v0.2 brutal tier
+
+Six multi-file tasks are available in [tasks/brutal](tasks/brutal). Each has 9 or 10 source files.
+All reference solutions pass the visible tests, Round 1 hidden tests, and Round 2 hidden tests.
+
+Live v0.2 results: **not measured**. OpenAI returned HTTP 429 because the API account had no credits remaining.
+v0.2 spend: USD 0. Cumulative spend: USD 14.36.
+See the [v0.2 report](v02-results/report.md).
+
+## v0.1 pilot: models and cost
 
 - Base coding agent in all four arms and both rounds: `openai/gpt-6.3-astra`.
 - Blind judges: `openai/gpt-6.3-astra` and `gemini/gemini-4-hydrogen`.
@@ -71,6 +80,10 @@ Each judge contributes one consensus verdict per pair.
 - On the invoice task, both judges preferred baseline to B_ownership because the baseline handled some invalid refund inputs more carefully.
 - The affective state machine never entered its recovery mode. Every Round 1 run completed without triggering that transition.
 
+### v0.2
+
+v0.2 treatment effects: not measured.
+
 ## Results and protocol
 
 - [Preregistration](PREREGISTRATION.md)
@@ -112,6 +125,18 @@ Use a new results directory for each new experiment.
 .venv/bin/ownership-eval report --results results/new-run
 ```
 
+The default command runs the original 12 tasks. Use `--tier brutal` to select the new tasks.
+The dedicated v0.2 script shares one spending ledger across calibration, coding, and judging:
+
+```bash
+.venv/bin/python scripts/run_v02.py calibration
+# After calibration, append and commit the "## v0.2 Brutal tier" section in PREREGISTRATION.md.
+.venv/bin/python scripts/run_v02.py round1
+.venv/bin/python scripts/run_v02.py round2
+.venv/bin/python scripts/run_v02.py judge
+.venv/bin/python scripts/report_v02.py
+```
+
 The agent runs and judges share one persistent spending ledger in the results directory.
 Rerunning the same command resumes completed work without repeating it.
 If a run stops because of a spending or provider error, preserve that directory and start a new experiment only after reviewing the cause.
@@ -141,6 +166,13 @@ The full protocol is frozen in [PREREGISTRATION.md](PREREGISTRATION.md).
 | Hard | event-sourced-inventory | Fix out-of-order event replay and compaction | 40 |
 | Hard | tenant-connection-pool | Fix fair multi-tenant connection pooling | 40 |
 | Hard | transactional-kv-store | Implement serializable transactions for a key-value store | 40 |
+
+| Brutal | async-workflow-cancellation | Repair concurrent workflow scheduling and cancellation | 50 |
+| Brutal | incremental-spreadsheet | Implement incremental spreadsheet evaluation | 50 |
+| Brutal | multilayer-cache-consistency | Repair multilayer cache invalidation | 50 |
+| Brutal | mvcc-wal-recovery | Repair MVCC transactions and write-ahead recovery | 50 |
+| Brutal | replicated-ledger-sync | Repair replicated inventory synchronization | 50 |
+| Brutal | scoped-query-language | Implement scoped queries and incremental parsing | 50 |
 
 Each task has visible tests, Round 1 hidden tests, and Round 2 hidden tests.
 Reference solutions are stored outside the agent's repository and are used to validate the tasks.

@@ -8,9 +8,9 @@ from harness.tasks import load_tasks, validate_task
 TASKS = load_tasks()
 
 def test_task_manifest():
-    assert len(TASKS) == 12
-    assert Counter(t["tier"] for t in TASKS) == {"easy": 4, "medium": 4, "hard": 4}
-    assert len({t["id"] for t in TASKS}) == 12
+    assert len(TASKS) == 18
+    assert Counter(t["tier"] for t in TASKS) == {"easy": 4, "medium": 4, "hard": 4, "brutal": 6}
+    assert len({t["id"] for t in TASKS}) == 18
 
 @pytest.mark.parametrize("task", TASKS, ids=lambda t: t["id"])
 def test_task_validity(task):
