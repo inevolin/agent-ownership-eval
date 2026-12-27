@@ -11,7 +11,15 @@ Many developers try to get better code from AI agents by giving them a sense of 
 - **The loop-breaker rule alone (`C_affective`) did not beat baseline.** It added Round 1 token cost (+9.2% in v0.2) without improving test pass rates or blind code reviews.
 - **All four setups passed 100% of Round 1 tests on `openai/gpt-6.3-astra`.** The real difference showed up only when another agent inherited the code. Full open dataset and raw runs: **USD 28.96** total recorded API spend.
 
-[How the test works](#how-the-test-works) · [Where treatment hurt](#where-treatment-hurt) · [v0.1 results](#results-v01-pilot-12-tasks) · [v0.2 results](#results-v02-brutal-tier-4-measured-tasks) · [Quickstart](#quickstart-3-commands-usd-0) · [Contribute](#contribute-tasks-conditions-or-models)
+[Why we ran this](#why-we-ran-this-experiment) · [How the test works](#how-the-test-works) · [Where treatment hurt](#where-treatment-hurt) · [v0.1 results](#results-v01-pilot-12-tasks) · [v0.2 results](#results-v02-brutal-tier-4-measured-tasks) · [Conclusion](#conclusion) · [Quickstart](#quickstart-3-commands-usd-0) · [Contribute](#contribute-tasks-conditions-or-models)
+
+## Why we ran this experiment
+
+Two trends in AI engineering collided over the past year. First, coding agents now pass a high share of single-turn unit tests, yet still ship fragile patches that become expensive to change when new requirements arrive. Most coding benchmarks only grade the first pull request and never check what happens to the next maintainer.
+
+Second, recent research and prompt engineering advice suggest two ways to fix that: giving an agent a sense of long-term ownership ("you maintain this codebase for the next year"), or giving it a structured frustration or state signal that tells it to stop and rethink when it gets stuck in a failure loop.
+
+Almost nobody had tested both ideas side by side in a controlled, preregistered benchmark that measures real inherited maintenance. We built `agent-ownership-eval` to separate prompt folklore from measured results, and to give developers an open harness they can run on their own models and tasks.
 
 ## How the test works
 
@@ -154,6 +162,14 @@ Each treatment is compared with A_baseline. A judge gives one verdict per task a
 - Cumulative spend for v0.1 and v0.2: **USD 28.96**, under the approved cap of USD 50.
 
 [Full v0.2 report](v02-results/report.md) · [v0.2 summary data](v02-results/summary.json)
+
+## Conclusion
+
+Prompt advice that sounds responsible does not automatically produce better software. On `openai/gpt-6.3-astra`, telling the agent that it owned the codebase for the next year did not improve pass rates, lost every non-tied blind review in the pilot, increased follow-up maintenance tokens, and produced the only test failure across all 16 measured tasks.
+
+Pairing ownership framing with a deterministic step-back rule (`D_combined`) showed the one repeatable upside worth testing further. It spent more tokens on the first pass, then left behind code that a fresh neutral agent extended using 16.1% fewer tokens in the pilot (33.4% fewer on Hard tasks) and 7.6% fewer tokens on the brutal tier.
+
+The practical takeaway for teams building with coding agents is simple: do not judge a prompt by the first pull request alone. Test whether a fresh agent can safely and cheaply extend the code it leaves behind. Because this release covers 16 Python tasks on one frontier model, the most useful next step is running this same harness on more models, especially smaller and open-weights models where Round 1 pass rates separate, and on harder real-world repositories.
 
 ## Quickstart (3 commands, USD 0)
 
