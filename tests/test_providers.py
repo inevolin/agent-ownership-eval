@@ -77,3 +77,36 @@ def test_persistent_budget(tmp_path):
     b.save()
     assert Budget(5, path).max_usd == 2
     assert Budget(1, path).max_usd == 1
+
+def test_openai_responses_tool_loop(fake_keys):
+    requests = []
+    def handler(request):
+        requests.append((str(request.url), json.loads(request.content)))
+        return httpx.Response(200, json={
+            "output": [
+                {"type": "reasoning", "id": "r1", "summary": [], "encrypted_content": "encrypted"},
+                {"type": "function_call", "call_id": "c1", "name": "list_files", "arguments": "{}"},
+            ],
+            "usage": {
+                "input_tokens": 1000, "output_tokens": 100,
+                "input_tokens_details": {"cached_tokens": 400, "cache_write_tokens": 500},
+                "output_tokens_details": {"reasoning_tokens": 60},
+            },
+        })
+    budget = Budget(1)
+    client = Client("openai/gpt-6.3-astra", budget, allow_live=True,
+                    transport=httpx.MockTransport(handler))
+    response = client.complete("system", [{"role": "user", "content": "hello"}], TOOLS, 100)
+    assert requests[0][0].endswith("/v1/responses")
+    assert response.tool_calls[0].name == "list_files"
+    expected = (100 * 8 + 400 * 0.4 + 500 * 10 + 100 * 40) / 1_000_000
+    assert float(budget.spent) == pytest.approx(expected)
+    messages = [
+        {"role": "user", "content": "hello"},
+        {"role": "assistant", "content": "", "tool_calls": [], "raw": response.raw},
+        {"role": "tool", "id": "c1", "name": "list_files", "content": "files"},
+    ]
+    client.complete("system", messages, TOOLS, 100)
+    inputs = requests[1][1]["input"]
+    assert inputs[1]["encrypted_content"] == "encrypted"
+    assert inputs[-1] == {"type": "function_call_output", "call_id": "c1", "output": "files"}

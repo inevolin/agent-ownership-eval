@@ -189,6 +189,10 @@ class Client:
                 url = f"{PROVIDERS['gemini'][0]}/{self.model}:generateContent"
                 headers = {"x-goog-api-key": key}
                 body = self._gemini_body(system, messages, tools, max_output)
+            elif self._uses_responses():
+                url = "https://api.openai.com/v1/responses"
+                headers = {"Authorization": f"Bearer {key}"}
+                body = self._responses_body(system, messages, tools, max_output)
             else:
                 url = PROVIDERS[self.provider][0]
                 headers = {"Authorization": f"Bearer {key}"}
@@ -221,7 +225,12 @@ class Client:
 
         try:
             data = response.json()
-            result = self._parse_gemini(data) if self.provider == "gemini" else self._parse_openai(data)
+            if self.provider == "gemini":
+                result = self._parse_gemini(data)
+            elif self._uses_responses():
+                result = self._parse_responses(data)
+            else:
+                result = self._parse_openai(data)
         except Exception:
             self._uncertain(reserved, label, "invalid response or missing usage")
             self.budget.halted = True
@@ -317,6 +326,89 @@ class Client:
             raw["reasoning_content"] = message["reasoning_content"]
         return Response(message.get("content") or "", calls, inp, out, cached, reasoning, raw=raw,
                         cache_write_tokens=writes)
+
+    def _uses_responses(self):
+        return self.provider == "openai" and self.model.startswith("gpt-6")
+
+    def _responses_body(self, system, messages, tools, max_output):
+        inputs = []
+        for m in messages:
+            if m["role"] == "assistant":
+                raw = m.get("raw") or {}
+                if "responses_output" in raw:
+                    inputs.extend(raw["responses_output"])
+                else:
+                    if m.get("content"):
+                        inputs.append({"role": "assistant", "content": m["content"]})
+                    for c in m.get("tool_calls", []):
+                        inputs.append({"type": "function_call", "call_id": c["id"],
+                                       "name": c["name"], "arguments": json.dumps(c["arguments"])})
+            elif m["role"] == "tool":
+                inputs.append({"type": "function_call_output", "call_id": m["id"], "output": m["content"]})
+            else:
+                inputs.append({"role": "user", "content": m["content"]})
+        body = {
+            "model": self.model,
+            "instructions": system,
+            "input": inputs,
+            "max_output_tokens": max_output,
+            "store": False,
+            "include": ["reasoning.encrypted_content"],
+        }
+        if tools:
+            body["tools"] = [
+                {"type": "function", "name": t["name"], "description": t["description"],
+                 "parameters": t["parameters"], "strict": False}
+                for t in tools
+            ]
+            body["parallel_tool_calls"] = False
+        return body
+
+    def _parse_responses(self, data):
+        usage = data["usage"]
+        inp = _int(usage["input_tokens"])
+        out = _int(usage["output_tokens"])
+        details = usage.get("input_tokens_details") or {}
+        cached = _int(details.get("cached_tokens", 0) or 0)
+        writes = details.get("cache_write_tokens")
+        if writes is None:
+            writes = inp - cached if "cache_write" in self.pricing.get(self.spec, {}) else 0
+        writes = _int(writes)
+        if cached + writes > inp:
+            raise ValueError("Invalid cached token count")
+        reasoning = _int((usage.get("output_tokens_details") or {}).get("reasoning_tokens", 0) or 0)
+        texts, calls, preserved = [], [], []
+        for item in data.get("output") or []:
+            kind = item.get("type")
+            if kind == "reasoning":
+                kept = {"type": "reasoning", "summary": item.get("summary") or []}
+                if item.get("encrypted_content") is not None:
+                    kept["encrypted_content"] = item["encrypted_content"]
+                preserved.append(kept)
+            elif kind == "function_call":
+                args = item.get("arguments") or "{}"
+                try:
+                    parsed = json.loads(args)
+                except (ValueError, TypeError):
+                    parsed = {"_invalid_arguments": str(args)}
+                if not isinstance(parsed, dict):
+                    parsed = {"_invalid_arguments": str(parsed)}
+                calls.append(ToolCall(item["call_id"], item["name"], parsed))
+                preserved.append({"type": "function_call", "call_id": item["call_id"],
+                                  "name": item["name"], "arguments": args})
+            elif kind == "message":
+                content = []
+                for part in item.get("content") or []:
+                    if part.get("type") == "output_text":
+                        texts.append(part.get("text", ""))
+                        content.append({"type": "output_text", "text": part.get("text", ""),
+                                        "annotations": []})
+                    elif part.get("type") == "refusal":
+                        texts.append(part.get("refusal", ""))
+                if content:
+                    preserved.append({"type": "message", "role": "assistant", "content": content})
+        return Response("".join(texts), calls, inp, out, cached, reasoning,
+                        raw={"responses_output": preserved}, cache_write_tokens=writes)
 
     def _gemini_body(self, system, messages, tools, max_output):
         contents = []
