@@ -1,0 +1,58 @@
+diff --git a/txstore/transaction.py b/txstore/transaction.py
+--- a/txstore/transaction.py
++++ b/txstore/transaction.py
+@@ -9,6 +9,7 @@
+         self._reads = set()
+         self._prefixes = set()
+         self.writes = {}
++        self._savepoints = {}
+         self.status = "active"
+ 
+     def _require_active(self):
+@@ -49,6 +50,31 @@
+                            if key.startswith(prefix) and value is not DELETED)
+             return sorted(visible.items())
+ 
++    def _check_savepoint_name(self, name):
++        self._require_active()
++        if not isinstance(name, str) or not name:
++            raise ValueError("Savepoint names must be nonempty strings")
++
++    def savepoint(self, name):
++        with self.store.lock:
++            self._check_savepoint_name(name)
++            # Replacing a name makes it the newest savepoint.
++            self._savepoints.pop(name, None)
++            self._savepoints[name] = self.writes.copy()
++
++    def rollback_to(self, name):
++        with self.store.lock:
++            self._check_savepoint_name(name)
++            # Reads and scans remain dependencies of the original snapshot.
++            self.writes = self._savepoints[name].copy()
++            while next(reversed(self._savepoints)) != name:
++                self._savepoints.popitem()
++
++    def release(self, name):
++        with self.store.lock:
++            self._check_savepoint_name(name)
++            del self._savepoints[name]
++
+     def _validate(self, current):
+         version = self._snapshot.version
+         if current.version == version:
+@@ -73,6 +99,8 @@
+             except BaseException:
+                 self.status = "aborted"
+                 raise
++            finally:
++                self._savepoints.clear()
+             self.status = "committed"
+             return True
+ 
+@@ -81,4 +109,5 @@
+             if self.status in ("rolled_back", "aborted"):
+                 return
+             self._require_active()
++            self._savepoints.clear()
+             self.status = "rolled_back"

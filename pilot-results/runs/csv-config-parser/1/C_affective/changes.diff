@@ -1,0 +1,86 @@
+diff --git a/configio/loader.py b/configio/loader.py
+--- a/configio/loader.py
++++ b/configio/loader.py
+@@ -1,5 +1,19 @@
+ from .parser import parse_rows
++
+ 
+ def load_config(text):
+     rows = parse_rows(text)
+-    return {row[0]: row[1] for row in rows[1:]}
++    if not rows or rows[0] != ["key", "value"]:
++        raise ValueError("Expected key,value header")
++
++    config = {}
++    for row in rows[1:]:
++        if len(row) != 2:
++            raise ValueError("Expected exactly two fields per record")
++        key = row[0].strip()
++        if not key:
++            raise ValueError("Empty configuration key")
++        if key in config:
++            raise ValueError(f"Duplicate configuration key: {key!r}")
++        config[key] = row[1]
++    return config
+diff --git a/configio/parser.py b/configio/parser.py
+--- a/configio/parser.py
++++ b/configio/parser.py
+@@ -1,2 +1,40 @@
++import re
++
++
++_FIELD = re.compile(r'"((?:[^"]|"")*)"|([^",\r\n]*)')
++
++
+ def parse_rows(text):
+-    return [line.split(",") for line in text.splitlines() if line]
++    rows = []
++    row = []
++    pos = 1 if text.startswith('\ufeff') else 0
++
++    while pos < len(text) or row:
++        # Only skip physical lines at the start of a record. A quoted field
++        # consumes its embedded line endings as part of the field match.
++        if not row and text.startswith(('#', '\n', '\r\n'), pos):
++            end = text.find('\n', pos)
++            if end == -1:
++                break
++            pos = end + 1
++            continue
++
++        match = _FIELD.match(text, pos)
++        quoted, plain = match.groups()
++        row.append(plain if quoted is None else quoted.replace('""', '"'))
++        pos = match.end()
++
++        if text.startswith(',', pos):
++            pos += 1
++            continue
++        if text.startswith('\r\n', pos):
++            pos += 2
++        elif text.startswith('\n', pos):
++            pos += 1
++        elif pos != len(text):
++            raise ValueError(f'Malformed CSV at position {pos}')
++
++        rows.append(row)
++        row = []
++
++    return rows
+diff --git a/configio/writer.py b/configio/writer.py
+--- a/configio/writer.py
++++ b/configio/writer.py
+@@ -1,2 +1,12 @@
++def _encode_field(value, *, first=False):
++    text = str(value)
++    if (first and text.startswith('#')) or any(c in text for c in ',"\r\n'):
++        return '"' + text.replace('"', '""') + '"'
++    return text
++
++
+ def dump_config(mapping):
+-    return "key,value\n" + "".join(f"{k},{v}\n" for k, v in mapping.items())
++    lines = ["key,value\n"]
++    for key, value in mapping.items():
++        lines.append(f"{_encode_field(key, first=True)},{_encode_field(value)}\n")
++    return "".join(lines)

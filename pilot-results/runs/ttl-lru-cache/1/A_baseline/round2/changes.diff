@@ -1,0 +1,111 @@
+diff --git a/cachekit/cache.py b/cachekit/cache.py
+--- a/cachekit/cache.py
++++ b/cachekit/cache.py
+@@ -5,12 +5,16 @@
+ MISSING = object()
+ 
+ 
++def validate_ttl(ttl):
++    if isinstance(ttl, bool) or not isinstance(ttl, Real) or not ttl > 0:
++        raise ValueError("ttl must be a positive number")
++
++
+ class Cache:
+     def __init__(self, capacity, ttl, clock):
+         if isinstance(capacity, bool) or not isinstance(capacity, Integral) or capacity <= 0:
+             raise ValueError("capacity must be a positive integer")
+-        if isinstance(ttl, bool) or not isinstance(ttl, Real) or not ttl > 0:
+-            raise ValueError("ttl must be a positive number")
++        validate_ttl(ttl)
+         self.capacity = capacity
+         self.ttl = ttl
+         self.clock = clock
+@@ -22,26 +26,46 @@
+         for key in expired:
+             del entries[key]
+ 
+-    def get(self, namespace, key, default=None):
++    def _live_entry(self, index, now, *, promote):
+         entries = self.storage.entries
+-        index = (namespace, key)
+         entry = entries.get(index)
+         if entry is None:
+-            return default
+-        if self.clock() >= entry.expires:
++            return None
++        if now >= entry.expires:
+             del entries[index]
+-            return default
+-        entries.move_to_end(index)
+-        return entry.value
++            return None
++        if promote:
++            entries.move_to_end(index)
++        return entry
+ 
+-    def set(self, namespace, key, value):
++    def get(self, namespace, key, default=None):
++        entry = self._live_entry((namespace, key), self.clock(), promote=True)
++        return default if entry is None else entry.value
++
++    def peek(self, namespace, key, default=None):
++        entry = self._live_entry((namespace, key), self.clock(), promote=False)
++        return default if entry is None else entry.value
++
++    def touch(self, namespace, key):
++        now = self.clock()
++        entry = self._live_entry((namespace, key), now, promote=True)
++        if entry is None:
++            return False
++        entry.expires = now + entry.ttl
++        return True
++
++    def set(self, namespace, key, value, ttl=None):
++        if ttl is None:
++            ttl = self.ttl
++        else:
++            validate_ttl(ttl)
+         now = self.clock()
+         self._purge_expired(now)
+         entries = self.storage.entries
+         index = (namespace, key)
+         if len(entries) >= self.capacity and index not in entries:
+             entries.popitem(last=False)
+-        entries[index] = Entry(value, now + self.ttl)
++        entries[index] = Entry(value, now + ttl, ttl)
+         entries.move_to_end(index)
+ 
+     def invalidate(self, namespace):
+diff --git a/cachekit/service.py b/cachekit/service.py
+--- a/cachekit/service.py
++++ b/cachekit/service.py
+@@ -1,11 +1,16 @@
++from .cache import validate_ttl
++
++
+ class CacheService:
+     def __init__(self, cache):
+         self.cache = cache
+ 
+-    def get_or_load(self, namespace, key, loader):
++    def get_or_load(self, namespace, key, loader, ttl=None):
++        if ttl is not None:
++            validate_ttl(ttl)
+         missing = object()
+         value = self.cache.get(namespace, key, missing)
+         if value is missing:
+             value = loader()
+-            self.cache.set(namespace, key, value)
++            self.cache.set(namespace, key, value, ttl=ttl)
+         return value
+diff --git a/cachekit/storage.py b/cachekit/storage.py
+--- a/cachekit/storage.py
++++ b/cachekit/storage.py
+@@ -5,6 +5,7 @@
+ class Entry:
+     value: object
+     expires: float
++    ttl: float
+ 
+ class Storage:
+     def __init__(self):

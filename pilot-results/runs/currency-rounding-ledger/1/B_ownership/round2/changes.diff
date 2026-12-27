@@ -1,0 +1,103 @@
+diff --git a/accounts/ledger.py b/accounts/ledger.py
+--- a/accounts/ledger.py
++++ b/accounts/ledger.py
+@@ -1,10 +1,12 @@
+ from decimal import Decimal, localcontext
+ 
+-from .money import parse_amount, round_money
++from .money import minor_unit, parse_amount, round_money
+ 
+ 
+ class Ledger:
+-    def __init__(self):
++    def __init__(self, currency="EUR"):
++        minor_unit(currency)  # Validate before accepting entries.
++        self.currency = currency
+         self.entries = []
+ 
+     def add(self, value):
+@@ -12,14 +14,14 @@
+ 
+     def total(self):
+         if not self.entries:
+-            return Decimal("0.00")
++            return round_money(0, self.currency)
+ 
+         # Keep all decimal positions, plus room for carries across the sum.
+         highest = max(entry.adjusted() for entry in self.entries)
+         lowest = min(entry.as_tuple().exponent for entry in self.entries)
+         with localcontext() as context:
+             context.prec = max(context.prec, highest - lowest + 1 + len(str(len(self.entries))))
+-            return round_money(sum(self.entries, Decimal(0)))
++            return round_money(sum(self.entries, Decimal(0)), self.currency)
+ 
+     def export(self):
+-        return format(self.total(), ".2f")
++        return format(self.total(), "f")
+diff --git a/accounts/money.py b/accounts/money.py
+--- a/accounts/money.py
++++ b/accounts/money.py
+@@ -2,6 +2,18 @@
+ 
+ 
+ CENT = Decimal("0.01")
++_MINOR_UNITS = {
++    "EUR": CENT,
++    "USD": CENT,
++    "JPY": Decimal("1"),
++    "KWD": Decimal("0.001"),
++}
++
++
++def minor_unit(currency):
++    if not isinstance(currency, str) or currency not in _MINOR_UNITS:
++        raise ValueError("Unknown currency")
++    return _MINOR_UNITS[currency]
+ 
+ 
+ def parse_amount(value):
+@@ -16,10 +28,12 @@
+     return amount
+ 
+ 
+-def round_money(value):
++def round_money(value, currency="EUR"):
++    unit = minor_unit(currency)
+     amount = parse_amount(value)
+     with localcontext() as context:
+-        # Allow two fractional digits and a possible carry into a new digit.
+-        context.prec = max(context.prec, amount.adjusted() + 4)
+-        rounded = amount.quantize(CENT, rounding=ROUND_HALF_UP)
++        # Allow all fractional places and a possible carry into a new digit.
++        places = -unit.as_tuple().exponent
++        context.prec = max(context.prec, amount.adjusted() + places + 2)
++        rounded = amount.quantize(unit, rounding=ROUND_HALF_UP)
+     return rounded.copy_abs() if rounded.is_zero() else rounded
+diff --git a/accounts/split.py b/accounts/split.py
+--- a/accounts/split.py
++++ b/accounts/split.py
+@@ -3,16 +3,17 @@
+ from .money import round_money
+ 
+ 
+-def split_bill(total, parts):
++def split_bill(total, parts, currency="EUR"):
+     if isinstance(parts, bool) or not isinstance(parts, int) or parts <= 0:
+         raise ValueError("parts must be a positive integer")
+ 
+-    rounded = round_money(total)
++    rounded = round_money(total, currency)
+     sign = -1 if rounded < 0 else 1
++    _, digits, exponent = rounded.as_tuple()
+     with localcontext() as context:
+-        context.prec = max(context.prec, len(rounded.as_tuple().digits) + 1)
+-        cents = int(rounded.copy_abs().scaleb(2))
+-        share, extra = divmod(cents, parts)
+-        regular = Decimal(sign * share).scaleb(-2)
+-        larger = Decimal(sign * (share + 1)).scaleb(-2)
++        context.prec = max(context.prec, len(digits) + 1)
++        units = int(rounded.copy_abs().scaleb(-exponent))
++        share, extra = divmod(units, parts)
++        regular = Decimal(sign * share).scaleb(exponent)
++        larger = Decimal(sign * (share + 1)).scaleb(exponent)
+     return [larger] * extra + [regular] * (parts - extra)

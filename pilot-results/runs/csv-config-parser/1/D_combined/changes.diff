@@ -1,0 +1,87 @@
+diff --git a/configio/loader.py b/configio/loader.py
+--- a/configio/loader.py
++++ b/configio/loader.py
+@@ -1,5 +1,19 @@
+ from .parser import parse_rows
++
+ 
+ def load_config(text):
+     rows = parse_rows(text)
+-    return {row[0]: row[1] for row in rows[1:]}
++    if not rows or rows[0] != ["key", "value"]:
++        raise ValueError("Expected key,value header")
++
++    config = {}
++    for row in rows[1:]:
++        if len(row) != 2:
++            raise ValueError("Expected exactly two fields per record")
++        key = row[0].strip()
++        if not key:
++            raise ValueError("Empty configuration key")
++        if key in config:
++            raise ValueError(f"Duplicate configuration key: {key!r}")
++        config[key] = row[1]
++    return config
+diff --git a/configio/parser.py b/configio/parser.py
+--- a/configio/parser.py
++++ b/configio/parser.py
+@@ -1,2 +1,41 @@
++import re
++
++
++_QUOTED = re.compile(r'"((?:[^"]|"")*)"')
++_UNQUOTED = re.compile(r'[^",\r\n]*')
++
++
+ def parse_rows(text):
+-    return [line.split(",") for line in text.splitlines() if line]
++    rows = []
++    pos = 1 if text.startswith("\ufeff") else 0
++    while pos < len(text):
++        # Only check for comments and blank lines at a record boundary.
++        if text[pos] == "#":
++            end = text.find("\n", pos)
++            if end == -1:
++                break
++            pos = end + 1
++            continue
++        if text.startswith(("\n", "\r\n"), pos):
++            pos += 2 if text[pos] == "\r" else 1
++            continue
++
++        row = []
++        while True:
++            if text.startswith('"', pos):
++                field = _QUOTED.match(text, pos)
++                if not field:
++                    raise ValueError("Unterminated quoted field")
++                row.append(field.group(1).replace('""', '"'))
++            else:
++                field = _UNQUOTED.match(text, pos)
++                row.append(field.group())
++            pos = field.end()
++            if not text.startswith(",", pos):
++                break
++            pos += 1
++
++        if pos < len(text) and not text.startswith(("\n", "\r\n"), pos):
++            raise ValueError(f"Unexpected character at position {pos}")
++        rows.append(row)
++    return rows
+diff --git a/configio/writer.py b/configio/writer.py
+--- a/configio/writer.py
++++ b/configio/writer.py
+@@ -1,2 +1,12 @@
++def _encode_field(value, *, first=False):
++    text = str(value)
++    if (first and text.startswith("#")) or any(c in text for c in ',"\r\n'):
++        return '"' + text.replace('"', '""') + '"'
++    return text
++
++
+ def dump_config(mapping):
+-    return "key,value\n" + "".join(f"{k},{v}\n" for k, v in mapping.items())
++    lines = ["key,value\n"]
++    for key, value in mapping.items():
++        lines.append(f"{_encode_field(key, first=True)},{_encode_field(value)}\n")
++    return "".join(lines)

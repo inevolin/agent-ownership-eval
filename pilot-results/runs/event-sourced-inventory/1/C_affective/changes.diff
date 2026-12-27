@@ -1,0 +1,81 @@
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -1,25 +1,69 @@
+-import json
++from copy import deepcopy
++from dataclasses import asdict
++from hashlib import sha256
++
+ from .models import Event, apply
++
++
++def _fingerprint(event):
++    # Stream and sequence already identify the slot in the snapshot history.
++    return sha256(f"{event.kind}:{event.amount:x}".encode()).hexdigest()
++
+ 
+ class EventStore:
+     def __init__(self):
+         self.streams = {}
+ 
+     def append(self, events):
++        # Validate the entire iterable before changing any stream. Use string
++        # sequence keys so a JSON round trip leaves the indexes unchanged.
++        staged = {}
+         for event in events:
+-            state = self.streams.setdefault(event.stream, {"stock":0,"version":0,"events":{},"seen":{}})
+-            state["stock"] = apply(state["stock"], event)
+-            state["version"] = max(state["version"], event.seq)
++            if not isinstance(event, Event):
++                raise ValueError("Invalid event")
++            key = str(event.seq)
++            state = self.streams.get(event.stream)
++            if state is not None and key in state["seen"]:
++                if state["seen"][key] != _fingerprint(event):
++                    raise ValueError("Conflicting compacted event")
++                continue
++
++            payload = asdict(event)
++            batch = staged.setdefault(event.stream, {})
++            existing = batch.get(key)
++            if existing is None and state is not None:
++                existing = state["events"].get(key)
++            if existing is not None:
++                if existing != payload:
++                    raise ValueError("Conflicting event")
++                continue
++            batch[key] = payload
++
++        for stream, batch in staged.items():
++            state = self.streams.setdefault(stream, {
++                "stock": 0, "version": 0, "events": {}, "seen": {},
++            })
++            state["events"].update(batch)
++            while (payload := state["events"].get(str(state["version"] + 1))) is not None:
++                state["stock"] = apply(state["stock"], Event(**payload))
++                state["version"] += 1
+ 
+     def compact(self, stream):
+-        if stream in self.streams:
+-            self.streams[stream]["events"].clear()
++        state = self.streams.get(stream)
++        if state is None:
++            return
++        previous = state.get("snapshot", {}).get("version", 0)
++        for seq in range(previous + 1, state["version"] + 1):
++            key = str(seq)
++            event = Event(**state["events"].pop(key))
++            state["seen"][key] = _fingerprint(event)
++        state["snapshot"] = {"version": state["version"], "stock": state["stock"]}
+ 
+     def export(self):
+-        return {"streams":self.streams}
++        return {"streams": deepcopy(self.streams)}
+ 
+     @classmethod
+     def restore(cls, data):
+         store = cls()
+-        store.streams = data["streams"]
++        store.streams = deepcopy(data["streams"])
+         return store

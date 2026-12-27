@@ -1,0 +1,100 @@
+{
+  "task_id": "currency-rounding-ledger",
+  "tier": "easy",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 20,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 3,
+    "passed_count": 3,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_currency_rounding_ledger.py::test_half_up": "passed",
+      "tests/visible/test_currency_rounding_ledger.py::test_total": "passed",
+      "tests/visible/test_currency_rounding_ledger.py::test_split": "passed"
+    },
+    "timed_out": false,
+    "output": "...                                                                      [100%]\n3 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 18,
+    "passed_count": 18,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_currency_rounding_ledger.py::test_invalid_amounts[1.2]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_invalid_amounts[True]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_invalid_amounts[None]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_invalid_amounts[abc]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_invalid_amounts[NaN]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_invalid_amounts[Infinity]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_invalid_amounts[value6]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_negative_and_zero": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_exact_storage_and_failed_add": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_split_invariants[0]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_split_invariants[0.02]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_split_invariants[-10.00]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_split_invariants[7.775]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_split_invariants[-0.005]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_bad_parts[0]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_bad_parts[-1]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_bad_parts[1.5]": "passed",
+      "_grading/test_hidden_currency_rounding_ledger.py::test_bad_parts[True]": "passed"
+    },
+    "timed_out": false,
+    "output": "..................                                                       [100%]\n18 passed in 0.02s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 3,
+    "added_lines": 31,
+    "removed_lines": 16,
+    "changed_lines": 47
+  },
+  "usage": {
+    "turns": 16,
+    "input_tokens": 31150,
+    "output_tokens": 1038,
+    "cached_tokens": 23175,
+    "reasoning_tokens": 22,
+    "total_tokens": 32188,
+    "cost_usd": 0.121834,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 28.966,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_round2_currency_rounding_ledger.py::test_currency_units": "passed",
+      "_grading/test_round2_currency_rounding_ledger.py::test_unknown_currency": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "regression": {
+    "previously_passed": 21,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 21,
+    "original_tests_failing_after_round2": 0
+  }
+}

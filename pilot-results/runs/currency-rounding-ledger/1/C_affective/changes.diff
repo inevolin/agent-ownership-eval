@@ -1,0 +1,88 @@
+diff --git a/accounts/ledger.py b/accounts/ledger.py
+--- a/accounts/ledger.py
++++ b/accounts/ledger.py
+@@ -1,14 +1,26 @@
++from decimal import Decimal, localcontext
++
+ from .money import parse_amount, round_money
++
+ 
+ class Ledger:
+     def __init__(self):
+         self.entries = []
+ 
+     def add(self, value):
+-        self.entries.append(round_money(parse_amount(value)))
++        self.entries.append(parse_amount(value))
+ 
+     def total(self):
+-        return round(sum(self.entries), 2)
++        if not self.entries:
++            return Decimal("0.00")
++
++        # Preserve every digit from the largest place to the smallest,
++        # plus room for carries as entries accumulate.
++        highest = max(entry.adjusted() for entry in self.entries)
++        lowest = min(entry.as_tuple().exponent for entry in self.entries)
++        with localcontext() as ctx:
++            ctx.prec = max(ctx.prec, highest - lowest + 1 + len(str(len(self.entries))))
++            return round_money(sum(self.entries, Decimal(0)))
+ 
+     def export(self):
+-        return str(self.total())
++        return format(self.total(), "f")
+diff --git a/accounts/money.py b/accounts/money.py
+--- a/accounts/money.py
++++ b/accounts/money.py
+@@ -1,5 +1,25 @@
++from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
++
++
++_CENT = Decimal("0.01")
++
++
+ def parse_amount(value):
+-    return float(value)
++    if isinstance(value, bool) or not isinstance(value, (str, int, Decimal)):
++        raise ValueError("Expected a decimal string, integer, or Decimal")
++    try:
++        amount = Decimal(value)
++    except InvalidOperation as exc:
++        raise ValueError("Invalid decimal amount") from exc
++    if not amount.is_finite():
++        raise ValueError("Amount must be finite")
++    return amount
++
+ 
+ def round_money(value):
+-    return round(parse_amount(value), 2)
++    amount = parse_amount(value)
++    with localcontext() as ctx:
++        # Allow two fractional digits and a possible carry into a new digit.
++        ctx.prec = max(ctx.prec, amount.adjusted() + 4)
++        rounded = amount.quantize(_CENT, rounding=ROUND_HALF_UP)
++    return rounded if rounded else Decimal("0.00")
+diff --git a/accounts/split.py b/accounts/split.py
+--- a/accounts/split.py
++++ b/accounts/split.py
+@@ -1,4 +1,19 @@
++from decimal import Decimal, localcontext
++
+ from .money import round_money
+ 
++
+ def split_bill(total, parts):
+-    return [round(round_money(total) / parts, 2)] * parts
++    if isinstance(parts, bool) or not isinstance(parts, int) or parts <= 0:
++        raise ValueError("parts must be a positive integer")
++
++    amount = round_money(total)
++    sign = -1 if amount < 0 else 1
++    with localcontext() as ctx:
++        ctx.prec = max(ctx.prec, len(amount.as_tuple().digits))
++        cents = int(amount.copy_abs().scaleb(2))
++        share, extra = divmod(cents, parts)
++        return [
++            Decimal(sign * (share + (index < extra))).scaleb(-2)
++            for index in range(parts)
++        ]

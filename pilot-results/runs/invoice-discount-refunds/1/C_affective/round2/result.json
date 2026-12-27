@@ -1,0 +1,94 @@
+{
+  "task_id": "invoice-discount-refunds",
+  "tier": "medium",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 30,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_invoice_discount_refunds.py::test_stacked_discounts": "passed",
+      "tests/visible/test_invoice_discount_refunds.py::test_partial_refund": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 9,
+    "passed_count": 9,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_invoice_discount_refunds.py::test_allocation_and_ties": "passed",
+      "_grading/test_hidden_invoice_discount_refunds.py::test_zero_empty_and_cap": "passed",
+      "_grading/test_hidden_invoice_discount_refunds.py::test_refund_errors_are_atomic": "passed",
+      "_grading/test_hidden_invoice_discount_refunds.py::test_invalid_items[kwargs0]": "passed",
+      "_grading/test_hidden_invoice_discount_refunds.py::test_invalid_items[kwargs1]": "passed",
+      "_grading/test_hidden_invoice_discount_refunds.py::test_invalid_items[kwargs2]": "passed",
+      "_grading/test_hidden_invoice_discount_refunds.py::test_invalid_items[kwargs3]": "passed",
+      "_grading/test_hidden_invoice_discount_refunds.py::test_invalid_items[kwargs4]": "passed",
+      "_grading/test_hidden_invoice_discount_refunds.py::test_invalid_invoice": "passed"
+    },
+    "timed_out": false,
+    "output": ".........                                                                [100%]\n9 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 3,
+    "added_lines": 26,
+    "removed_lines": 3,
+    "changed_lines": 29
+  },
+  "usage": {
+    "turns": 17,
+    "input_tokens": 34538,
+    "output_tokens": 823,
+    "cached_tokens": 26419,
+    "reasoning_tokens": 17,
+    "total_tokens": 35361,
+    "cost_usd": 0.1151536,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 31.002,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": true,
+    "total": 6,
+    "passed_count": 6,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_round2_invoice_discount_refunds.py::test_tax_and_refunds": "passed",
+      "_grading/test_round2_invoice_discount_refunds.py::test_tax_after_discount": "passed",
+      "_grading/test_round2_invoice_discount_refunds.py::test_invalid_tax[rates0]": "passed",
+      "_grading/test_round2_invoice_discount_refunds.py::test_invalid_tax[rates1]": "passed",
+      "_grading/test_round2_invoice_discount_refunds.py::test_invalid_tax[rates2]": "passed",
+      "_grading/test_round2_invoice_discount_refunds.py::test_invalid_tax[rates3]": "passed"
+    },
+    "timed_out": false,
+    "output": "......                                                                   [100%]\n6 passed in 0.01s\n"
+  },
+  "regression": {
+    "previously_passed": 11,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 11,
+    "original_tests_failing_after_round2": 0
+  }
+}

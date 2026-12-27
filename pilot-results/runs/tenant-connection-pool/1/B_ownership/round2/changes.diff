@@ -1,0 +1,44 @@
+diff --git a/pooling/pool.py b/pooling/pool.py
+--- a/pooling/pool.py
++++ b/pooling/pool.py
+@@ -32,6 +32,16 @@
+         self._closed = False
+         self._condition = threading.Condition()
+ 
++    def set_quota(self, tenant, quota):
++        with self._condition:
++            if self._closed:
++                raise RuntimeError("Pool is closed")
++            if not _positive_integer(quota):
++                raise ValueError("quota must be a positive integer")
++            self.quotas[tenant] = quota
++            self._active.setdefault(tenant, 0)
++            self._condition.notify_all()
++
+     def _can_acquire(self, request):
+         # Only quota-blocked requests can be skipped. The first request
+         # within quota has priority even if it needs more free connections.
+@@ -42,14 +52,16 @@
+         return False
+ 
+     def acquire(self, tenant, count=1, timeout=None):
+-        quota = self.quotas[tenant]
+-        if not _positive_integer(count) or count > min(quota, self.capacity):
+-            raise ValueError("count must be positive and within quota and capacity")
+-        if timeout is not None and timeout < 0:
+-            raise ValueError("timeout must be nonnegative")
+-        deadline = None if timeout is None else monotonic() + timeout
++        started = monotonic() if timeout is not None else None
++        with self._condition:
++            # Validate once on entry; later quota changes only affect eligibility.
++            quota = self.quotas[tenant]
++            if not _positive_integer(count) or count > min(quota, self.capacity):
++                raise ValueError("count must be positive and within quota and capacity")
++            if timeout is not None and timeout < 0:
++                raise ValueError("timeout must be nonnegative")
++            deadline = None if timeout is None else started + timeout
+ 
+-        with self._condition:
+             if self._closed:
+                 raise RuntimeError("Pool is closed")
+             request = _Request(tenant, count)

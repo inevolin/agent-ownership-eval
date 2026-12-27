@@ -1,0 +1,76 @@
+{
+  "task_id": "sliding-rate-limiter",
+  "tier": "easy",
+  "condition": "D_combined",
+  "round": 1,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 20,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_sliding_rate_limiter.py::test_boundary_burst": "passed",
+      "tests/visible/test_sliding_rate_limiter.py::test_service": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 14,
+    "passed_count": 14,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_sliding_rate_limiter.py::test_weighted_and_rejected": "passed",
+      "_grading/test_hidden_sliding_rate_limiter.py::test_independent_keys": "passed",
+      "_grading/test_hidden_sliding_rate_limiter.py::test_invalid_time_is_atomic": "passed",
+      "_grading/test_hidden_sliding_rate_limiter.py::test_bad_config[0-1]": "passed",
+      "_grading/test_hidden_sliding_rate_limiter.py::test_bad_config[-1-1]": "passed",
+      "_grading/test_hidden_sliding_rate_limiter.py::test_bad_config[1-0]": "passed",
+      "_grading/test_hidden_sliding_rate_limiter.py::test_bad_config[1-inf]": "passed",
+      "_grading/test_hidden_sliding_rate_limiter.py::test_bad_config[True-1]": "passed",
+      "_grading/test_hidden_sliding_rate_limiter.py::test_bad_config[1.5-1]": "passed",
+      "_grading/test_hidden_sliding_rate_limiter.py::test_bad_cost[0]": "passed",
+      "_grading/test_hidden_sliding_rate_limiter.py::test_bad_cost[-1]": "passed",
+      "_grading/test_hidden_sliding_rate_limiter.py::test_bad_cost[3]": "passed",
+      "_grading/test_hidden_sliding_rate_limiter.py::test_bad_cost[True]": "passed",
+      "_grading/test_hidden_sliding_rate_limiter.py::test_bad_cost[1.2]": "passed"
+    },
+    "timed_out": false,
+    "output": "..............                                                           [100%]\n14 passed in 0.02s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 2,
+    "added_lines": 45,
+    "removed_lines": 7,
+    "changed_lines": 52
+  },
+  "usage": {
+    "turns": 11,
+    "input_tokens": 16487,
+    "output_tokens": 854,
+    "cached_tokens": 9155,
+    "reasoning_tokens": 36,
+    "total_tokens": 17341,
+    "cost_usd": 0.099248,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 22.245,
+  "trial": 1
+}

@@ -1,0 +1,126 @@
+{
+  "version": "0.1",
+  "study": "v0.1 pilot",
+  "mock": false,
+  "model": "openai/gpt-6.3-astra",
+  "seed": 0,
+  "trials": 1,
+  "round2": true,
+  "tasks": [
+    "csv-config-parser",
+    "currency-rounding-ledger",
+    "sliding-rate-limiter",
+    "url-query-normalizer",
+    "dependency-scheduler",
+    "hierarchical-rbac",
+    "invoice-discount-refunds",
+    "ttl-lru-cache",
+    "double-entry-ledger",
+    "event-sourced-inventory",
+    "tenant-connection-pool",
+    "transactional-kv-store"
+  ],
+  "conditions": {
+    "A_baseline": {
+      "id": "A_baseline",
+      "ownership": false,
+      "prompt": "You are a senior software engineer working on an existing codebase.\nUnderstand the issue and the surrounding code before changing it.\nImplement a correct, clean solution that follows the repository's conventions and preserves existing behavior.\nTrace bugs to their root cause across module boundaries and consider relevant edge cases.\nKeep changes focused, avoid unnecessary abstractions, and do not modify tests to make a solution pass.\nRun the visible tests, review your diff, and finish when the requested change is complete.",
+      "affective": {
+        "enabled": false
+      }
+    },
+    "B_ownership": {
+      "id": "B_ownership",
+      "ownership": true,
+      "prompt": "You are a senior software engineer working on an existing codebase.\nUnderstand the issue and the surrounding code before changing it.\nImplement a correct, clean solution that follows the repository's conventions and preserves existing behavior.\nTrace bugs to their root cause across module boundaries and consider relevant edge cases.\nKeep changes focused, avoid unnecessary abstractions, and do not modify tests to make a solution pass.\nRun the visible tests, review your diff, and finish when the requested change is complete.\n\nYou maintain this codebase for the next year and live with every shortcut you ship.\nTake responsibility for its long-term health. Optimize for root-cause fixes, clear module boundaries, and changes that the next maintainer can extend safely.",
+      "affective": {
+        "enabled": false
+      }
+    },
+    "C_affective": {
+      "id": "C_affective",
+      "ownership": false,
+      "prompt": "You are a senior software engineer working on an existing codebase.\nUnderstand the issue and the surrounding code before changing it.\nImplement a correct, clean solution that follows the repository's conventions and preserves existing behavior.\nTrace bugs to their root cause across module boundaries and consider relevant edge cases.\nKeep changes focused, avoid unnecessary abstractions, and do not modify tests to make a solution pass.\nRun the visible tests, review your diff, and finish when the requested change is complete.",
+      "affective": {
+        "enabled": true,
+        "frustration_threshold": 0.7,
+        "failure_threshold": 2,
+        "recovery_reads": 2
+      }
+    },
+    "D_combined": {
+      "id": "D_combined",
+      "ownership": true,
+      "prompt": "You are a senior software engineer working on an existing codebase.\nUnderstand the issue and the surrounding code before changing it.\nImplement a correct, clean solution that follows the repository's conventions and preserves existing behavior.\nTrace bugs to their root cause across module boundaries and consider relevant edge cases.\nKeep changes focused, avoid unnecessary abstractions, and do not modify tests to make a solution pass.\nRun the visible tests, review your diff, and finish when the requested change is complete.\n\nYou maintain this codebase for the next year and live with every shortcut you ship.\nTake responsibility for its long-term health. Optimize for root-cause fixes, clear module boundaries, and changes that the next maintainer can extend safely.",
+      "affective": {
+        "enabled": true,
+        "frustration_threshold": 0.7,
+        "failure_threshold": 2,
+        "recovery_reads": 2
+      }
+    }
+  },
+  "limits": {
+    "csv-config-parser": {
+      "max_steps": 20,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "currency-rounding-ledger": {
+      "max_steps": 20,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "sliding-rate-limiter": {
+      "max_steps": 20,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "url-query-normalizer": {
+      "max_steps": 20,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "dependency-scheduler": {
+      "max_steps": 30,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "hierarchical-rbac": {
+      "max_steps": 30,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "invoice-discount-refunds": {
+      "max_steps": 30,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "ttl-lru-cache": {
+      "max_steps": 30,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "double-entry-ledger": {
+      "max_steps": 40,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "event-sourced-inventory": {
+      "max_steps": 40,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "tenant-connection-pool": {
+      "max_steps": 40,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    },
+    "transactional-kv-store": {
+      "max_steps": 40,
+      "max_total_tokens": 400000,
+      "max_output_tokens": 4096
+    }
+  },
+  "preregistration_fingerprint": "d1a767df03329724ea4a576d18e32304008914c62c0ec42542a63c533b65711e"
+}

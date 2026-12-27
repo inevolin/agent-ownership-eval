@@ -1,0 +1,43 @@
+diff --git a/txstore/transaction.py b/txstore/transaction.py
+--- a/txstore/transaction.py
++++ b/txstore/transaction.py
+@@ -9,6 +9,7 @@
+         self._reads = set()
+         self._prefixes = set()
+         self.writes = {}
++        self._savepoints = {}
+         self.status = "active"
+ 
+     def _ensure_active(self):
+@@ -49,6 +50,31 @@
+                         visible[key] = value
+             return sorted(visible.items())
+ 
++    def _check_savepoint_name(self, name):
++        self._ensure_active()
++        if not isinstance(name, str) or not name:
++            raise ValueError("Savepoint names must be nonempty strings")
++
++    def savepoint(self, name):
++        with self.store.lock:
++            self._check_savepoint_name(name)
++            # Replacing a name makes it the newest savepoint in insertion order.
++            self._savepoints.pop(name, None)
++            self._savepoints[name] = self.writes.copy()
++
++    def rollback_to(self, name):
++        with self.store.lock:
++            self._check_savepoint_name(name)
++            # Reads and scans remain dependencies even when writes are undone.
++            self.writes = self._savepoints[name].copy()
++            while next(reversed(self._savepoints)) != name:
++                self._savepoints.popitem()
++
++    def release(self, name):
++        with self.store.lock:
++            self._check_savepoint_name(name)
++            del self._savepoints[name]
++
+     def _validate(self, current):
+         version = self._snapshot.version
+         if current.version == version:

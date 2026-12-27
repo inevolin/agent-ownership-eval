@@ -1,0 +1,22 @@
+diff --git a/pooling/pool.py b/pooling/pool.py
+--- a/pooling/pool.py
++++ b/pooling/pool.py
+@@ -24,6 +24,18 @@
+         self._closed = False
+         # Unique tickets preserve FIFO order even for identical requests.
+         self._waiting = {}
++
++    def set_quota(self, tenant, quota):
++        with self._condition:
++            if self._closed:
++                raise RuntimeError("Pool is closed")
++            if not _positive_integer(quota):
++                raise ValueError("Quota must be a positive integer")
++
++            self.quotas[tenant] = quota
++            self._active.setdefault(tenant, 0)
++            # Queued requests retain their place and recheck the live quota.
++            self._condition.notify_all()
+ 
+     def _next_ticket(self):
+         # Only quota-blocked requests can be skipped. Check global capacity

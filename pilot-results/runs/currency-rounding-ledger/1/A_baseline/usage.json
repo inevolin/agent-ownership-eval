@@ -1,0 +1,158 @@
+{
+  "calls": [
+    {
+      "label": "currency-rounding-ledger/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 612,
+      "output_tokens": 14,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 626,
+      "cost_usd": "0.005456",
+      "estimated_usage": false
+    },
+    {
+      "label": "currency-rounding-ledger/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 674,
+      "output_tokens": 21,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 695,
+      "cost_usd": "0.006232",
+      "estimated_usage": false
+    },
+    {
+      "label": "currency-rounding-ledger/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 731,
+      "output_tokens": 21,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 752,
+      "cost_usd": "0.006688",
+      "estimated_usage": false
+    },
+    {
+      "label": "currency-rounding-ledger/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 831,
+      "output_tokens": 21,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 852,
+      "cost_usd": "0.007488",
+      "estimated_usage": false
+    },
+    {
+      "label": "currency-rounding-ledger/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 894,
+      "output_tokens": 27,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 921,
+      "cost_usd": "0.008232",
+      "estimated_usage": false
+    },
+    {
+      "label": "currency-rounding-ledger/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1052,
+      "output_tokens": 19,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1071,
+      "cost_usd": "0.009176",
+      "estimated_usage": false
+    },
+    {
+      "label": "currency-rounding-ledger/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1309,
+      "output_tokens": 304,
+      "cached_tokens": 0,
+      "reasoning_tokens": 31,
+      "cache_write_tokens": 1172,
+      "total_tokens": 1613,
+      "cost_usd": "0.024976",
+      "estimated_usage": false
+    },
+    {
+      "label": "currency-rounding-ledger/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1626,
+      "output_tokens": 234,
+      "cached_tokens": 1172,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 317,
+      "total_tokens": 1860,
+      "cost_usd": "0.0140948",
+      "estimated_usage": false
+    },
+    {
+      "label": "currency-rounding-ledger/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1873,
+      "output_tokens": 211,
+      "cached_tokens": 1489,
+      "reasoning_tokens": 10,
+      "cache_write_tokens": 247,
+      "total_tokens": 2084,
+      "cost_usd": "0.0126016",
+      "estimated_usage": false
+    },
+    {
+      "label": "currency-rounding-ledger/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2097,
+      "output_tokens": 14,
+      "cached_tokens": 1736,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 224,
+      "total_tokens": 2111,
+      "cost_usd": "0.0045904",
+      "estimated_usage": false
+    },
+    {
+      "label": "currency-rounding-ledger/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2174,
+      "output_tokens": 23,
+      "cached_tokens": 1960,
+      "reasoning_tokens": 7,
+      "cache_write_tokens": 77,
+      "total_tokens": 2197,
+      "cost_usd": "0.003570",
+      "estimated_usage": false
+    },
+    {
+      "label": "currency-rounding-ledger/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2991,
+      "output_tokens": 85,
+      "cached_tokens": 2037,
+      "reasoning_tokens": 6,
+      "cache_write_tokens": 817,
+      "total_tokens": 3076,
+      "cost_usd": "0.0134808",
+      "estimated_usage": false
+    }
+  ],
+  "total": {
+    "turns": 12,
+    "input_tokens": 16864,
+    "output_tokens": 994,
+    "cached_tokens": 8394,
+    "reasoning_tokens": 54,
+    "total_tokens": 17858,
+    "cost_usd": 0.1165856,
+    "uncertain_usage": false
+  }
+}

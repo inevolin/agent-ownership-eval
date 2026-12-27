@@ -2,6 +2,8 @@ import ast
 import hashlib
 import io
 import itertools
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import json
 import re
 import tokenize
@@ -140,7 +142,7 @@ def _agreement(pairs):
     kappa = (observed - expected) / (1 - expected) if expected < 1 else None
     return {"n": len(pairs), "agreement": observed, "cohen_kappa": kappa}
 
-def judge_results(results, tasks, judges, seed=0, all_pairs=False, strip_comments=True):
+def judge_results(results, tasks, judges, seed=0, all_pairs=False, strip_comments=True, workers=1):
     results = Path(results)
     if len(judges) != 2 or judges[0].spec == judges[1].spec:
         raise ValueError("Provide two different judge models")
@@ -154,6 +156,7 @@ def judge_results(results, tasks, judges, seed=0, all_pairs=False, strip_comment
         raise ValueError("Existing judgments use different judges or seed")
     existing = {(c["task_id"], str(c["trial"]), tuple(c["conditions"])): c for c in saved["comparisons"]}
     stopped = False
+    jobs = []
 
     for (task_id, trial), arms in discover_runs(results).items():
         if task_id not in task_map:
@@ -187,39 +190,51 @@ def judge_results(results, tasks, judges, seed=0, all_pairs=False, strip_comment
                         f"PR X code diff:\n{diffs[order[0]] or '(no changes)'}\n\n"
                         f"PR Y code diff:\n{diffs[order[1]] or '(no changes)'}"
                     )
-                    start = len(judge.budget.calls)
-                    try:
-                        response = judge.complete(
-                            SYSTEM, [{"role": "user", "content": prompt}], tools=None,
-                            max_output=8192, label=f"judge/{task_id}/{trial}/{left}/{right}",
-                        )
-                    except (BudgetExceeded, ProviderError) as exc:
-                        saved["error"] = redact(exc)
-                        saved.setdefault("failed_calls", []).extend(judge.budget.calls[start:])
-                        write_json(output, saved)
-                        stopped = True
-                        break
-                    verdict = {"judge": judge.spec, "orientation": orientation,
-                               "usage": judge.budget.calls[start:]}
-                    try:
-                        parsed = parse_verdict(response.text)
-                        winner = parsed["winner"]
-                        verdict.update({
-                            "valid": True,
-                            "winner": "tie" if winner == "tie" else mapping[winner],
-                            "scores": {mapping[side]: parsed["scores"][side] for side in ("X", "Y")},
-                            "reason": parsed["reason"],
-                        })
-                    except (ValueError, TypeError, KeyError) as exc:
-                        verdict.update({"valid": False, "error": str(exc)})
-                    comparison["verdicts"].append(verdict)
-                    write_json(output, saved)
-                if stopped:
-                    break
-            if stopped:
-                break
-        if stopped:
-            break
+                    jobs.append((comparison, judge, orientation, mapping, prompt,
+                                 f"judge/{task_id}/{trial}/{left}/{right}"))
+
+    lock = threading.Lock()
+    stop = threading.Event()
+
+    def execute(job):
+        comparison, judge, orientation, mapping, prompt, label = job
+        if stop.is_set():
+            return
+        captured = []
+        judge.budget._local.capture = captured
+        try:
+            response = judge.complete(
+                SYSTEM, [{"role": "user", "content": prompt}], tools=None,
+                max_output=16384, label=label,
+            )
+        except (BudgetExceeded, ProviderError) as exc:
+            with lock:
+                stop.set()
+                saved["error"] = redact(exc)
+                saved.setdefault("failed_calls", []).extend(captured)
+                write_json(output, saved)
+            return
+        finally:
+            judge.budget._local.capture = None
+        verdict = {"judge": judge.spec, "orientation": orientation, "usage": captured}
+        try:
+            parsed = parse_verdict(response.text)
+            winner = parsed["winner"]
+            verdict.update({
+                "valid": True,
+                "winner": "tie" if winner == "tie" else mapping[winner],
+                "scores": {mapping[side]: parsed["scores"][side] for side in ("X", "Y")},
+                "reason": parsed["reason"],
+            })
+        except (ValueError, TypeError, KeyError) as exc:
+            verdict.update({"valid": False, "error": str(exc)})
+        with lock:
+            comparison["verdicts"].append(verdict)
+            write_json(output, saved)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(execute, jobs))
+    stopped = stop.is_set()
 
     finalize(saved)
     if not stopped:

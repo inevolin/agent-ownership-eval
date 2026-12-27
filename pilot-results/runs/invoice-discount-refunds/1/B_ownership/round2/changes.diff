@@ -1,0 +1,65 @@
+diff --git a/billing/__init__.py b/billing/__init__.py
+--- a/billing/__init__.py
++++ b/billing/__init__.py
+@@ -0,0 +1,5 @@
++from .invoice import Invoice
++from .models import Item
++from .refunds import RefundBook
++
++__all__ = ["Invoice", "Item", "RefundBook"]
+diff --git a/billing/invoice.py b/billing/invoice.py
+--- a/billing/invoice.py
++++ b/billing/invoice.py
+@@ -1,9 +1,11 @@
++from collections.abc import Mapping
++
+ from .discounts import allocate
+ from .models import check_int, percent
+ 
+ 
+ class Invoice:
+-    def __init__(self, items, order_discount=0, coupon=0):
++    def __init__(self, items, order_discount=0, coupon=0, *, tax_rates=None):
+         check_int(order_discount, 0, 100)
+         check_int(coupon)
+         self.items = {}
+@@ -18,6 +20,16 @@
+         self._apply_discount(percent(self.total, order_discount))
+         self._apply_discount(min(coupon, self.total))
+ 
++        self.tax = dict.fromkeys(self.net, 0)
++        if tax_rates is not None:
++            if not isinstance(tax_rates, Mapping):
++                raise ValueError("Tax rates must be a mapping")
++            for sku, rate in tax_rates.items():
++                if sku not in self.net:
++                    raise ValueError("Unknown SKU")
++                check_int(rate, 0, 100)
++                self.tax[sku] = percent(self.net[sku], rate)
++
+     def _apply_discount(self, amount):
+         if not amount:
+             return
+@@ -28,3 +40,7 @@
+     @property
+     def total(self):
+         return sum(self.net.values())
++
++    @property
++    def grand_total(self):
++        return self.total + sum(self.tax.values())
+diff --git a/billing/refunds.py b/billing/refunds.py
+--- a/billing/refunds.py
++++ b/billing/refunds.py
+@@ -17,7 +17,9 @@
+         if after > units:
+             raise ValueError("Refund exceeds remaining units")
+ 
+-        net = self.invoice.net[sku]
+-        amount = (net * after // units) - (net * before // units)
++        def increment(total):
++            return (total * after // units) - (total * before // units)
++
++        amount = increment(self.invoice.net[sku]) + increment(self.invoice.tax[sku])
+         self.refunded[sku] = after
+         return amount

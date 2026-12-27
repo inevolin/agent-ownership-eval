@@ -1,0 +1,117 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -10,4 +10,5 @@
+         state = self.store.streams.get(stream)
+         if state is None:
+             return 0
+-        return sum(1 for seq in state["events"] if int(seq) > state["version"])
++        # Every sequence is either retained or compacted, never both.
++        return len(state["events"]) + len(state["seen"]) - state["version"]
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -12,7 +12,7 @@
+             raise ValueError("Invalid stream")
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+             raise ValueError("Invalid sequence")
+-        if self.kind not in ("add", "remove", "reset"):
++        if not isinstance(self.kind, str) or self.kind not in ("add", "remove", "reset"):
+             raise ValueError("Invalid event kind")
+         minimum = 0 if self.kind == "reset" else 1
+         if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -1,25 +1,83 @@
+-import json
++from hashlib import sha256
++
+ from .models import Event, apply
++
++
++def _fingerprint(event):
++    # Stream and sequence are already encoded by the lookup keys.
++    return sha256(f"{event.kind}:{event.amount:x}".encode()).hexdigest()
++
+ 
+ class EventStore:
+     def __init__(self):
+         self.streams = {}
+ 
+     def append(self, events):
++        # Validate the entire iterable before changing any stream.
++        batch = {}
+         for event in events:
+-            state = self.streams.setdefault(event.stream, {"stock":0,"version":0,"events":{},"seen":{}})
+-            state["stock"] = apply(state["stock"], event)
+-            state["version"] = max(state["version"], event.seq)
++            if not isinstance(event, Event):
++                raise ValueError("Expected an Event")
++            state = self.streams.get(event.stream)
++            if state is not None and event.seq in state["seen"]:
++                if state["seen"][event.seq] != _fingerprint(event):
++                    raise ValueError("Conflicting compacted event")
++                continue
++
++            staged = batch.setdefault(event.stream, {})
++            existing = staged.get(event.seq)
++            if existing is None and state is not None:
++                existing = state["events"].get(event.seq)
++            if existing is None:
++                staged[event.seq] = event
++            elif existing != event:
++                raise ValueError("Conflicting event")
++
++        for stream, staged in batch.items():
++            state = self.streams.setdefault(stream, {
++                "stock": 0, "version": 0, "events": {}, "seen": {}
++            })
++            state["events"].update(staged)
++            seq = state["version"] + 1
++            while seq in state["events"]:
++                state["stock"] = apply(state["stock"], state["events"][seq])
++                state["version"] = seq
++                seq += 1
+ 
+     def compact(self, stream):
+-        if stream in self.streams:
+-            self.streams[stream]["events"].clear()
++        state = self.streams.get(stream)
++        if state is None:
++            return
++        # Stock and version already snapshot exactly the contiguous prefix.
++        for seq in list(state["events"]):
++            if seq <= state["version"]:
++                state["seen"][seq] = _fingerprint(state["events"].pop(seq))
+ 
+     def export(self):
+-        return {"streams":self.streams}
++        streams = {}
++        for stream, state in self.streams.items():
++            streams[stream] = {
++                "stock": state["stock"],
++                "version": state["version"],
++                "events": {
++                    str(seq): {"kind": event.kind, "amount": event.amount}
++                    for seq, event in state["events"].items()
++                },
++                "seen": {str(seq): digest for seq, digest in state["seen"].items()},
++            }
++        return {"streams": streams}
+ 
+     @classmethod
+     def restore(cls, data):
+         store = cls()
+-        store.streams = data["streams"]
++        for stream, state in data["streams"].items():
++            store.streams[stream] = {
++                "stock": state["stock"],
++                "version": state["version"],
++                "events": {
++                    int(seq): Event(stream, int(seq), payload["kind"], payload["amount"])
++                    for seq, payload in state["events"].items()
++                },
++                "seen": {int(seq): digest for seq, digest in state["seen"].items()},
++            }
+         return store

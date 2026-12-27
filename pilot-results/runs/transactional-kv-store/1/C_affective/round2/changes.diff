@@ -1,0 +1,54 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -9,5 +9,7 @@
+ - Read-only transactions follow the same conflict rules. Writing a value equal to the existing value still counts as a write. Deleting a missing key counts as a write.
+ - A failed commit aborts the transaction and changes nothing. Transaction.rollback() aborts an active transaction. Calling rollback on an already rolled-back or aborted transaction is harmless.
+ - Any other operation on a finished transaction raises RuntimeError.
++- Transaction.savepoint(name) saves local writes. Reusing a name replaces it as the newest savepoint. Transaction.rollback_to(name) restores those writes and discards newer savepoints, keeping the named one. The snapshot, reads, and scans are unchanged.
++- Transaction.release(name) removes only that savepoint without changing local writes. Names must be nonempty strings (otherwise ValueError). Rolling back to or releasing an unknown name raises KeyError.
+ - Store.transaction() is a context manager that commits on normal exit and rolls back on exception.
+ - Store must be thread-safe, and concurrent commits must preserve serializability. Values are immutable strings, numbers, booleans, or None.
+diff --git a/txstore/transaction.py b/txstore/transaction.py
+--- a/txstore/transaction.py
++++ b/txstore/transaction.py
+@@ -12,6 +12,7 @@
+         self._reads = set()
+         self._prefixes = set()
+         self.writes = {}
++        self._savepoints = {}
+         self.status = "active"
+ 
+     def _check_active(self):
+@@ -39,6 +40,31 @@
+ 
+     def delete(self, key):
+         self.set(key, DELETED)
++
++    def _check_savepoint_name(self, name):
++        self._check_active()
++        if not isinstance(name, str) or not name:
++            raise ValueError("Savepoint names must be nonempty strings")
++
++    def savepoint(self, name):
++        with self.store.lock:
++            self._check_savepoint_name(name)
++            # Reinserting a name makes its replacement the newest savepoint.
++            self._savepoints.pop(name, None)
++            self._savepoints[name] = self.writes.copy()
++
++    def rollback_to(self, name):
++        with self.store.lock:
++            self._check_savepoint_name(name)
++            # Restore only writes; reads and scans still constrain commit.
++            self.writes = self._savepoints[name].copy()
++            while next(reversed(self._savepoints)) != name:
++                self._savepoints.popitem()
++
++    def release(self, name):
++        with self.store.lock:
++            self._check_savepoint_name(name)
++            del self._savepoints[name]
+ 
+     def _apply_writes(self, data):
+         for key, value in self.writes.items():

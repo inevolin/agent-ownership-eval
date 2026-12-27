@@ -1,0 +1,47 @@
+diff --git a/configio/loader.py b/configio/loader.py
+--- a/configio/loader.py
++++ b/configio/loader.py
+@@ -1,7 +1,35 @@
++import json
++import re
++
+ from .parser import parse_rows
+ 
+ 
+-def load_config(text):
++def _reject_json_constant(token):
++    # json.loads otherwise accepts NaN and infinities, which aren't JSON.
++    raise ValueError(f"Invalid JSON constant: {token}")
++
++
++def _convert(value, kind):
++    if kind == "str":
++        return value
++    if kind == "int" and re.fullmatch(r"[+-]?[0-9]+", value):
++        return int(value)
++    if kind == "bool" and value in ("true", "false"):
++        return value == "true"
++    if kind == "list":
++        parsed = json.loads(value, parse_constant=_reject_json_constant)
++        if isinstance(parsed, list):
++            return parsed
++    raise ValueError(f"Expected a valid {kind} value")
++
++
++def load_config(text, schema=None):
++    if schema is None:
++        schema = {}
++    for key, kind in schema.items():
++        if kind not in ("str", "int", "bool", "list"):
++            raise ValueError(f"Unknown schema type for {key!r}: {kind!r}")
++
+     rows = parse_rows(text)
+     if not rows or rows[0] != ["key", "value"]:
+         raise ValueError("Expected key,value header")
+@@ -15,5 +43,5 @@
+             raise ValueError("Empty configuration key")
+         if key in config:
+             raise ValueError(f"Duplicate configuration key: {key!r}")
+-        config[key] = row[1]
++        config[key] = _convert(row[1], schema.get(key, "str"))
+     return config

@@ -1,0 +1,112 @@
+diff --git a/pooling/pool.py b/pooling/pool.py
+--- a/pooling/pool.py
++++ b/pooling/pool.py
+@@ -1,35 +1,92 @@
+ import threading
++from dataclasses import dataclass
++from time import monotonic
++
+ from .lease import Lease
++
++
++def _positive_integer(value):
++    return isinstance(value, int) and not isinstance(value, bool) and value > 0
++
++
++@dataclass(eq=False)
++class _Request:
++    tenant: str
++    count: int
++
+ 
+ class Pool:
+     def __init__(self, capacity, quotas):
++        if not _positive_integer(capacity):
++            raise ValueError("Capacity must be a positive integer")
+         self.capacity = capacity
+         self.quotas = dict(quotas)
++        if not all(_positive_integer(limit) for limit in self.quotas.values()):
++            raise ValueError("Quotas must be positive integers")
+         self._free = list(range(capacity))
+-        self._active = {tenant:0 for tenant in quotas}
+-        self._lock = threading.Lock()
++        self._active = {tenant: 0 for tenant in self.quotas}
++        self._condition = threading.Condition()
++        self._waiting = []
++        self._closed = False
++
++    def _can_acquire(self, request):
++        # Only quota-blocked requests can be skipped. The first eligible
++        # request keeps its place even if it needs more free connections.
++        for pending in self._waiting:
++            tenant = pending.tenant
++            if self._active[tenant] + pending.count <= self.quotas[tenant]:
++                return pending is request and pending.count <= len(self._free)
++        return False
+ 
+     def acquire(self, tenant, count=1, timeout=None):
+-        if tenant not in self.quotas:
+-            raise KeyError(tenant)
+-        taken = []
+-        with self._lock:
+-            for _ in range(count):
+-                if not self._free or self._active[tenant] >= self.quotas[tenant]:
+-                    raise TimeoutError("Connection request timed out")
+-                taken.append(self._free.pop(0))
+-                self._active[tenant] += 1
+-        return Lease(self, tenant, taken)
++        quota = self.quotas[tenant]
++        if not _positive_integer(count) or count > min(quota, self.capacity):
++            raise ValueError("Invalid connection count")
++        if timeout is not None and timeout < 0:
++            raise ValueError("Timeout must be non-negative")
++        deadline = None if timeout is None else monotonic() + timeout
++        request = _Request(tenant, count)
++        with self._condition:
++            if self._closed:
++                raise RuntimeError("Pool is closed")
++            self._waiting.append(request)
++            try:
++                while not self._can_acquire(request):
++                    remaining = None if deadline is None else deadline - monotonic()
++                    if remaining is not None and remaining <= 0:
++                        raise TimeoutError("Connection request timed out")
++                    self._condition.wait(remaining)
++                    if self._closed:
++                        raise RuntimeError("Pool is closed")
++                    if deadline is not None and monotonic() >= deadline:
++                        raise TimeoutError("Connection request timed out")
++
++                lease = Lease(self, tenant, self._free[:count])
++                del self._free[:count]
++                self._active[tenant] += count
++                return lease
++            finally:
++                self._waiting.remove(request)
++                self._condition.notify_all()
+ 
+     def _release(self, lease):
+-        with self._lock:
++        with self._condition:
++            if lease.released:
++                return
+             self._free.extend(lease.connections)
+             self._active[lease.tenant] -= len(lease.connections)
+             lease.released = True
++            self._condition.notify_all()
+ 
+     def close(self):
+-        pass
++        with self._condition:
++            self._closed = True
++            self._condition.notify_all()
+ 
+     def stats(self):
+-        with self._lock:
+-            return {"available":len(self._free),"active":dict(self._active),"waiting":0}
++        with self._condition:
++            return {
++                "available": len(self._free),
++                "active": dict(self._active),
++                "waiting": len(self._waiting),
++            }

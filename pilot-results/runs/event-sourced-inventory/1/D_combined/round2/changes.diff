@@ -1,0 +1,202 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -6,6 +6,9 @@
+         state = self.store.streams.get(stream)
+         return 0 if state is None else state["stock"]
+ 
++    def stock_at(self, stream, seq):
++        return self.store.stock_at(stream, seq)
++
+     def pending(self, stream):
+         state = self.store.streams.get(stream)
+         if state is None:
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -1,4 +1,6 @@
+ from dataclasses import dataclass
++from typing import Optional
++
+ 
+ @dataclass(frozen=True)
+ class Event:
+@@ -6,24 +8,34 @@
+     seq: int
+     kind: str
+     amount: int
++    target: Optional[int] = None
+ 
+     def __post_init__(self):
+         if not isinstance(self.stream, str) or not self.stream:
+             raise ValueError("Invalid stream")
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+             raise ValueError("Invalid sequence")
+-        if self.kind not in ("add", "remove", "reset"):
++        if self.kind not in ("add", "remove", "reset", "correct"):
+             raise ValueError("Invalid event kind")
+-        minimum = 0 if self.kind == "reset" else 1
++        if self.kind == "correct":
++            if (isinstance(self.target, bool) or not isinstance(self.target, int)
++                    or not 1 <= self.target < self.seq):
++                raise ValueError("Invalid correction target")
++        elif self.target is not None:
++            raise ValueError("Unexpected target")
++        # A zero correction is only valid for a reset, checked once the gap closes.
++        minimum = 0 if self.kind in ("reset", "correct") else 1
+         if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
+             raise ValueError("Invalid amount")
+ 
+-def apply(stock, event):
++
++def apply(stock, event, amount=None):
++    if amount is None:
++        amount = event.amount
+     if event.kind == "add":
+-        return stock + event.amount
++        return stock + amount
+     if event.kind == "remove":
+-        return max(0, stock - event.amount)
+-    return stock_reset(event)
+-
+-def stock_reset(event):
+-    return event.amount
++        return max(0, stock - amount)
++    if event.kind == "reset":
++        return amount
++    raise ValueError("Corrections require replay")
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -1,12 +1,39 @@
++from collections import ChainMap
+ from dataclasses import asdict
+-from hashlib import sha256
++from typing import NamedTuple, Optional
+ 
+ from .models import Event, apply
+ 
+ 
+-def _fingerprint(event):
+-    # Stream and sequence are already part of the lookup key.
+-    return sha256(f"{event.kind}:{event.amount:x}".encode()).hexdigest()
++class _Operation(NamedTuple):
++    # Stream and sequence are already in the index. Keep original values for
++    # both exact duplicate checks and replay before or after a correction.
++    kind: str
++    amount: int
++    target: Optional[int]
++
++    @classmethod
++    def from_event(cls, event):
++        return cls(event.kind, event.amount, event.target)
++
++
++def _replay(history, version):
++    # Resolve replacements first: a later correction supersedes an earlier one.
++    replacements = {}
++    for seq in range(1, version + 1):
++        event = history[seq]
++        if event.kind == "correct":
++            original = history[event.target]
++            if original.kind == "correct" or (event.amount == 0 and original.kind != "reset"):
++                raise ValueError("Invalid correction")
++            replacements[event.target] = event.amount
++
++    stock = 0
++    for seq in range(1, version + 1):
++        event = history[seq]
++        if event.kind != "correct":
++            stock = apply(stock, event, replacements.get(seq))
++    return stock
+ 
+ 
+ class EventStore:
+@@ -22,7 +49,7 @@
+             stream, seq = event.stream, event.seq
+             state = self.streams.get(stream)
+             if state is not None and seq in state["seen"]:
+-                if state["seen"][seq] != _fingerprint(event):
++                if state["seen"][seq] != _Operation.from_event(event):
+                     raise ValueError("Conflicting compacted event")
+                 continue
+ 
+@@ -35,17 +62,42 @@
+             elif existing != event:
+                 raise ValueError("Conflicting event")
+ 
++        # Closing a gap can expose an invalid correction already in the store.
++        # Preview every affected stream before committing any of them.
++        snapshots = {}
+         for stream, batch in staged.items():
+-            state = self.streams.setdefault(stream, {
+-                "stock": 0, "version": 0, "events": {}, "seen": {},
+-            })
++            state = self.streams.get(stream, {})
++            history = ChainMap(batch, state.get("events", {}), state.get("seen", {}))
++            stock = state.get("stock", 0)
++            version = state.get("version", 0)
++            needs_replay = False
++            while version + 1 in history:
++                version += 1
++                event = history[version]
++                if event.kind == "correct":
++                    needs_replay = True
++                elif not needs_replay:
++                    stock = apply(stock, event)
++            if needs_replay:
++                stock = _replay(history, version)
++            snapshots[stream] = stock, version
++
++        for stream, batch in staged.items():
++            state = self.streams.setdefault(stream, {"events": {}, "seen": {}})
+             state["events"].update(batch)
+-            # Version is the last applied sequence, not the highest received.
+-            seq = state["version"] + 1
+-            while seq in state["events"]:
+-                state["stock"] = apply(state["stock"], state["events"][seq])
+-                state["version"] = seq
+-                seq += 1
++            state["stock"], state["version"] = snapshots[stream]
++
++    def stock_at(self, stream, seq):
++        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
++            raise ValueError("Invalid sequence")
++        if seq == 0:
++            return 0
++        state = self.streams.get(stream)
++        if state is None or seq > state["version"]:
++            raise ValueError("Sequence beyond applied prefix")
++        if seq == state["version"]:
++            return state["stock"]
++        return _replay(ChainMap(state["seen"], state["events"]), seq)
+ 
+     def compact(self, stream):
+         state = self.streams.get(stream)
+@@ -53,8 +105,7 @@
+             return
+         # Stock and version already form the live snapshot of the prefix.
+         for seq in range(len(state["seen"]) + 1, state["version"] + 1):
+-            state["seen"][seq] = _fingerprint(state["events"][seq])
+-            del state["events"][seq]
++            state["seen"][seq] = _Operation.from_event(state["events"].pop(seq))
+ 
+     def export(self):
+         streams = {}
+@@ -63,7 +114,7 @@
+                 "stock": state["stock"],
+                 "version": state["version"],
+                 "events": {str(seq): asdict(event) for seq, event in state["events"].items()},
+-                "seen": {str(seq): digest for seq, digest in state["seen"].items()},
++                "seen": {str(seq): list(op) for seq, op in state["seen"].items()},
+             }
+         return {"streams": streams}
+ 
+@@ -75,6 +126,6 @@
+                 "stock": state["stock"],
+                 "version": state["version"],
+                 "events": {int(seq): Event(**event) for seq, event in state["events"].items()},
+-                "seen": {int(seq): digest for seq, digest in state["seen"].items()},
++                "seen": {int(seq): _Operation(*op) for seq, op in state["seen"].items()},
+             }
+         return store

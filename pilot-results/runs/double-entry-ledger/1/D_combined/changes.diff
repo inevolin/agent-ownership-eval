@@ -1,0 +1,92 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -1,33 +1,72 @@
+-from .models import validate_amount, copy_entry
++from threading import Lock
++
++from .models import copy_entry, validate_amount
+ from .storage import Storage
++
+ 
+ class Ledger:
+     def __init__(self):
+         self._store = Storage()
++        self._lock = Lock()
+ 
+     def open(self, account, initial=0):
+-        self._store.balances[account] = initial
+-        self._store.append([(account, initial), (None, -initial)])
++        validate_amount(initial, allow_zero=True)
++        with self._lock:
++            if account is None or account in self._store.balances:
++                raise ValueError("Reserved or duplicate account")
++            self._store.balances[account] = initial
++            self._store.append([(account, initial), (None, -initial)])
+ 
+     def transfer(self, source, target, amount, key):
+-        validate_amount(amount)
+-        if self._store.balances[source] < amount:
+-            raise ValueError("Insufficient funds")
+-        self._store.balances[source] -= amount
+-        self._store.balances[target] += amount
+-        return self._store.append([(source, -amount), (target, amount)])
++        return self._apply("transfer", ((source, target, amount),), key)
+ 
+     def batch(self, transfers, key):
+-        result = None
+-        for source, target, amount in transfers:
+-            result = self.transfer(source, target, amount, key)
+-        return result
++        payload = tuple((source, target, amount) for source, target, amount in transfers)
++        if not payload:
++            raise ValueError("Empty batch")
++        return self._apply("batch", payload, key)
++
++    def _apply(self, operation, payload, key):
++        store = self._store
++        with self._lock:
++            previous = store.requests.get(key)
++            if previous is not None:
++                request, entry_id = previous
++                if request != (operation, payload):
++                    raise ValueError("Idempotency key reused for a different request")
++                # Equality alone would allow True or 1.0 to replay an amount of 1.
++                for _, _, amount in payload:
++                    validate_amount(amount)
++                return entry_id
++
++            # Stage only touched balances so later transfers see earlier credits.
++            pending = {}
++            postings = []
++            for source, target, amount in payload:
++                validate_amount(amount)
++                if source == target:
++                    raise ValueError("Source and target must differ")
++                available = pending.get(source, store.balances[source])
++                received = pending.get(target, store.balances[target])
++                if available < amount:
++                    raise ValueError("Insufficient funds")
++                pending[source] = available - amount
++                pending[target] = received + amount
++                postings.extend([(source, -amount), (target, amount)])
++
++            store.balances.update(pending)
++            entry_id = store.append(postings)
++            store.requests[key] = ((operation, payload), entry_id)
++            return entry_id
+ 
+     def balance(self, account):
+-        return self._store.balances[account]
++        with self._lock:
++            return self._store.balances[account]
+ 
+     def snapshot(self):
+-        return dict(self._store.balances)
++        with self._lock:
++            return dict(self._store.balances)
+ 
+     def journal(self):
+-        return [copy_entry(entry) for entry in self._store.entries]
++        with self._lock:
++            return [copy_entry(entry) for entry in self._store.entries]

@@ -1,13 +1,88 @@
-# Does ownership make coding agents write better code?
+# Do coding agents write better code when they own the codebase?
 
-![Hero chart: live results not measured](docs/hero-placeholder.svg)
+![v0.1 pilot results across four arms](figures/hero_ownership_eval.png)
 
-**v0.1 pilot. Live results: not measured.**
+**v0.1 pilot:** All four arms passed every Round 1 and Round 2 test suite. The treatments did not improve measured correctness on these 12 tasks.
 
 - Same model, same tools, same limits in all four arms.
 - Round 1 solves the task. Round 2 gives the resulting code to a fresh baseline agent.
 - Test results come first. Blind model judgments come second.
 - Live runs require an explicit flag and a spending cap.
+
+## Models and cost
+
+- Base coding agent in all four arms and both rounds: `openai/gpt-6.3-astra`.
+- Blind judges: `openai/gpt-6.3-astra` and `gemini/gemini-4-hydrogen`.
+- Total recorded API spend: **USD 14.36**, under an approved cap of USD 50 and an enforced cap of USD 49.
+- Coding agents: USD 10.61. Judges: USD 3.75.
+- Coding cost includes USD 0.12 for four interrupted runs that were restarted after a usage-logging fix. Judge cost includes three invalid Gemini responses that were retried.
+
+Costs are calculated from provider-reported token usage and the [price table](harness/pricing.yaml).
+
+## Round 1: four-arm ablation
+
+Each arm ran once on each of 12 tasks.
+
+| Arm | Visible tests | Hidden tests | Total tokens | Turns | Mean changed lines | Anti-cheat flags |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A_baseline | 12/12 | 12/12 | 239,328 | 142 | 60.3 | 0 |
+| B_ownership | 12/12 | 12/12 | 245,698 | 141 | 60.8 | 0 |
+| C_affective | 12/12 | 12/12 | 241,917 | 141 | 57.2 | 0 |
+| D_combined | 12/12 | 12/12 | 277,278 | 148 | 59.3 | 0 |
+
+## Round 2: inherited code
+
+A fresh baseline agent implemented a follow-up requirement on the code produced by each Round 1 run.
+
+| Arm | Round 2 hidden tests | Regressed Round 1 tests | Total tokens | Turns | Cost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A_baseline | 12/12 | 0/133 | 391,547 | 175 | USD 1.36 |
+| B_ownership | 12/12 | 0/133 | 432,407 | 182 | USD 1.44 |
+| C_affective | 12/12 | 0/133 | 352,178 | 167 | USD 1.28 |
+| D_combined | 12/12 | 0/133 | 328,586 | 160 | USD 1.25 |
+
+## Blind PR judgments
+
+Each treatment was compared with baseline. Two judges reviewed each pair in both orders.
+Each judge contributes one consensus verdict per pair.
+
+| Arm | Verdicts | Wins | Losses | Ties | Inconsistent |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A_baseline | 72 | 14 (19.4%) | 9 (12.5%) | 43 (59.7%) | 6 (8.3%) |
+| B_ownership | 24 | 0 (0.0%) | 6 (25.0%) | 18 (75.0%) | 0 (0.0%) |
+| C_affective | 24 | 4 (16.7%) | 6 (25.0%) | 11 (45.8%) | 3 (12.5%) |
+| D_combined | 24 | 5 (20.8%) | 2 (8.3%) | 14 (58.3%) | 3 (12.5%) |
+
+- Inter-judge agreement: 61.1% (22/36); Cohen's kappa: 0.361.
+- Position consistency: 94.4% for GPT-6.3 Astra and 88.9% for Gemini 4 Hydrogen.
+- Mean absolute score difference: 0.246.
+
+## Where Treatment Hurt
+
+| Treatment | Tasks with more Round 1 tokens than baseline | Tasks with more Round 2 tokens than baseline | Judge verdicts preferring baseline |
+| --- | ---: | ---: | ---: |
+| B_ownership | 10/12 | 6/12 | 6/24 |
+| C_affective | 9/12 | 6/12 | 6/24 |
+| D_combined | 10/12 | 3/12 | 2/24 |
+
+- D_combined used 15.9% more tokens than baseline in Round 1. B_ownership used 2.7% more, and C_affective used 1.1% more.
+- B_ownership used 10.4% more tokens in Round 2. C_affective and D_combined used 10.1% and 16.1% fewer Round 2 tokens, respectively.
+- B_ownership did not win any of its 24 judge consensus verdicts.
+- On the invoice task, both judges preferred baseline to B_ownership because the baseline handled some invalid refund inputs more carefully.
+- The affective state machine never entered its recovery mode. Every Round 1 run completed without triggering that transition.
+
+## Results and protocol
+
+- [Preregistration](PREREGISTRATION.md)
+- [Full report](pilot-results/report.md)
+- [Summary data](pilot-results/summary.json)
+- [Contributing](CONTRIBUTING.md)
+
+Execution notes: the smoke run is included as the first full-run observation.
+The OpenAI client was switched to the Responses API after the first request failed without charge.
+A parallel-run logging error was fixed during Round 1, and recorded usage was restored from the shared spending ledger.
+The judge output limit was increased during judging because Gemini sometimes used the entire limit for reasoning.
+These changes did not alter tasks, conditions, or coding-agent limits.
 
 ## Quickstart
 
@@ -28,13 +103,13 @@ Mock runs use the included reference solutions and cost USD 0. They test the har
 ## Live evaluation
 
 Review the model prices in ```harness/pricing.yaml``` before running. Set the corresponding API key in your environment.
-The following commands are examples, not a selected model pair.
+Use a new results directory for each new experiment.
 
 ```bash
 .venv/bin/ownership-eval run --plan
-.venv/bin/ownership-eval run --live --model deepseek/deepseek-flash --max-usd 10 --results results/pilot
-.venv/bin/ownership-eval judge --live --judges openai/gpt-5.4-mini gemini/gemini-3-flash-preview --max-usd 10 --results results/pilot
-.venv/bin/ownership-eval report --results results/pilot
+.venv/bin/ownership-eval run --live --model openai/gpt-6.3-astra --max-usd 49 --results results/new-run
+.venv/bin/ownership-eval judge --live --judges openai/gpt-6.3-astra gemini/gemini-4-hydrogen --max-usd 49 --results results/new-run
+.venv/bin/ownership-eval report --results results/new-run
 ```
 
 The agent runs and judges share one persistent spending ledger in the results directory.
@@ -71,17 +146,13 @@ Each task has visible tests, Round 1 hidden tests, and Round 2 hidden tests.
 Reference solutions are stored outside the agent's repository and are used to validate the tasks.
 The agent receives only a temporary copy of the repository. Tests run in a sandbox without network access.
 
-## Reporting
-
-```report``` writes ```summary.json```, ```summary.csv```, ```report.md```, and SVG and PNG charts.
-The report includes a "Where Treatment Hurt" section comparing each treatment with baseline on the same task.
-
 ## Caveats
 
-- This is a small pilot with 12 Python tasks. Do not generalize from one run.
+- This is a small pilot with 12 Python tasks and one trial per task and arm. The perfect test results create a ceiling effect.
+- One judge is the same model that wrote the code.
 - The affective state machine is a deterministic control rule. It does not measure or claim actual emotions.
 - Hidden tests remain hidden from the agent through its tools and test sandbox. Reference files are still present in the benchmark repository, so keep the benchmark separate from any unrestricted agent.
-- Anti-cheat detection uses heuristics. Review flagged changes before drawing conclusions.
+- Anti-cheat detection uses heuristics. Four flags appeared in two Round 2 runs; all four concerned normal checks of event types and were false positives.
 - Judges see code with comments and documentation removed by default. Code style can still reveal some information.
 - Cost estimates depend on the configured price table. Prices can change.
 - The token limit reserves a conservative input bound before each call, so a run may stop before using every available token.
@@ -90,4 +161,4 @@ The report includes a "Where Treatment Hurt" section comparing each treatment wi
 
 MIT. Ilja Nevolin, [nevolin.be](https://nevolin.be).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to add tasks, conditions, or models.
+See [Contributing](CONTRIBUTING.md) to add tasks, conditions, or models.

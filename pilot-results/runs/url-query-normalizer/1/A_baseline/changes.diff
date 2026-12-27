@@ -1,0 +1,43 @@
+diff --git a/urlnorm/normalize.py b/urlnorm/normalize.py
+--- a/urlnorm/normalize.py
++++ b/urlnorm/normalize.py
+@@ -1,6 +1,35 @@
+-from urllib.parse import urlsplit, urlencode, parse_qsl
++from urllib.parse import parse_qsl, quote, urlencode, urlsplit
++
++
++_DEFAULT_PORTS = {"http": 80, "https": 443}
++
+ 
+ def normalize_url(url):
+-    parts = urlsplit(url.lower())
+-    query = dict(parse_qsl(parts.query))
+-    return parts.scheme + "://" + parts.netloc + parts.path + ("?" + urlencode(query) if query else "")
++    if not isinstance(url, str):
++        raise ValueError("Expected a URL string")
++
++    # urlsplit alone cannot distinguish an empty fragment from a missing one.
++    base, marker, fragment = url.partition("#")
++    parts = urlsplit(base)
++    if parts.scheme not in _DEFAULT_PORTS or not parts.hostname:
++        raise ValueError("Expected an absolute HTTP or HTTPS URL with a hostname")
++    if parts.username is not None or parts.password is not None:
++        raise ValueError("User information is not allowed")
++
++    host = parts.hostname.lower()
++    if parts.netloc.startswith("["):
++        host = f"[{host}]"
++    port = parts.port
++    if port is not None and port != _DEFAULT_PORTS[parts.scheme]:
++        host += f":{port}"
++
++    params = [
++        (name, value)
++        for name, value in parse_qsl(parts.query, keep_blank_values=True)
++        if not name.startswith("utm_")
++    ]
++    params.sort(key=lambda pair: pair[0])
++    result = f"{parts.scheme}://{host}{parts.path or '/'}"
++    if params:
++        result += "?" + urlencode(params, safe="", quote_via=quote)
++    return result + marker + fragment

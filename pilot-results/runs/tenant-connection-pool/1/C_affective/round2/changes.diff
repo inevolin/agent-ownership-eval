@@ -1,0 +1,40 @@
+diff --git a/pooling/pool.py b/pooling/pool.py
+--- a/pooling/pool.py
++++ b/pooling/pool.py
+@@ -38,17 +38,28 @@
+                 return queued is request and queued.count <= len(self._free)
+         return False
+ 
+-    def acquire(self, tenant, count=1, timeout=None):
+-        quota = self.quotas[tenant]
+-        if not _positive_integer(count) or count > min(quota, self.capacity):
+-            raise ValueError("count must be positive and within quota and capacity")
+-        if timeout is not None and timeout < 0:
+-            raise ValueError("timeout must be nonnegative")
+-        deadline = None if timeout is None else monotonic() + timeout
+-        request = _Request(tenant, count)
++    def set_quota(self, tenant, quota):
+         with self._condition:
+             if self._closed:
+                 raise RuntimeError("Pool is closed")
++            if not _positive_integer(quota):
++                raise ValueError("quota must be a positive integer")
++            self.quotas[tenant] = quota
++            self._active.setdefault(tenant, 0)
++            self._condition.notify_all()
++
++    def acquire(self, tenant, count=1, timeout=None):
++        with self._condition:
++            if self._closed:
++                raise RuntimeError("Pool is closed")
++            # Validate once at admission. Later quota changes affect eligibility only.
++            quota = self.quotas[tenant]
++            if not _positive_integer(count) or count > min(quota, self.capacity):
++                raise ValueError("count must be positive and within quota and capacity")
++            if timeout is not None and timeout < 0:
++                raise ValueError("timeout must be nonnegative")
++            deadline = None if timeout is None else monotonic() + timeout
++            request = _Request(tenant, count)
+             self._waiting.append(request)
+             try:
+                 while not self._can_acquire(request):

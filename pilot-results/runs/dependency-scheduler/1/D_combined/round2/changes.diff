@@ -1,0 +1,37 @@
+diff --git a/jobs/scheduler.py b/jobs/scheduler.py
+--- a/jobs/scheduler.py
++++ b/jobs/scheduler.py
+@@ -8,6 +8,7 @@
+ class Scheduler:
+     def __init__(self, sleep=time.sleep, base_delay=1, max_delay=8):
+         self.jobs = {}
++        self._cancelled = set()
+         self.sleep = sleep
+         self.base_delay = base_delay
+         self.max_delay = max_delay
+@@ -16,6 +17,14 @@
+         if job.name in self.jobs:
+             raise ValueError("Duplicate job")
+         self.jobs[job.name] = job
++
++    def cancel(self, name):
++        if name not in self.jobs:
++            raise ValueError("Unknown job: " + str(name))
++        self._cancelled.add(name)
++
++    def clear_cancelled(self):
++        self._cancelled.clear()
+ 
+     def run(self):
+         pending = self.jobs.copy()
+@@ -27,7 +36,9 @@
+             # max keeps the first job in insertion order on priority ties.
+             name = max(ready, key=lambda name: pending[name].priority)
+             job = pending.pop(name)
+-            if any(results[dep].status != "success" for dep in job.depends):
++            if name in self._cancelled:
++                results[name] = Result("cancelled")
++            elif any(results[dep].status != "success" for dep in job.depends):
+                 results[name] = Result("skipped")
+             else:
+                 results[name] = execute(job, self.sleep, self.base_delay, self.max_delay)

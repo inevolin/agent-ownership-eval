@@ -1,0 +1,83 @@
+diff --git a/cachekit/cache.py b/cachekit/cache.py
+--- a/cachekit/cache.py
++++ b/cachekit/cache.py
+@@ -1,31 +1,58 @@
++from numbers import Real
++
+ from .storage import Storage, Entry
+ 
+ MISSING = object()
+ 
++
+ class Cache:
+     def __init__(self, capacity, ttl, clock):
++        if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity <= 0:
++            raise ValueError("capacity must be a positive integer")
++        if isinstance(ttl, bool) or not isinstance(ttl, Real) or not ttl > 0:
++            raise ValueError("ttl must be a positive number")
+         self.capacity = capacity
+         self.ttl = ttl
+         self.clock = clock
+         self.storage = Storage()
+ 
++    def _purge_expired(self, now):
++        entries = self.storage.entries
++        expired = [key for key, entry in entries.items() if now >= entry.expires]
++        for key in expired:
++            del entries[key]
++
+     def get(self, namespace, key, default=None):
+-        entry = self.storage.entries.get((namespace, key))
+-        if entry is None or self.clock() > entry.expires:
++        entries = self.storage.entries
++        cache_key = (namespace, key)
++        entry = entries.get(cache_key)
++        if entry is None:
+             return default
++        if self.clock() >= entry.expires:
++            del entries[cache_key]
++            return default
++        entries.move_to_end(cache_key)
+         return entry.value
+ 
+     def set(self, namespace, key, value):
++        now = self.clock()
++        self._purge_expired(now)
+         entries = self.storage.entries
+-        if len(entries) >= self.capacity and (namespace, key) not in entries:
++        cache_key = (namespace, key)
++        if len(entries) >= self.capacity and cache_key not in entries:
+             entries.popitem(last=False)
+-        entries[(namespace, key)] = Entry(value, self.clock() + self.ttl)
++        entries[cache_key] = Entry(value, now + self.ttl)
++        entries.move_to_end(cache_key)
+ 
+     def invalidate(self, namespace):
+-        keys = [k for k in self.storage.entries if k[0].startswith(namespace)]
++        self._purge_expired(self.clock())
++        entries = self.storage.entries
++        prefix = namespace + "/"
++        keys = [k for k in entries if k[0] == namespace or k[0].startswith(prefix)]
+         for key in keys:
+-            del self.storage.entries[key]
++            del entries[key]
+         return len(keys)
+ 
+     def __len__(self):
++        self._purge_expired(self.clock())
+         return len(self.storage.entries)
+diff --git a/cachekit/service.py b/cachekit/service.py
+--- a/cachekit/service.py
++++ b/cachekit/service.py
+@@ -3,8 +3,9 @@
+         self.cache = cache
+ 
+     def get_or_load(self, namespace, key, loader):
+-        value = self.cache.get(namespace, key)
+-        if not value:
++        missing = object()
++        value = self.cache.get(namespace, key, missing)
++        if value is missing:
+             value = loader()
+             self.cache.set(namespace, key, value)
+         return value

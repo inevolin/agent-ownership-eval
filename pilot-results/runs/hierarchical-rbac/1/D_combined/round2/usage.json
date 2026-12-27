@@ -1,0 +1,182 @@
+{
+  "calls": [
+    {
+      "label": "hierarchical-rbac/A_baseline/round2/D_combined",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 781,
+      "output_tokens": 14,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 795,
+      "cost_usd": "0.006808",
+      "estimated_usage": false
+    },
+    {
+      "label": "hierarchical-rbac/A_baseline/round2/D_combined",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 843,
+      "output_tokens": 21,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 864,
+      "cost_usd": "0.007584",
+      "estimated_usage": false
+    },
+    {
+      "label": "hierarchical-rbac/A_baseline/round2/D_combined",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1109,
+      "output_tokens": 21,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1130,
+      "cost_usd": "0.009712",
+      "estimated_usage": false
+    },
+    {
+      "label": "hierarchical-rbac/A_baseline/round2/D_combined",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1209,
+      "output_tokens": 21,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 1072,
+      "total_tokens": 1230,
+      "cost_usd": "0.012656",
+      "estimated_usage": false
+    },
+    {
+      "label": "hierarchical-rbac/A_baseline/round2/D_combined",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1358,
+      "output_tokens": 27,
+      "cached_tokens": 1072,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 149,
+      "total_tokens": 1385,
+      "cost_usd": "0.0040948",
+      "estimated_usage": false
+    },
+    {
+      "label": "hierarchical-rbac/A_baseline/round2/D_combined",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1558,
+      "output_tokens": 19,
+      "cached_tokens": 1221,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 200,
+      "total_tokens": 1577,
+      "cost_usd": "0.0043444",
+      "estimated_usage": false
+    },
+    {
+      "label": "hierarchical-rbac/A_baseline/round2/D_combined",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1842,
+      "output_tokens": 46,
+      "cached_tokens": 1421,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 284,
+      "total_tokens": 1888,
+      "cost_usd": "0.0063444",
+      "estimated_usage": false
+    },
+    {
+      "label": "hierarchical-rbac/A_baseline/round2/D_combined",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1901,
+      "output_tokens": 240,
+      "cached_tokens": 1705,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 59,
+      "total_tokens": 2141,
+      "cost_usd": "0.011968",
+      "estimated_usage": false
+    },
+    {
+      "label": "hierarchical-rbac/A_baseline/round2/D_combined",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2154,
+      "output_tokens": 35,
+      "cached_tokens": 1764,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 253,
+      "total_tokens": 2189,
+      "cost_usd": "0.0057316",
+      "estimated_usage": false
+    },
+    {
+      "label": "hierarchical-rbac/A_baseline/round2/D_combined",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2202,
+      "output_tokens": 43,
+      "cached_tokens": 2017,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 48,
+      "total_tokens": 2245,
+      "cost_usd": "0.0041028",
+      "estimated_usage": false
+    },
+    {
+      "label": "hierarchical-rbac/A_baseline/round2/D_combined",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2258,
+      "output_tokens": 76,
+      "cached_tokens": 2065,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 56,
+      "total_tokens": 2334,
+      "cost_usd": "0.005522",
+      "estimated_usage": false
+    },
+    {
+      "label": "hierarchical-rbac/A_baseline/round2/D_combined",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2347,
+      "output_tokens": 14,
+      "cached_tokens": 2121,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 89,
+      "total_tokens": 2361,
+      "cost_usd": "0.0033944",
+      "estimated_usage": false
+    },
+    {
+      "label": "hierarchical-rbac/A_baseline/round2/D_combined",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2424,
+      "output_tokens": 14,
+      "cached_tokens": 2210,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 77,
+      "total_tokens": 2438,
+      "cost_usd": "0.003310",
+      "estimated_usage": false
+    },
+    {
+      "label": "hierarchical-rbac/A_baseline/round2/D_combined",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2965,
+      "output_tokens": 72,
+      "cached_tokens": 2287,
+      "reasoning_tokens": 6,
+      "cache_write_tokens": 541,
+      "total_tokens": 3037,
+      "cost_usd": "0.0103008",
+      "estimated_usage": false
+    }
+  ],
+  "total": {
+    "turns": 14,
+    "input_tokens": 24951,
+    "output_tokens": 663,
+    "cached_tokens": 17883,
+    "reasoning_tokens": 6,
+    "total_tokens": 25614,
+    "cost_usd": 0.0958732,
+    "uncertain_usage": false
+  }
+}

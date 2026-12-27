@@ -1,0 +1,71 @@
+diff --git a/billing/invoice.py b/billing/invoice.py
+--- a/billing/invoice.py
++++ b/billing/invoice.py
+@@ -1,15 +1,29 @@
++from .discounts import allocate
++from .models import check_int, percent
++
++
+ class Invoice:
+     def __init__(self, items, order_discount=0, coupon=0):
+-        items = list(items)
+-        self.items = {item.sku: item for item in items}
++        check_int(order_discount, 0, 100)
++        check_int(coupon)
++        self.items = {}
+         self.net = {}
+         for item in items:
++            if item.sku in self.items:
++                raise ValueError("Duplicate SKU")
++            self.items[item.sku] = item
+             gross = item.unit_price * item.quantity
+-            discount = min(100, item.discount_percent + order_discount)
+-            self.net[item.sku] = round(gross * (100 - discount) / 100)
+-        if self.net:
+-            first = next(iter(self.net))
+-            self.net[first] = max(0, self.net[first] - coupon)
++            self.net[item.sku] = gross - percent(gross, item.discount_percent)
++
++        self._apply_discount(percent(self.total, order_discount))
++        self._apply_discount(min(coupon, self.total))
++
++    def _apply_discount(self, amount):
++        if not amount:
++            return
++        shares = allocate(amount, list(self.net.values()))
++        for sku, share in zip(self.net, shares):
++            self.net[sku] -= share
+ 
+     @property
+     def total(self):
+diff --git a/billing/refunds.py b/billing/refunds.py
+--- a/billing/refunds.py
++++ b/billing/refunds.py
+@@ -1,9 +1,24 @@
++from .models import check_int
++
++
+ class RefundBook:
+     def __init__(self, invoice):
+         self.invoice = invoice
+         self.refunded = {sku: 0 for sku in invoice.items}
+ 
+     def refund(self, sku, quantity):
+-        item = self.invoice.items[sku]
+-        self.refunded[sku] += quantity
+-        return round(self.invoice.net[sku] / item.quantity) * quantity
++        check_int(quantity, 1)
++        try:
++            previous = self.refunded[sku]
++        except (KeyError, TypeError):
++            raise ValueError("Unknown SKU") from None
++
++        units = self.invoice.items[sku].quantity
++        current = previous + quantity
++        if current > units:
++            raise ValueError("Refund exceeds remaining units")
++
++        net = self.invoice.net[sku]
++        amount = (net * current // units) - (net * previous // units)
++        self.refunded[sku] = current
++        return amount

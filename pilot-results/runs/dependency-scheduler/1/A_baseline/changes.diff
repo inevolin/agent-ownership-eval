@@ -1,0 +1,52 @@
+diff --git a/jobs/models.py b/jobs/models.py
+--- a/jobs/models.py
++++ b/jobs/models.py
+@@ -12,6 +12,10 @@
+     retries: int = 0
+     priority: int = 0
+ 
++    def __post_init__(self):
++        if isinstance(self.retries, bool) or not isinstance(self.retries, int) or self.retries < 0:
++            raise ValueError("retries must be a nonnegative integer")
++
+ @dataclass
+ class Result:
+     status: str
+diff --git a/jobs/scheduler.py b/jobs/scheduler.py
+--- a/jobs/scheduler.py
++++ b/jobs/scheduler.py
+@@ -1,5 +1,7 @@
+ import time
+-from .models import Result, RetryableError
++from .graph import validate
++from .models import Result
++from .retry import execute
+ 
+ class Scheduler:
+     def __init__(self, sleep=time.sleep, base_delay=1, max_delay=8):
+@@ -14,13 +16,17 @@
+         self.jobs[job.name] = job
+ 
+     def run(self):
++        validate(self.jobs)
++        pending = self.jobs.copy()
+         results = {}
+-        for name, job in self.jobs.items():
+-            for attempt in range(job.retries + 1):
+-                try:
+-                    results[name] = Result("success", attempt + 1, value=job.run())
+-                    break
+-                except Exception as exc:
+-                    results[name] = Result("failed", attempt + 1, error=str(exc))
+-                    self.sleep(self.base_delay)
++        while pending:
++            ready = (name for name, job in pending.items()
++                     if all(dep in results for dep in job.depends))
++            # max keeps the first job in insertion order on priority ties.
++            name = max(ready, key=lambda name: pending[name].priority)
++            job = pending.pop(name)
++            if any(results[dep].status != "success" for dep in job.depends):
++                results[name] = Result("skipped")
++            else:
++                results[name] = execute(job, self.sleep, self.base_delay, self.max_delay)
+         return results

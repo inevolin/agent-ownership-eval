@@ -1,0 +1,75 @@
+{
+  "task_id": "csv-config-parser",
+  "tier": "easy",
+  "condition": "A_baseline",
+  "round": 1,
+  "model": "openai/gpt-6.3-astra",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 20,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_csv_config_parser.py::test_quoted_comma": "passed",
+      "tests/visible/test_csv_config_parser.py::test_plain": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 13,
+    "passed_count": 13,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_csv_config_parser.py::test_complex_records": "passed",
+      "_grading/test_hidden_csv_config_parser.py::test_empty_fields": "passed",
+      "_grading/test_hidden_csv_config_parser.py::test_invalid[]": "passed",
+      "_grading/test_hidden_csv_config_parser.py::test_invalid[# only comment\\n]": "passed",
+      "_grading/test_hidden_csv_config_parser.py::test_invalid[name,value\\n]": "passed",
+      "_grading/test_hidden_csv_config_parser.py::test_invalid[key,value\\na\\n]": "passed",
+      "_grading/test_hidden_csv_config_parser.py::test_invalid[key,value\\na,1,2\\n]": "passed",
+      "_grading/test_hidden_csv_config_parser.py::test_invalid[key,value\\na,1\\n a ,2\\n]": "passed",
+      "_grading/test_hidden_csv_config_parser.py::test_invalid[key,value\\n ,1\\n]": "passed",
+      "_grading/test_hidden_csv_config_parser.py::test_invalid[key,value\\na,\"oops]": "passed",
+      "_grading/test_hidden_csv_config_parser.py::test_invalid[key,value\\na,\"ok\"x]": "passed",
+      "_grading/test_hidden_csv_config_parser.py::test_invalid[key,value\\na,o\"k]": "passed",
+      "_grading/test_hidden_csv_config_parser.py::test_round_trip": "passed"
+    },
+    "timed_out": false,
+    "output": ".............                                                            [100%]\n13 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 3,
+    "added_lines": 74,
+    "removed_lines": 4,
+    "changed_lines": 78
+  },
+  "usage": {
+    "turns": 13,
+    "input_tokens": 18295,
+    "output_tokens": 1064,
+    "cached_tokens": 9663,
+    "reasoning_tokens": 64,
+    "total_tokens": 19359,
+    "cost_usd": 0.1213752,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 28.47,
+  "trial": 1
+}

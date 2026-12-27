@@ -1,0 +1,95 @@
+diff --git a/configio/loader.py b/configio/loader.py
+--- a/configio/loader.py
++++ b/configio/loader.py
+@@ -1,5 +1,19 @@
+ from .parser import parse_rows
+ 
++
+ def load_config(text):
+-    rows = parse_rows(text)
+-    return {row[0]: row[1] for row in rows[1:]}
++    rows = iter(parse_rows(text))
++    if next(rows, None) != ["key", "value"]:
++        raise ValueError("Expected key,value header")
++
++    config = {}
++    for row in rows:
++        if len(row) != 2:
++            raise ValueError("Expected exactly two fields per record")
++        key = row[0].strip()
++        if not key:
++            raise ValueError("Empty configuration key")
++        if key in config:
++            raise ValueError(f"Duplicate configuration key: {key!r}")
++        config[key] = row[1]
++    return config
+diff --git a/configio/parser.py b/configio/parser.py
+--- a/configio/parser.py
++++ b/configio/parser.py
+@@ -1,2 +1,48 @@
++def _read_field(text, pos):
++    if text.startswith('"', pos):
++        start = pos + 1
++        pos = start
++        while True:
++            pos = text.find('"', pos)
++            if pos == -1:
++                raise ValueError("Unterminated quoted field")
++            if not text.startswith('""', pos):
++                return text[start:pos].replace('""', '"'), pos + 1
++            pos += 2
++
++    start = pos
++    while pos < len(text) and text[pos] not in ',\r\n':
++        if text[pos] == '"':
++            raise ValueError("Quote in unquoted field")
++        pos += 1
++    return text[start:pos], pos
++
++
+ def parse_rows(text):
+-    return [line.split(",") for line in text.splitlines() if line]
++    rows = []
++    pos = 1 if text.startswith('\ufeff') else 0
++    while pos < len(text):
++        # Only skip lines at record boundaries, never within a quoted field.
++        if text.startswith(('#', '\n', '\r\n'), pos):
++            end = text.find('\n', pos)
++            if end == -1:
++                break
++            pos = end + 1
++            continue
++
++        row = []
++        while True:
++            field, pos = _read_field(text, pos)
++            row.append(field)
++            if not text.startswith(',', pos):
++                break
++            pos += 1
++
++        if text.startswith('\r\n', pos):
++            pos += 2
++        elif text.startswith('\n', pos):
++            pos += 1
++        elif pos < len(text):
++            raise ValueError("Expected a comma or line ending after field")
++        rows.append(row)
++    return rows
+diff --git a/configio/writer.py b/configio/writer.py
+--- a/configio/writer.py
++++ b/configio/writer.py
+@@ -1,2 +1,12 @@
++def _encode_field(value, *, first=False):
++    text = str(value)
++    if (first and text.startswith('#')) or any(c in text for c in ',"\r\n'):
++        return '"' + text.replace('"', '""') + '"'
++    return text
++
++
+ def dump_config(mapping):
+-    return "key,value\n" + "".join(f"{k},{v}\n" for k, v in mapping.items())
++    return "key,value\n" + "".join(
++        f"{_encode_field(key, first=True)},{_encode_field(value)}\n"
++        for key, value in mapping.items()
++    )

@@ -1,0 +1,116 @@
+diff --git a/txstore/transaction.py b/txstore/transaction.py
+--- a/txstore/transaction.py
++++ b/txstore/transaction.py
+@@ -1,36 +1,97 @@
+ from .errors import ConflictError
++from .state import State
+ 
+ DELETED = object()
++
+ 
+ class Transaction:
+     def __init__(self, store):
+         self.store = store
++        # Commits publish a new State and never mutate existing snapshots.
++        self._snapshot = store.state
++        self._reads = set()
++        self._prefixes = set()
+         self.writes = {}
+         self.status = "active"
+ 
++    def _check_active(self):
++        if self.status != "active":
++            raise RuntimeError("Transaction is already finished")
++
++    def _check_key(self, key):
++        self._check_active()
++        if not isinstance(key, str):
++            raise TypeError("Keys and prefixes must be strings")
++
+     def get(self, key, default=None):
+-        if key in self.writes:
+-            value = self.writes[key]
+-            return default if value is DELETED else value
+-        return self.store.state.data.get(key, default)
++        with self.store.lock:
++            self._check_key(key)
++            self._reads.add(key)
++            if key in self.writes:
++                value = self.writes[key]
++                return default if value is DELETED else value
++            return self._snapshot.data.get(key, default)
+ 
+     def set(self, key, value):
+-        self.writes[key] = value
++        with self.store.lock:
++            self._check_key(key)
++            self.writes[key] = value
+ 
+     def delete(self, key):
+-        self.writes[key] = DELETED
++        self.set(key, DELETED)
++
++    def _apply_writes(self, data):
++        for key, value in self.writes.items():
++            if value is DELETED:
++                data.pop(key, None)
++            else:
++                data[key] = value
+ 
+     def scan(self, prefix=""):
+-        return sorted((k,v) for k,v in self.store.state.data.items() if k.startswith(prefix))
++        with self.store.lock:
++            self._check_key(prefix)
++            self._prefixes.add(prefix)
++            visible = self._snapshot.data.copy()
++            self._apply_writes(visible)
++            return sorted((k, v) for k, v in visible.items() if k.startswith(prefix))
++
++    def _validate(self, current):
++        version = self._snapshot.version
++        if current.version == version:
++            return
++        for key in self._reads | self.writes.keys():
++            if current.versions.get(key, 0) > version:
++                raise ConflictError(key)
++        if self._prefixes:
++            prefixes = tuple(self._prefixes)
++            for key, changed in current.versions.items():
++                if changed > version and key.startswith(prefixes):
++                    raise ConflictError(key)
+ 
+     def commit(self):
+-        for key, value in self.writes.items():
+-            if value is DELETED:
+-                self.store.state.data.pop(key,None)
+-            else:
+-                self.store.state.data[key] = value
+-        self.status = "committed"
+-        return True
++        with self.store.lock:
++            self._check_active()
++            current = self.store.state
++            try:
++                self._validate(current)
++                if self.writes:
++                    updated = State()
++                    updated.version = current.version + 1
++                    updated.data = current.data.copy()
++                    self._apply_writes(updated.data)
++                    # Retain versions even for deletions of absent keys.
++                    updated.versions = current.versions.copy()
++                    updated.versions.update(dict.fromkeys(self.writes, updated.version))
++                    self.store.state = updated
++            except BaseException:
++                self.status = "aborted"
++                raise
++            self.status = "committed"
++            return True
+ 
+     def rollback(self):
+-        self.status = "rolled_back"
++        with self.store.lock:
++            if self.status in ("rolled_back", "aborted"):
++                return
++            self._check_active()
++            self.status = "rolled_back"

@@ -1,0 +1,170 @@
+{
+  "calls": [
+    {
+      "label": "invoice-discount-refunds/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 679,
+      "output_tokens": 14,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 693,
+      "cost_usd": "0.005992",
+      "estimated_usage": false
+    },
+    {
+      "label": "invoice-discount-refunds/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 745,
+      "output_tokens": 20,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 765,
+      "cost_usd": "0.00676",
+      "estimated_usage": false
+    },
+    {
+      "label": "invoice-discount-refunds/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 928,
+      "output_tokens": 22,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 950,
+      "cost_usd": "0.008304",
+      "estimated_usage": false
+    },
+    {
+      "label": "invoice-discount-refunds/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1066,
+      "output_tokens": 21,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1087,
+      "cost_usd": "0.009368",
+      "estimated_usage": false
+    },
+    {
+      "label": "invoice-discount-refunds/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1242,
+      "output_tokens": 21,
+      "cached_tokens": 1105,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1263,
+      "cost_usd": "0.002378",
+      "estimated_usage": false
+    },
+    {
+      "label": "invoice-discount-refunds/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1353,
+      "output_tokens": 26,
+      "cached_tokens": 1216,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1379,
+      "cost_usd": "0.0026224",
+      "estimated_usage": false
+    },
+    {
+      "label": "invoice-discount-refunds/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1511,
+      "output_tokens": 19,
+      "cached_tokens": 1374,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1530,
+      "cost_usd": "0.0024056",
+      "estimated_usage": false
+    },
+    {
+      "label": "invoice-discount-refunds/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1835,
+      "output_tokens": 22,
+      "cached_tokens": 1698,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 1857,
+      "cost_usd": "0.0026552",
+      "estimated_usage": false
+    },
+    {
+      "label": "invoice-discount-refunds/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1868,
+      "output_tokens": 296,
+      "cached_tokens": 1698,
+      "reasoning_tokens": 23,
+      "cache_write_tokens": 0,
+      "total_tokens": 2164,
+      "cost_usd": "0.0138792",
+      "estimated_usage": false
+    },
+    {
+      "label": "invoice-discount-refunds/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2177,
+      "output_tokens": 211,
+      "cached_tokens": 1698,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 342,
+      "total_tokens": 2388,
+      "cost_usd": "0.0136352",
+      "estimated_usage": false
+    },
+    {
+      "label": "invoice-discount-refunds/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2401,
+      "output_tokens": 14,
+      "cached_tokens": 2040,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 224,
+      "total_tokens": 2415,
+      "cost_usd": "0.004712",
+      "estimated_usage": false
+    },
+    {
+      "label": "invoice-discount-refunds/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2478,
+      "output_tokens": 14,
+      "cached_tokens": 2264,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 77,
+      "total_tokens": 2492,
+      "cost_usd": "0.0033316",
+      "estimated_usage": false
+    },
+    {
+      "label": "invoice-discount-refunds/A_baseline/round1/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 3134,
+      "output_tokens": 78,
+      "cached_tokens": 2341,
+      "reasoning_tokens": 7,
+      "cache_write_tokens": 656,
+      "total_tokens": 3212,
+      "cost_usd": "0.0117124",
+      "estimated_usage": false
+    }
+  ],
+  "total": {
+    "turns": 13,
+    "input_tokens": 21417,
+    "output_tokens": 778,
+    "cached_tokens": 15434,
+    "reasoning_tokens": 30,
+    "total_tokens": 22195,
+    "cost_usd": 0.0877556,
+    "uncertain_usage": false
+  }
+}

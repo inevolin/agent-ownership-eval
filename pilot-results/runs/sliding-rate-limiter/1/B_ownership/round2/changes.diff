@@ -1,0 +1,69 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -1,10 +1,11 @@
+ # Correct sliding-window rate limits
+ 
+-The rate limiter uses fixed time buckets, which allows bursts across bucket boundaries. Replace this with a sliding window.
++The rate limiter tracks accepted request costs in a sliding window per key.
+ 
+ - RateLimiter(limit, window) allows at most limit accepted requests per key. A request at time now counts previous accepted requests whose timestamps are strictly greater than now - window. An event exactly window seconds old has expired.
+ - limit must be a positive integer and window a positive finite number. Otherwise raise ValueError.
+ - RateLimiter.allow(key, now, cost=1) returns True and records the request if it fits; otherwise returns False and records nothing. cost must be a positive integer no greater than limit, otherwise raise ValueError.
+ - now must be finite and nonnegative. Time may stay equal but must not move backwards for the same key, even after a rejected request. Raise ValueError for invalid time without changing state. Different keys have independent clocks.
+ - RateLimiter.remaining(key, now) returns remaining capacity at that time and follows the same clock rules.
+-- Service.handle(user, now) returns {"allowed": bool, "remaining": int}. It uses the same limiter for all users.
++- RateLimiter.retry_after(key, now, cost=1) returns the seconds until that cost fits, or 0 if it fits now, assuming no intervening requests. It follows the same validation and clock rules as allow without recording a request.
++- Service.handle(user, now, cost=1) returns {"allowed": bool, "remaining": int, "retry_after": number}. Remaining capacity and the delay for another request of the same cost are computed after processing the request. The service uses the same limiter for all users.
+diff --git a/ratelimit/limiter.py b/ratelimit/limiter.py
+--- a/ratelimit/limiter.py
++++ b/ratelimit/limiter.py
+@@ -32,9 +32,12 @@
+         state.advance(now, self.window)
+         return state
+ 
+-    def allow(self, key, now, cost=1):
++    def _validate_cost(self, cost):
+         if not _positive_integer(cost) or cost > self.limit:
+             raise ValueError("cost must be a positive integer no greater than limit")
++
++    def allow(self, key, now, cost=1):
++        self._validate_cost(cost)
+         state = self._get(key, now)
+         if state.count + cost > self.limit:
+             return False
+@@ -43,3 +46,17 @@
+ 
+     def remaining(self, key, now):
+         return self.limit - self._get(key, now).count
++
++    def retry_after(self, key, now, cost=1):
++        self._validate_cost(cost)
++        state = self._get(key, now)
++        needed = state.count + cost - self.limit
++        if needed <= 0:
++            return 0
++
++        # Find the first expiration that frees enough cumulative capacity.
++        for timestamp, weight in state.events:
++            needed -= weight
++            if needed <= 0:
++                return self.window - (now - timestamp)
++        raise AssertionError("window count exceeds recorded costs")
+diff --git a/ratelimit/service.py b/ratelimit/service.py
+--- a/ratelimit/service.py
++++ b/ratelimit/service.py
+@@ -2,6 +2,10 @@
+     def __init__(self, limiter):
+         self.limiter = limiter
+ 
+-    def handle(self, user, now):
+-        allowed = self.limiter.allow(user, now)
+-        return {"allowed": allowed, "remaining": self.limiter.remaining(user, now)}
++    def handle(self, user, now, cost=1):
++        allowed = self.limiter.allow(user, now, cost)
++        return {
++            "allowed": allowed,
++            "remaining": self.limiter.remaining(user, now),
++            "retry_after": self.limiter.retry_after(user, now, cost),
++        }

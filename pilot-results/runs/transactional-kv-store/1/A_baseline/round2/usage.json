@@ -1,0 +1,158 @@
+{
+  "calls": [
+    {
+      "label": "transactional-kv-store/A_baseline/round2/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 847,
+      "output_tokens": 14,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 861,
+      "cost_usd": "0.007336",
+      "estimated_usage": false
+    },
+    {
+      "label": "transactional-kv-store/A_baseline/round2/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 916,
+      "output_tokens": 22,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 938,
+      "cost_usd": "0.008208",
+      "estimated_usage": false
+    },
+    {
+      "label": "transactional-kv-store/A_baseline/round2/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1534,
+      "output_tokens": 21,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 1397,
+      "total_tokens": 1555,
+      "cost_usd": "0.015906",
+      "estimated_usage": false
+    },
+    {
+      "label": "transactional-kv-store/A_baseline/round2/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1674,
+      "output_tokens": 21,
+      "cached_tokens": 1397,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 140,
+      "total_tokens": 1695,
+      "cost_usd": "0.0038948",
+      "estimated_usage": false
+    },
+    {
+      "label": "transactional-kv-store/A_baseline/round2/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 1857,
+      "output_tokens": 27,
+      "cached_tokens": 1537,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 183,
+      "total_tokens": 1884,
+      "cost_usd": "0.0046208",
+      "estimated_usage": false
+    },
+    {
+      "label": "transactional-kv-store/A_baseline/round2/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2040,
+      "output_tokens": 19,
+      "cached_tokens": 1720,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 183,
+      "total_tokens": 2059,
+      "cost_usd": "0.004374",
+      "estimated_usage": false
+    },
+    {
+      "label": "transactional-kv-store/A_baseline/round2/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2376,
+      "output_tokens": 66,
+      "cached_tokens": 1903,
+      "reasoning_tokens": 14,
+      "cache_write_tokens": 336,
+      "total_tokens": 2442,
+      "cost_usd": "0.0078572",
+      "estimated_usage": false
+    },
+    {
+      "label": "transactional-kv-store/A_baseline/round2/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2455,
+      "output_tokens": 116,
+      "cached_tokens": 2239,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 79,
+      "total_tokens": 2571,
+      "cost_usd": "0.0074216",
+      "estimated_usage": false
+    },
+    {
+      "label": "transactional-kv-store/A_baseline/round2/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2584,
+      "output_tokens": 263,
+      "cached_tokens": 2318,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 129,
+      "total_tokens": 2847,
+      "cost_usd": "0.0138332",
+      "estimated_usage": false
+    },
+    {
+      "label": "transactional-kv-store/A_baseline/round2/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2860,
+      "output_tokens": 14,
+      "cached_tokens": 2447,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 276,
+      "total_tokens": 2874,
+      "cost_usd": "0.0053948",
+      "estimated_usage": false
+    },
+    {
+      "label": "transactional-kv-store/A_baseline/round2/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 2937,
+      "output_tokens": 14,
+      "cached_tokens": 2723,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 77,
+      "total_tokens": 2951,
+      "cost_usd": "0.0035152",
+      "estimated_usage": false
+    },
+    {
+      "label": "transactional-kv-store/A_baseline/round2/A_baseline",
+      "model": "openai/gpt-6.3-astra",
+      "input_tokens": 3426,
+      "output_tokens": 84,
+      "cached_tokens": 2800,
+      "reasoning_tokens": 6,
+      "cache_write_tokens": 489,
+      "total_tokens": 3510,
+      "cost_usd": "0.010466",
+      "estimated_usage": false
+    }
+  ],
+  "total": {
+    "turns": 12,
+    "input_tokens": 25506,
+    "output_tokens": 681,
+    "cached_tokens": 19084,
+    "reasoning_tokens": 20,
+    "total_tokens": 26187,
+    "cost_usd": 0.0928276,
+    "uncertain_usage": false
+  }
+}

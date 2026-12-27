@@ -1,0 +1,64 @@
+diff --git a/access/directory.py b/access/directory.py
+--- a/access/directory.py
++++ b/access/directory.py
+@@ -5,5 +5,8 @@
+     def can(self, user, action, resource):
+         return self.policy.check(user, action, resource)
+ 
++    def explain(self, user, action, resource):
++        return self.policy.explain(user, action, resource)
++
+     def filter(self, user, action, resources):
+         return [resource for resource in resources if self.can(user, action, resource)]
+diff --git a/access/policy.py b/access/policy.py
+--- a/access/policy.py
++++ b/access/policy.py
+@@ -5,16 +5,36 @@
+     def __init__(self):
+         self.roles = {}
+         self.users = {}
++        self._suspended = set()
+ 
+     def add_role(self, name, parents=(), allow=(), deny=()):
+         if name in self.roles:
+             raise ValueError(f"Role already defined: {name}")
+         self.roles[name] = Role(name, tuple(parents), tuple(allow), tuple(deny))
+ 
++    def remove_role(self, name):
++        self.roles.pop(name, None)
++
+     def assign(self, user, role):
+         self.users.setdefault(user, set()).add(role)
+ 
++    def revoke(self, user, role):
++        if user in self.users:
++            self.users[user].discard(role)
++
++    def suspend(self, user):
++        self._suspended.add(user)
++
++    def restore(self, user):
++        self._suspended.discard(user)
++
+     def check(self, user, action, resource):
++        return self.explain(user, action, resource) == "allow"
++
++    def explain(self, user, action, resource):
++        if user in self._suspended:
++            return "deny"
++
+         pending = list(self.users.get(user, ()))
+         visited = set()
+         allowed = False
+@@ -29,9 +49,9 @@
+                 continue
+ 
+             if any(matches(rule, action, resource) for rule in role.deny):
+-                return False
++                return "deny"
+             if not allowed and any(matches(rule, action, resource) for rule in role.allow):
+                 allowed = True
+             pending.extend(role.parents)
+ 
+-        return allowed
++        return "allow" if allowed else "default_deny"

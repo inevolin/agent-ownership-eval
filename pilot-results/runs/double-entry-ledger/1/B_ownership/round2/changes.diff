@@ -1,0 +1,67 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -26,6 +26,11 @@
+             raise ValueError("Empty batch")
+         return self._apply("batch", payload, key)
+ 
++    def reverse(self, entry_id, key):
++        if isinstance(entry_id, bool) or not isinstance(entry_id, int) or entry_id < 1:
++            raise ValueError("Invalid entry id")
++        return self._apply("reverse", entry_id, key)
++
+     def _apply(self, operation, payload, key):
+         store = self._store
+         request = (operation, payload)
+@@ -35,14 +40,25 @@
+                 if previous != request:
+                     raise ValueError("Idempotency key already used for another request")
+                 # Python considers True and 1.0 equal to 1, even inside tuples.
+-                for _, _, amount in payload:
+-                    validate_amount(amount)
++                if operation != "reverse":
++                    for _, _, amount in payload:
++                        validate_amount(amount)
+                 return entry_id
++
++            # Check eligibility after replay: a successful reversal consumes the entry.
++            if operation == "reverse":
++                original = store.reversible.get(payload)
++                if original is None:
++                    raise ValueError("Entry cannot be reversed")
++                transfers = ((target, source, amount)
++                             for source, target, amount in reversed(original))
++            else:
++                transfers = payload
+ 
+             # Stage only touched accounts so later transfers see earlier credits.
+             staged = {}
+             postings = []
+-            for source, target, amount in payload:
++            for source, target, amount in transfers:
+                 validate_amount(amount)
+                 if source == target:
+                     raise ValueError("Source and target must differ")
+@@ -56,6 +72,10 @@
+ 
+             store.balances.update(staged)
+             entry_id = store.append(postings)
++            if operation == "reverse":
++                del store.reversible[payload]
++            else:
++                store.reversible[entry_id] = payload
+             store.requests[key] = (request, entry_id)
+             return entry_id
+ 
+diff --git a/bank/storage.py b/bank/storage.py
+--- a/bank/storage.py
++++ b/bank/storage.py
+@@ -3,6 +3,8 @@
+         self.balances = {}
+         self.entries = []
+         self.requests = {}
++        # Original transfer tuples indexed by entry id until successfully reversed.
++        self.reversible = {}
+ 
+     def append(self, postings):
+         entry = {"id": len(self.entries) + 1, "postings": list(postings)}
