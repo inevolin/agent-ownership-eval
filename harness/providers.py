@@ -211,7 +211,10 @@ class Client:
 
         try:
             with httpx.Client(transport=self.transport, timeout=self.timeout, follow_redirects=False) as http:
-                response = http.post(url, headers=headers, json=body)
+                if getattr(self, "stream", False) and self.provider == "xai":
+                    response = self._post_stream(http, url, headers, body)
+                else:
+                    response = http.post(url, headers=headers, json=body)
         except httpx.HTTPError as exc:
             self._uncertain(reserved, label, type(exc).__name__)
             raise ProviderError(f"{self.provider} request failed: {type(exc).__name__}") from None
@@ -280,6 +283,57 @@ class Client:
             self.budget.save()
             raise BudgetExceeded("Provider usage exceeded the reserved amount; further calls are halted")
         return result
+
+    def _post_stream(self, http, url, headers, body):
+        """Stream an xAI chat completion and rebuild the non-streaming response shape.
+
+        Streaming keeps bytes flowing during long reasoning turns, which avoids
+        connections being dropped before the full response arrives.
+        """
+        body = dict(body, stream=True, stream_options={"include_usage": True})
+        content, reasoning, tool_calls, usage, finish = [], [], {}, None, None
+        role_seen = False
+        with http.stream("POST", url, headers=headers, json=body) as resp:
+            if resp.status_code >= 400:
+                resp.read()
+                return resp
+            for line in resp.iter_lines():
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if payload == "[DONE]":
+                    break
+                chunk = json.loads(payload)
+                if chunk.get("usage"):
+                    usage = chunk["usage"]
+                for choice in chunk.get("choices") or []:
+                    delta = choice.get("delta") or {}
+                    if delta.get("role"):
+                        role_seen = True
+                    if delta.get("content"):
+                        content.append(delta["content"])
+                    if delta.get("reasoning_content"):
+                        reasoning.append(delta["reasoning_content"])
+                    for tc in delta.get("tool_calls") or []:
+                        slot = tool_calls.setdefault(tc.get("index", 0), {"id": None, "type": "function", "function": {"name": "", "arguments": ""}})
+                        if tc.get("id"):
+                            slot["id"] = tc["id"]
+                        fn = tc.get("function") or {}
+                        if fn.get("name"):
+                            slot["function"]["name"] += fn["name"]
+                        if fn.get("arguments"):
+                            slot["function"]["arguments"] += fn["arguments"]
+                    if choice.get("finish_reason"):
+                        finish = choice["finish_reason"]
+        if usage is None:
+            raise ValueError("Stream ended without usage")
+        message = {"role": "assistant", "content": "".join(content)}
+        if tool_calls:
+            message["tool_calls"] = [tool_calls[i] for i in sorted(tool_calls)]
+        if reasoning:
+            message["reasoning_content"] = "".join(reasoning)
+        data = {"choices": [{"index": 0, "message": message, "finish_reason": finish}], "usage": usage}
+        return httpx.Response(200, json=data)
 
     def _uncertain(self, reserved, label, reason):
         self.budget.settle(reserved, {
