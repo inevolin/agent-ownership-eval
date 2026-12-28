@@ -85,7 +85,7 @@ class PacedClient(Client):
                 return super().complete(system, messages, tools, max_output=max_output, label=label)
             except ProviderError as exc:
                 transient = any(k in str(exc) for k in ("RemoteProtocolError", "ReadTimeout", "ConnectError", "ConnectTimeout", "ReadError", "WriteError", "PoolTimeout", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504"))
-                if transient and attempt < 5:
+                if transient and attempt < 2:
                     attempt += 1
                     delay = min(120, 20 * attempt)
                     print(json.dumps({"transient_error": redact(exc), "label": label, "attempt": attempt, "sleep_sec": delay}), flush=True)
@@ -244,7 +244,7 @@ def run_cell(model, task, arm, conditions, budget, pricing):
     return stopped
 
 
-def run_phase(model, tasks_order, budget):
+def run_phase(model, tasks_order, budget, stop_spend=None):
     pricing = load_pricing()
     PacedClient(model, budget, pricing, allow_live=True).preflight()
     tasks = {t["id"]: t for t in load_tasks(ROOT / "tasks")}
@@ -257,6 +257,9 @@ def run_phase(model, tasks_order, budget):
                 continue
             if budget.halted:
                 events.append({"stopped": "budget halted"})
+                return events
+            if stop_spend is not None and budget.spent >= Decimal(stop_spend):
+                events.append({"stopped": f"phase spend stop USD {stop_spend}", "cell": [task_id, arm]})
                 return events
             try:
                 stopped = run_cell(model, tasks[task_id], arm, conditions, budget, pricing)
@@ -296,6 +299,8 @@ def probe():
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("mode", choices=["probe", "import", "phase1", "phase2", "status"])
+    p.add_argument("--stop-spend", default=None, help="Stop starting new cells once ledger spend reaches this USD amount")
+    p.add_argument("--tasks", nargs="*", default=None, help="Limit phase 1 to these tasks")
     args = p.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     if args.mode == "probe":
@@ -307,7 +312,7 @@ def main():
     budget = ledger()
     if args.mode == "phase1":
         import_cells()
-        events = run_phase(GROK47, TASK_ORDER, budget)
+        events = run_phase(GROK47, tuple(args.tasks) if args.tasks else TASK_ORDER, budget, args.stop_spend)
     elif args.mode == "phase2":
         events = run_phase(GROK420, PHASE2_TASKS, budget)
     else:
