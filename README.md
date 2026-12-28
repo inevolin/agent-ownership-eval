@@ -1,16 +1,96 @@
 # Can You Prompt an AI Agent to Care About Maintainability?
 
-We tested whether changing the instructions given to an AI coding agent makes the code it writes easier to change later. An AI coding agent is a language model that can read files, edit code, and run tests.
+Can telling a frontier coding agent to act one way or another actually improve maintainability, or do extra rules hurt?
+
+![Frontier prompt results for grok-4.7 and gpt-6.3-astra](figures/hero_ownership_eval.png)
+
+- Ask for the smallest change that solves the task if you want fewer Round 2 tokens.
+- Do not add a broad defensive-coding rule if you want smaller changes. It raised the over-engineering score and Round 2 tokens.
+- Do not expect ownership, step-back, combined, or emphatic rules to raise the Round 2 pass rate on grok-4.7.
+- Treat small samples as exploratory. One task cannot support a statistical claim.
+
+## Who built this
+
+Ilja Nevolin built this evaluation to test prompt advice in a neutral way. The question is simple: do extra instructions help a coding agent write code that is easier to change later, or do they only add cost?
+
+An AI coding agent is a language model that can read files, edit code, and run tests. Maintainable code is code that another agent can change later without breaking what already worked.
 
 ## TL;DR
+
+v0.3 tested seven prompt setups on frontier models. A cell is one task, one prompt setup, and one trial, with Round 1 and Round 2.
+
+- **grok-4.7:** 63 cells, all 7 setups on 9 tasks. Every setup passed Round 2 on all 9 tasks.
+- **DO, F minimal diff:** The next agent used **24.8% fewer** Round 2 tokens than with the plain prompt. The 95% interval is **-45.2% to -7.2%**. Wilcoxon p = **0.004**. Round 2 pass rate stayed **100%**. Round 2 regressions: **0**.
+- **DON'T, E defensive:** Round 2 over-engineering score was **3.19**, against **1.50** for the plain prompt. The difference is **+1.694**, 95% interval **+1.084 to +2.280**, p = **0.004**. Round 1 over-engineering was **4.92** against **1.56**. Round 1 tokens were **83.2%** higher. Round 2 tokens were **28.1%** higher. The Round 2 pass rate did not improve.
+- **INCONCLUSIVE:** B ownership, C step back, D both, and G emphatic rules. None raised the Round 2 pass rate. G had the only Round 2 regression on grok-4.7: **1** cell.
+- **gpt-6.3-astra:** 64 cells, 16 tasks, setups A to D. Round 2 pass rates were **100%**, **93.8%**, **100%**, and **100%**. Ownership did not raise the pass rate. The paired tests against the plain prompt were INCONCLUSIVE on the 12 study tasks.
+- **Cost:** v0.3 xAI spend was **USD 14.77542690**, under the **USD 15.00** cap. Earlier v0.1 and v0.2 spend was **USD 28.96**.
+
+## DOs and DON'Ts for frontier prompters
+
+These signals compare each setup with the plain prompt on the same tasks. DO means Round 2 tokens were significantly lower with no pass-rate loss, or the Round 2 pass rate was significantly higher. DON'T means the Round 2 pass rate was significantly lower, or Round 2 tokens were significantly higher with no pass-rate gain. Otherwise the signal is INCONCLUSIVE. Fewer than 5 pairs is always INCONCLUSIVE.
+
+### grok-4.7, 9 tasks, 63 cells
+
+| Prompt setup | Signal | Round 1 pass | Round 2 pass | Round 2 regressions | Round 2 tokens vs plain prompt | 95% CI | Wilcoxon p | Round 2 OES |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| A plain prompt | Reference | 88.9% | 100.0% | 0 | Reference | Reference | Reference | 1.50 |
+| B ownership | INCONCLUSIVE | 100.0% | 100.0% | 0 | -4.8% | -28.1% to +42.4% | 0.734 | 1.71 |
+| C step back | INCONCLUSIVE | 100.0% | 100.0% | 0 | +1.3% | -13.6% to +14.6% | 1.000 | 1.73 |
+| D both | INCONCLUSIVE | 100.0% | 100.0% | 0 | -8.8% | -18.2% to +8.5% | 0.426 | 1.51 |
+| E defensive | DON'T | 88.9% | 100.0% | 0 | +28.1% | +0.7% to +97.8% | 0.129 | 3.19 |
+| F minimal diff | DO | 88.9% | 100.0% | 0 | -24.8% | -45.2% to -7.2% | 0.004 | 1.66 |
+| G emphatic all caps | INCONCLUSIVE | 88.9% | 100.0% | 1 | -19.4% | -49.6% to +11.7% | 0.426 | 1.59 |
+
+OES is the Over-Engineering Score: lines changed by the agent divided by lines changed by the reference solution. 1.0 means the same size as the reference.
+
+E is DON'T because the Round 2 token interval is entirely above zero, even though the Wilcoxon p-value is 0.129.
+
+### gpt-6.3-astra, 16 tasks, 64 cells, setups A to D
+
+| Prompt setup | Round 2 pass | Round 2 regressions |
+| --- | ---: | ---: |
+| A plain prompt | 16/16 (100.0%) | 0 |
+| B ownership | 15/16 (93.8%) | 0 |
+| C step back | 16/16 (100.0%) | 0 |
+| D both | 16/16 (100.0%) | 0 |
+
+On the 12 study tasks, the paired Round 2 pass change for B was **-8.3%**, 95% CI **-25.0% to +0.0%**, McNemar p = **1.000**. C and D had a Round 2 pass change of **+0.0%**. All three signals were INCONCLUSIVE.
+
+## Background
+
+Recent work asks whether extra instructions help coding agents, or whether they add cost and conflict with the code.
+
+- Amazon researchers introduced the Over-Engineering Score in [Don't Over-Engineer It: AI Coding Agents Write Too Much Code, and a Short Prompt Reduces It](https://arxiv.org/abs/2612.04613) (arXiv:2612.04613, December 2026).
+- Anthropic published [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/) on 8 December 2026. It argues that extra structure can stop helping as models get more capable.
+- ETH Zurich studied repository instruction files in [Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents?](https://arxiv.org/abs/2602.11988) (arXiv:2602.11988).
+- NC State University studied stale instruction files in [When Instruction Files Go Stale: Documentation Debt and Hidden Cost in Coding Agents](https://arxiv.org/abs/2611.09802) (arXiv:2611.09802, November 2026).
+
+## Limits and conclusion
+
+On grok-4.7, the minimal-diff prompt is the only DO, and the defensive prompt is the only DON'T. The other four added prompts are INCONCLUSIVE. Pass rates in Round 2 were already 100% for every grok-4.7 setup, so the useful difference was cost and change size, not correctness.
+
+These results are preliminary. Each cell is one trial.
+
+- **grok-4.20-0309-non-reasoning** finished **5** cells on **1** task. That sample is exploratory and is not used for statistical claims.
+- **OpenAI Day 1** finished **19** cells on **1 to 2** tasks: 6 nano, 12 mini, and 1 gpt-5.4. That sample is exploratory and is not used for statistical claims. The gpt-5.4 baseline Round 2 was rejected by a usage-policy flag and was not retried.
+- **Three of 12 grok-4.7 tasks were not started** because of the USD 15.00 hard cap: `async-workflow-cancellation`, `mvcc-wal-recovery`, and `incremental-spreadsheet`.
+- Token use and OES are indirect measures of maintainability. They do not show that a model cares about maintainability.
+- The grok-4.20 contrast with grok-4.7 has only 1 matched task, so it is not a generational conclusion.
+
+Full v0.3 numbers are in [v03-results/report.md](v03-results/report.md).
+
+## Earlier results
+
+The sections below keep the v0.1 and v0.2 results for gpt-6.3-astra.
+
+## TL;DR for v0.1 and v0.2
 
 - **Experiment:** We ran one coding model, `openai/gpt-6.3-astra`, on 16 Python tasks with four prompt setups. A fresh agent then had to add a feature to the resulting code.
 - **Ownership alone:** It did not improve the results. In the first 12 tasks, blind reviewers, who were not told which prompt wrote the code, never preferred it to the plain prompt (**0/24** wins). The second agent also used **10.4% more tokens**, the units of text that AI services count for billing.
 - **Step back alone:** It did not improve test results and used **9.2% more tokens** in the first round of the harder tasks.
 - **Both together:** The second agent used fewer tokens than with the plain prompt: **16.1% fewer** in the first experiment (**33.4% fewer** on Hard tasks) and **7.6% fewer** in the second.
 - **Scope:** All four setups passed the first round of every task. These results come from one coding model and one run per task and setup. The total recorded cost was **USD 28.96**.
-
-![Results of the four prompt setups across both experiments](figures/hero_ownership_eval.png)
 
 [Research question](#research-question) · [How the test works](#how-the-test-works) · [Results](#results-v01-pilot-12-tasks) · [What we can conclude](#conclusion) · [Try it](#quickstart-3-commands-usd-0)
 
@@ -40,7 +120,7 @@ A prompt is the instruction given to the model. We compared four prompt setups, 
 
 The plain prompt asks the agent to write correct, clear code. The step-back rule is triggered automatically, for example after two failed test runs in a row. It is a fixed control rule and does not measure emotions.
 
-**Only one coding model has been tested so far:** `openai/gpt-6.3-astra`. It wrote the code in both rounds and under all four setups, with the same tools and limits. Two models, `openai/gpt-6.3-astra` and `gemini/gemini-4-hydrogen`, served as reviewers. Gemini did not write any of the evaluated code.
+**In v0.1 and v0.2, one coding model wrote the code:** `openai/gpt-6.3-astra`. It wrote the code in both rounds and under all four setups, with the same tools and limits. Two models, `openai/gpt-6.3-astra` and `gemini/gemini-4-hydrogen`, served as reviewers. Gemini did not write any of the evaluated code.
 
 1. **Round 1:** The agent solves the initial task.
 2. **Round 2:** A fresh agent receives the resulting code and a new feature request. It always uses the plain prompt and does not see the first agent's conversation.
@@ -263,7 +343,7 @@ In both experiments, the second agent used fewer tokens on code from the combine
 
 ### Next step
 
-We plan to replicate the experiment with additional coding models. Replication means repeating the same test to see whether the results hold under new conditions. Those results are **not measured**.
+We plan to replicate the experiment with additional coding models. Replication means repeating the same test to see whether the results hold under new conditions. v0.3 later ran grok-4.7 and a partial grok-4.20 set. See the limits above.
 
 ## Quickstart (3 commands, USD 0)
 
@@ -310,7 +390,7 @@ You can add coding tasks, propose another prompt, or connect another model. The 
 
 ## Caveats
 
-- **One coding model:** Only `openai/gpt-6.3-astra` has written code in this study.
+- **Earlier scope:** v0.1 and v0.2 used only `openai/gpt-6.3-astra` as the coding model. v0.3 adds grok-4.7.
 - **Small sample:** We measured 16 Python tasks with one run per task and prompt setup. We did not test whether the differences are statistically significant, meaning unlikely to be explained by random variation.
 - **Limited separation between setups:** In v0.1, every setup passed 100% of the tasks, so test pass rates could not distinguish between them.
 - **Incomplete second experiment:** Two of the six planned brutal tasks are **not measured** officially because of the spending limit.
@@ -337,7 +417,7 @@ You can add coding tasks, propose another prompt, or connect another model. The 
 
 ## Links
 
-[Preregistration](PREREGISTRATION.md) · [v0.1 report](pilot-results/report.md) · [v0.2 report](v02-results/report.md) · [Contributing guide](CONTRIBUTING.md)
+[Preregistration](PREREGISTRATION.md) · [v0.1 report](pilot-results/report.md) · [v0.2 report](v02-results/report.md) · [v0.3 report](v03-results/report.md) · [Contributing guide](CONTRIBUTING.md)
 
 ## License
 
