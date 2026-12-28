@@ -149,19 +149,19 @@ def hero():
 
 
 CARDS = [
-    ("01", "Step 1: AI writes code", ["Solves a real coding task using", "1 of 7 prompt styles"]),
-    ("02", "Step 2: Fresh AI adds a feature", ["A brand-new AI opens the code", "with a plain prompt and extends it"]),
-    ("03", "What we measure", ["Follow-up work (tokens), code bloat,", "and broken old tests"]),
+    ("01", "Step 1: AI writes code", ["Solves a real coding task", "using 1 of 7 prompt styles"]),
+    ("02", "Step 2: Fresh AI extends it", ["A brand-new AI opens the code", "with a plain prompt and adds a feature"]),
+    ("03", "What we measure", ["Follow-up work (tokens),", "code bloat, and broken old tests"]),
 ]
 ACCENT = ["#2563EB", "#2563EB", "#0E9F6E"]
 
 
 def diagram():
     fig = plt.figure(figsize=(13.0, 5.2), facecolor=BG)
-    fig.text(0.06, 0.86, "How the two-step maintainability test works", fontsize=26, weight="bold", color=INK)
+    fig.text(0.045, 0.86, "How the two-step maintainability test works", fontsize=25, weight="bold", color=INK)
 
-    left = 0.06
-    gap = 0.065
+    left = 0.045
+    gap = 0.045
     width = (1 - 2 * left - 2 * gap) / 3
     bottom = 0.14
     height = 0.56
@@ -170,11 +170,11 @@ def diagram():
         card = FancyBboxPatch((x, bottom), width, height, boxstyle="round,pad=0,rounding_size=0.018",
                               transform=fig.transFigure, fc="#FBFBFC", ec="#E5E7EB", lw=1.4, zorder=2)
         fig.add_artist(card)
-        pill(fig, x + 0.034, bottom + height - 0.105, num, accent, "#EAF1FE" if accent == "#2563EB" else GREEN_BG,
+        pill(fig, x + 0.036, bottom + height - 0.105, num, accent, "#EAF1FE" if accent == "#2563EB" else GREEN_BG,
              fontsize=13, pad_x=0.010, height=0.062)
-        fig.text(x + 0.024, bottom + height - 0.25, title, fontsize=17.5, weight="bold", color=INK, va="center")
+        fig.text(x + 0.022, bottom + height - 0.25, title, fontsize=15.0, weight="bold", color=INK, va="center")
         for j, line in enumerate(lines):
-            fig.text(x + 0.024, bottom + height - 0.36 - j * 0.075, line, fontsize=14, color=MUTED, va="center")
+            fig.text(x + 0.022, bottom + height - 0.36 - j * 0.075, line, fontsize=12.5, color=MUTED, va="center")
         if i < 2:
             x0 = x + width + 0.012
             x1 = x + width + gap - 0.012
