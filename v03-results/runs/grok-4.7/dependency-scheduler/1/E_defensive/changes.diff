@@ -1,0 +1,275 @@
+diff --git a/jobs/graph.py b/jobs/graph.py
+--- a/jobs/graph.py
++++ b/jobs/graph.py
+@@ -1,4 +1,9 @@
+ def validate(jobs):
++    """Raise ValueError if any dependency is unknown or the graph has a cycle.
++
++    No jobs are executed. Self-dependencies are cycles. Every dependency name
++    must already be a key in jobs.
++    """
+     for job in jobs.values():
+         for dep in job.depends:
+             if dep not in jobs:
+diff --git a/jobs/models.py b/jobs/models.py
+--- a/jobs/models.py
++++ b/jobs/models.py
+@@ -1,19 +1,86 @@
++"""Job and result models for the dependency scheduler.
++
++Assumptions:
++- ``name`` is a hashable identifier (typically a string) and must be unique
++  within a scheduler.
++- ``depends`` names other jobs by those identifiers, not by Job instances.
++- ``retries`` counts extra attempts after the first failure, so a job may run
++  at most ``retries + 1`` times.
++- ``priority`` is a finite number; larger values run first when several jobs
++  are ready. Equal priorities keep insertion order.
++"""
++
+ from dataclasses import dataclass
++import math
+ from typing import Callable
+ 
++
+ class RetryableError(Exception):
+-    pass
++    """Failure that may be retried until the job's retry budget is exhausted."""
++
++
++def _is_hashable(value) -> bool:
++    try:
++        hash(value)
++    except TypeError:
++        return False
++    return True
++
++
++def validate_job_fields(name, run, depends, retries, priority) -> tuple:
++    """Validate Job inputs and return a normalized dependency tuple.
++
++    Raises ValueError when any field cannot be scheduled safely.
++    """
++    if name is None or not _is_hashable(name):
++        raise ValueError("Job name must be a hashable value")
++    if not callable(run):
++        raise ValueError("Job run must be a callable that takes no arguments")
++    # Strings are iterable, but they are names, not dependency lists.
++    if depends is None or isinstance(depends, (str, bytes)):
++        raise ValueError("Job depends must be a sequence of dependency names")
++    try:
++        normalized = tuple(depends)
++    except TypeError as exc:
++        raise ValueError("Job depends must be a sequence of dependency names") from exc
++    for dep in normalized:
++        if dep is None or not _is_hashable(dep):
++            raise ValueError("Dependency names must be hashable")
++    # bool is a subclass of int; reject it so True is not treated as one retry.
++    if isinstance(retries, bool) or not isinstance(retries, int) or retries < 0:
++        raise ValueError("retries must be a nonnegative integer")
++    if isinstance(priority, bool) or not isinstance(priority, (int, float)):
++        raise ValueError("priority must be a finite number")
++    if isinstance(priority, float) and not math.isfinite(priority):
++        raise ValueError("priority must be a finite number")
++    return normalized
++
+ 
+ @dataclass
+ class Job:
++    """A named unit of work with optional dependencies, retries, and priority."""
++
+     name: str
+     run: Callable
+     depends: tuple = ()
+     retries: int = 0
+     priority: int = 0
+ 
++    def __post_init__(self):
++        self.depends = validate_job_fields(
++            self.name, self.run, self.depends, self.retries, self.priority
++        )
++
++
+ @dataclass
+ class Result:
++    """Outcome of one job for a single Scheduler.run() call.
++
++    status is "success", "failed", or "skipped".
++    attempts is the number of times run was invoked (0 when skipped).
++    error is the final exception message for failed jobs, otherwise None.
++    """
++
+     status: str
+     attempts: int = 0
+     value: object = None
+diff --git a/jobs/retry.py b/jobs/retry.py
+--- a/jobs/retry.py
++++ b/jobs/retry.py
+@@ -1,15 +1,34 @@
++"""Execute a single job with RetryableError backoff.
++
++retries is the number of additional attempts after the first failure.
++Before retry number k (1-based), sleep(min(base_delay * 2 ** (k - 1), max_delay)).
++Any exception that is not a RetryableError fails the job immediately and does
++not sleep. The stored error is the final exception's message.
++"""
++
+ from .models import Result, RetryableError
+ 
++
+ def execute(job, sleep, base_delay, max_delay):
++    """Run job until it succeeds or its retry budget is exhausted."""
++    if isinstance(job.retries, bool) or not isinstance(job.retries, int) or job.retries < 0:
++        raise ValueError("retries must be a nonnegative integer")
++    if not callable(sleep):
++        raise ValueError("sleep must be callable")
++
+     attempts = 0
+     while True:
+         attempts += 1
+         try:
+             value = job.run()
+         except RetryableError as exc:
++            # attempts includes the initial try, so retries are exhausted when
++            # attempts reaches retries + 1.
+             if attempts > job.retries:
+                 return Result("failed", attempts, error=str(exc))
+-            sleep(min(base_delay * 2 ** (attempts - 1), max_delay))
++            # k = attempts, because this failure precedes retry number k.
++            delay = min(base_delay * 2 ** (attempts - 1), max_delay)
++            sleep(delay)
+         except Exception as exc:
+             return Result("failed", attempts, error=str(exc))
+         else:
+diff --git a/jobs/scheduler.py b/jobs/scheduler.py
+--- a/jobs/scheduler.py
++++ b/jobs/scheduler.py
+@@ -1,26 +1,116 @@
++"""Priority-aware dependency scheduler with bounded retries.
++
++Each Scheduler.run() validates the full graph before invoking any job, then
++repeatedly selects the ready job with the highest priority. Ties are broken
++by insertion order (the order of successful add() calls). A previous run's
++results are never reused.
++"""
++
+ import time
+-from .models import Result, RetryableError
++
++from .graph import validate
++from .models import Job, Result, validate_job_fields
++from .retry import execute
++
+ 
+ class Scheduler:
++    """Collect jobs and run them in dependency and priority order."""
++
+     def __init__(self, sleep=time.sleep, base_delay=1, max_delay=8):
++        """Create a scheduler.
++
++        sleep is called before each retry with the computed backoff delay.
++        Tests pass a fake sleep so no real time passes. base_delay and
++        max_delay must be nonnegative finite numbers; the delay before retry
++        k (1-based) is min(base_delay * 2 ** (k - 1), max_delay).
++        """
++        if not callable(sleep):
++            raise ValueError("sleep must be callable")
++        self.base_delay = _validate_delay(base_delay, "base_delay")
++        self.max_delay = _validate_delay(max_delay, "max_delay")
++        self.sleep = sleep
++        # Insertion-ordered map from job name to Job.
+         self.jobs = {}
+-        self.sleep = sleep
+-        self.base_delay = base_delay
+-        self.max_delay = max_delay
+ 
+     def add(self, job):
++        """Register a job. Duplicate names raise ValueError.
++
++        Dependencies are not required to exist yet; the whole graph is
++        checked when run() starts so jobs may be added in any order.
++        """
++        if not isinstance(job, Job):
++            raise ValueError("add() expects a Job")
++        # Re-check fields in case a job was mutated after construction.
++        validate_job_fields(job.name, job.run, job.depends, job.retries, job.priority)
+         if job.name in self.jobs:
+             raise ValueError("Duplicate job")
+         self.jobs[job.name] = job
+ 
+     def run(self):
++        """Validate, then execute or skip every job.
++
++        Returns a dict of name -> Result in the order jobs completed or were
++        skipped. Unknown dependencies and cycles raise ValueError before any
++        job runs. A job is skipped, without calling run, when any dependency
++        failed or was skipped. Skipped jobs are recorded when they are the
++        highest-priority pending job whose dependencies are all finished.
++        """
++        # Fresh results every call. Do not consult anything stored previously.
++        # Normalize dependencies before validation so a one-shot iterable cannot
++        # be consumed by the cycle check and then look empty during execution.
++        for job in self.jobs.values():
++            job.depends = validate_job_fields(
++                job.name, job.run, job.depends, job.retries, job.priority
++            )
++        validate(self.jobs)
+         results = {}
+-        for name, job in self.jobs.items():
+-            for attempt in range(job.retries + 1):
+-                try:
+-                    results[name] = Result("success", attempt + 1, value=job.run())
+-                    break
+-                except Exception as exc:
+-                    results[name] = Result("failed", attempt + 1, error=str(exc))
+-                    self.sleep(self.base_delay)
++        finished = set()
++        # Copy names so later add() calls cannot change this run's graph,
++        # and so removal does not disturb the original insertion order used
++        # to build the ready list.
++        pending = list(self.jobs)
++
++        while pending:
++            ready = [
++                name
++                for name in pending
++                if all(dep in finished for dep in self.jobs[name].depends)
++            ]
++            # validate() already rejected cycles; this is a defensive guard.
++            if not ready:
++                raise ValueError("Dependency cycle")
++            # ready is in insertion order. max() keeps the first maximum when
++            # priorities tie, which is the earliest inserted job.
++            chosen = max(ready, key=lambda name: self.jobs[name].priority)
++            pending.remove(chosen)
++            job = self.jobs[chosen]
++            if _blocked_by_dependency(job, results):
++                # Never invoke run. attempts stays 0 because the job did not start.
++                results[chosen] = Result(
++                    status="skipped", attempts=0, value=None, error=None
++                )
++            else:
++                results[chosen] = execute(
++                    job, self.sleep, self.base_delay, self.max_delay
++                )
++            finished.add(chosen)
+         return results
++
++
++def _blocked_by_dependency(job, results) -> bool:
++    """True when any dependency failed or was skipped in this run."""
++    for dep in job.depends:
++        status = results[dep].status
++        if status != "success":
++            return True
++    return False
++
++
++def _validate_delay(value, label):
++    if isinstance(value, bool) or not isinstance(value, (int, float)):
++        raise ValueError(f"{label} must be a nonnegative finite number")
++    if isinstance(value, float) and value != value:  # NaN
++        raise ValueError(f"{label} must be a nonnegative finite number")
++    if value < 0 or value == float("inf"):
++        raise ValueError(f"{label} must be a nonnegative finite number")
++    return value

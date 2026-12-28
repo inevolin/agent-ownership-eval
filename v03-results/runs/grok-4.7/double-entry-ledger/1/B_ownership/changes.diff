@@ -1,0 +1,123 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -1,33 +1,85 @@
+ from .models import validate_amount, copy_entry
+ from .storage import Storage
++
+ 
+ class Ledger:
+     def __init__(self):
+         self._store = Storage()
+ 
+     def open(self, account, initial=0):
+-        self._store.balances[account] = initial
+-        self._store.append([(account, initial), (None, -initial)])
++        with self._store.lock:
++            if account is None:
++                raise ValueError("Invalid account")
++            validate_amount(initial, allow_zero=True)
++            if account in self._store.balances:
++                raise ValueError("Account exists")
++            self._store.balances[account] = initial
++            return self._store.append([(account, initial), (None, -initial)])
+ 
+     def transfer(self, source, target, amount, key):
+-        validate_amount(amount)
+-        if self._store.balances[source] < amount:
+-            raise ValueError("Insufficient funds")
+-        self._store.balances[source] -= amount
+-        self._store.balances[target] += amount
+-        return self._store.append([(source, -amount), (target, amount)])
++        payload = (source, target, amount)
++        with self._store.lock:
++            return self._commit("transfer", payload, key, [payload])
+ 
+     def batch(self, transfers, key):
+-        result = None
+-        for source, target, amount in transfers:
+-            result = self.transfer(source, target, amount, key)
+-        return result
++        normalized = _normalize_batch(transfers)
++        with self._store.lock:
++            return self._commit("batch", normalized, key, normalized)
+ 
+     def balance(self, account):
+-        return self._store.balances[account]
++        with self._store.lock:
++            if account is None:
++                raise KeyError(None)
++            return self._store.balances[account]
+ 
+     def snapshot(self):
+-        return dict(self._store.balances)
++        with self._store.lock:
++            return dict(self._store.balances)
+ 
+     def journal(self):
+-        return [copy_entry(entry) for entry in self._store.entries]
++        with self._store.lock:
++            return [copy_entry(entry) for entry in self._store.entries]
++
++    def _commit(self, operation, payload, key, transfers):
++        existing = self._store.requests.get(key)
++        if existing is not None:
++            prev_op, prev_payload, entry_id = existing
++            if prev_op != operation or prev_payload != payload:
++                raise ValueError("Idempotency key conflict")
++            return entry_id
++
++        working = dict(self._store.balances)
++        postings = []
++        for source, target, amount in transfers:
++            validate_amount(amount)
++            if source not in working:
++                raise KeyError(source)
++            if target not in working:
++                raise KeyError(target)
++            if source == target:
++                raise ValueError("Identical accounts")
++            if working[source] < amount:
++                raise ValueError("Insufficient funds")
++            working[source] -= amount
++            working[target] += amount
++            postings.append((source, -amount))
++            postings.append((target, amount))
++
++        self._store.balances = working
++        entry_id = self._store.append(postings)
++        self._store.requests[key] = (operation, payload, entry_id)
++        return entry_id
++
++
++def _normalize_batch(transfers):
++    if isinstance(transfers, (str, bytes)) or not isinstance(transfers, (list, tuple)):
++        raise ValueError("Invalid batch")
++    if len(transfers) == 0:
++        raise ValueError("Invalid batch")
++    normalized = []
++    for item in transfers:
++        if not isinstance(item, (list, tuple)) or len(item) != 3:
++            raise ValueError("Invalid batch")
++        source, target, amount = item
++        normalized.append((source, target, amount))
++    return tuple(normalized)
+diff --git a/bank/storage.py b/bank/storage.py
+--- a/bank/storage.py
++++ b/bank/storage.py
+@@ -1,5 +1,15 @@
++import threading
++
++
+ class Storage:
++    """In-memory balances, journal, and idempotency records.
++
++    Callers must hold ``lock`` across any multi-step read/modify so a failed
++    operation can leave every collection unchanged.
++    """
++
+     def __init__(self):
++        self.lock = threading.RLock()
+         self.balances = {}
+         self.entries = []
+         self.requests = {}

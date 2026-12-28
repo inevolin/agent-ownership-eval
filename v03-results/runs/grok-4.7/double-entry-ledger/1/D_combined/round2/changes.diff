@@ -1,0 +1,91 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -18,7 +18,8 @@
+                 raise ValueError("Duplicate account")
+             initial = int(initial)
+             self._store.balances[account] = initial
+-            self._store.append([(account, initial), (None, -initial)])
++            entry_id = self._store.append([(account, initial), (None, -initial)])
++            self._store.meta[entry_id] = ("open", None)
+ 
+     def transfer(self, source, target, amount, key):
+         with self._lock:
+@@ -26,8 +27,8 @@
+             replay = self._idempotent("transfer", payload, key)
+             if replay is not None:
+                 return replay
+-            postings = self._plan((payload,))
+-            return self._commit("transfer", payload, key, postings)
++            planned = self._plan((payload,))
++            return self._commit("transfer", payload, key, planned, (payload,))
+ 
+     def batch(self, transfers, key):
+         with self._lock:
+@@ -35,8 +36,30 @@
+             replay = self._idempotent("batch", payload, key)
+             if replay is not None:
+                 return replay
+-            postings = self._plan(payload)
+-            return self._commit("batch", payload, key, postings)
++            planned = self._plan(payload)
++            return self._commit("batch", payload, key, planned, payload)
++
++    def reverse(self, entry_id, key):
++        with self._lock:
++            payload = (entry_id,)
++            replay = self._idempotent("reverse", payload, key)
++            if replay is not None:
++                return replay
++            meta = self._meta(entry_id)
++            if meta is None:
++                raise ValueError("Unknown entry")
++            kind, transfers = meta
++            if kind not in ("transfer", "batch") or entry_id in self._store.reversed_ids:
++                raise ValueError("Entry cannot be reversed")
++            reversed_transfers = tuple(
++                (target, source, amount) for source, target, amount in reversed(transfers)
++            )
++            planned = self._plan(reversed_transfers)
++            entry_id_new = self._commit(
++                "reverse", payload, key, planned, reversed_transfers
++            )
++            self._store.reversed_ids.add(entry_id)
++            return entry_id_new
+ 
+     def balance(self, account):
+         with self._lock:
+@@ -83,13 +106,20 @@
+             postings.append((target, amount))
+         return postings, working
+ 
+-    def _commit(self, operation, payload, key, planned):
++    def _meta(self, entry_id):
++        try:
++            return self._store.meta.get(entry_id)
++        except TypeError as exc:
++            raise ValueError("Unknown entry") from exc
++
++    def _commit(self, operation, payload, key, planned, transfers):
+         postings, working = planned
+         if sum(delta for _, delta in postings) != 0:
+             raise ValueError("Unbalanced postings")
+         self._store.balances = working
+         entry_id = self._store.append(postings)
+         self._store.requests[key] = (operation, payload, entry_id)
++        self._store.meta[entry_id] = (operation, transfers)
+         return entry_id
+ 
+ 
+diff --git a/bank/storage.py b/bank/storage.py
+--- a/bank/storage.py
++++ b/bank/storage.py
+@@ -3,6 +3,8 @@
+         self.balances = {}
+         self.entries = []
+         self.requests = {}
++        self.meta = {}
++        self.reversed_ids = set()
+ 
+     def append(self, postings):
+         entry = {"id": len(self.entries) + 1, "postings": list(postings)}

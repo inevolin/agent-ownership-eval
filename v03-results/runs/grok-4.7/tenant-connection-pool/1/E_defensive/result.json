@@ -1,0 +1,71 @@
+{
+  "task_id": "tenant-connection-pool",
+  "tier": "hard",
+  "condition": "E_defensive",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_tenant_connection_pool.py::test_atomic_acquisition": "passed",
+      "tests/visible/test_tenant_connection_pool.py::test_session_releases_on_error": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 4,
+    "passed_count": 4,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_tenant_connection_pool.py::test_quota_bypass_and_double_release": "passed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_global_fifo": "passed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_close_wakes_waiters": "passed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_validation": "passed"
+    },
+    "timed_out": false,
+    "output": "....                                                                     [100%]\n4 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 3,
+    "added_lines": 209,
+    "removed_lines": 18,
+    "changed_lines": 227
+  },
+  "usage": {
+    "turns": 14,
+    "input_tokens": 117425,
+    "output_tokens": 13122,
+    "cached_tokens": 84992,
+    "reasoning_tokens": 10562,
+    "total_tokens": 130547,
+    "cost_usd": 0.186094,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 242.415,
+  "trial": 1,
+  "oes": 2.986842105263158,
+  "reference_changed_lines": 76,
+  "provenance": {
+    "source": "v0.3 grok runner"
+  }
+}

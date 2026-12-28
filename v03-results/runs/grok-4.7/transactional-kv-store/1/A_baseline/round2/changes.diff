@@ -1,0 +1,52 @@
+diff --git a/txstore/transaction.py b/txstore/transaction.py
+--- a/txstore/transaction.py
++++ b/txstore/transaction.py
+@@ -11,11 +11,48 @@
+         self.writes = {}
+         self.reads = set()
+         self.scans = set()
++        self.savepoints = []
+         self.status = "active"
+ 
+     def _check_active(self):
+         if self.status != "active":
+             raise RuntimeError("transaction is not active")
++
++    def _validate_savepoint_name(self, name):
++        if not isinstance(name, str) or name == "":
++            raise ValueError("savepoint name must be a nonempty string")
++
++    def savepoint(self, name):
++        with self.store.lock:
++            self._check_active()
++            self._validate_savepoint_name(name)
++            snapshot = dict(self.writes)
++            for i, (existing, _) in enumerate(self.savepoints):
++                if existing == name:
++                    self.savepoints[i] = (name, snapshot)
++                    return
++            self.savepoints.append((name, snapshot))
++
++    def rollback_to(self, name):
++        with self.store.lock:
++            self._check_active()
++            self._validate_savepoint_name(name)
++            for i, (existing, writes) in enumerate(self.savepoints):
++                if existing == name:
++                    self.writes = dict(writes)
++                    del self.savepoints[i + 1 :]
++                    return
++            raise KeyError(name)
++
++    def release(self, name):
++        with self.store.lock:
++            self._check_active()
++            self._validate_savepoint_name(name)
++            for i, (existing, _) in enumerate(self.savepoints):
++                if existing == name:
++                    del self.savepoints[i]
++                    return
++            raise KeyError(name)
+ 
+     def get(self, key, default=None):
+         with self.store.lock:

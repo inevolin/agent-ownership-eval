@@ -1,0 +1,278 @@
+{
+  "calls": [
+    {
+      "label": "v01/coding/tenant-connection-pool/A_baseline/round2/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2281,
+      "output_tokens": 54,
+      "cached_tokens": 2176,
+      "reasoning_tokens": 27,
+      "cache_write_tokens": 0,
+      "total_tokens": 2335,
+      "cost_usd": "0.001622",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2281,
+        "completion_tokens": 27,
+        "total_tokens": 2335,
+        "prompt_tokens_details": {
+          "text_tokens": 2281,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2176
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 27,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 16220000
+      }
+    },
+    {
+      "label": "v01/coding/tenant-connection-pool/A_baseline/round2/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2385,
+      "output_tokens": 24,
+      "cached_tokens": 2176,
+      "reasoning_tokens": 10,
+      "cache_write_tokens": 0,
+      "total_tokens": 2409,
+      "cost_usd": "0.00165",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2385,
+        "completion_tokens": 14,
+        "total_tokens": 2409,
+        "prompt_tokens_details": {
+          "text_tokens": 2385,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2176
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 10,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 16500000
+      }
+    },
+    {
+      "label": "v01/coding/tenant-connection-pool/A_baseline/round2/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 3504,
+      "output_tokens": 38,
+      "cached_tokens": 2304,
+      "reasoning_tokens": 24,
+      "cache_write_tokens": 0,
+      "total_tokens": 3542,
+      "cost_usd": "0.00378",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 3504,
+        "completion_tokens": 14,
+        "total_tokens": 3542,
+        "prompt_tokens_details": {
+          "text_tokens": 3504,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2304
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 24,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 37800000
+      }
+    },
+    {
+      "label": "v01/coding/tenant-connection-pool/A_baseline/round2/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 3612,
+      "output_tokens": 1677,
+      "cached_tokens": 3456,
+      "reasoning_tokens": 1655,
+      "cache_write_tokens": 0,
+      "total_tokens": 5289,
+      "cost_usd": "0.012102",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 3612,
+        "completion_tokens": 22,
+        "total_tokens": 5289,
+        "prompt_tokens_details": {
+          "text_tokens": 3612,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 3456
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1655,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 121020000
+      }
+    },
+    {
+      "label": "v01/coding/tenant-connection-pool/A_baseline/round2/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 5479,
+      "output_tokens": 37,
+      "cached_tokens": 3584,
+      "reasoning_tokens": 23,
+      "cache_write_tokens": 0,
+      "total_tokens": 5516,
+      "cost_usd": "0.005804",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 5479,
+        "completion_tokens": 14,
+        "total_tokens": 5516,
+        "prompt_tokens_details": {
+          "text_tokens": 5479,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 3584
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 23,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 58040000
+      }
+    },
+    {
+      "label": "v01/coding/tenant-connection-pool/A_baseline/round2/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 5624,
+      "output_tokens": 894,
+      "cached_tokens": 5376,
+      "reasoning_tokens": 683,
+      "cache_write_tokens": 0,
+      "total_tokens": 6518,
+      "cost_usd": "0.008548",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 5624,
+        "completion_tokens": 211,
+        "total_tokens": 6518,
+        "prompt_tokens_details": {
+          "text_tokens": 5624,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 5376
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 683,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 85480000
+      }
+    },
+    {
+      "label": "v01/coding/tenant-connection-pool/A_baseline/round2/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 6531,
+      "output_tokens": 154,
+      "cached_tokens": 5504,
+      "reasoning_tokens": 147,
+      "cache_write_tokens": 0,
+      "total_tokens": 6685,
+      "cost_usd": "0.00573",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 6531,
+        "completion_tokens": 7,
+        "total_tokens": 6685,
+        "prompt_tokens_details": {
+          "text_tokens": 6531,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 5504
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 147,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 57300000
+      }
+    },
+    {
+      "label": "v01/coding/tenant-connection-pool/A_baseline/round2/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 6748,
+      "output_tokens": 308,
+      "cached_tokens": 6528,
+      "reasoning_tokens": 249,
+      "cache_write_tokens": 0,
+      "total_tokens": 7056,
+      "cost_usd": "0.005552",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 6748,
+        "completion_tokens": 59,
+        "total_tokens": 7056,
+        "prompt_tokens_details": {
+          "text_tokens": 6748,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 6528
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 249,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 55520000
+      }
+    }
+  ],
+  "total": {
+    "turns": 8,
+    "input_tokens": 36164,
+    "output_tokens": 3186,
+    "cached_tokens": 31104,
+    "reasoning_tokens": 2818,
+    "total_tokens": 39350,
+    "cost_usd": 0.044788,
+    "uncertain_usage": false
+  }
+}

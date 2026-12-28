@@ -1,0 +1,410 @@
+{
+  "calls": [
+    {
+      "label": "v01/coding/invoice-discount-refunds/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2102,
+      "output_tokens": 56,
+      "cached_tokens": 1408,
+      "reasoning_tokens": 25,
+      "cache_write_tokens": 0,
+      "total_tokens": 2158,
+      "cost_usd": "0.002428",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2102,
+        "completion_tokens": 31,
+        "total_tokens": 2158,
+        "prompt_tokens_details": {
+          "text_tokens": 2102,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 1408
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 25,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 24280000
+      }
+    },
+    {
+      "label": "v01/coding/invoice-discount-refunds/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2216,
+      "output_tokens": 22,
+      "cached_tokens": 2048,
+      "reasoning_tokens": 8,
+      "cache_write_tokens": 0,
+      "total_tokens": 2238,
+      "cost_usd": "0.001492",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2216,
+        "completion_tokens": 14,
+        "total_tokens": 2238,
+        "prompt_tokens_details": {
+          "text_tokens": 2216,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2048
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 8,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 14920000
+      }
+    },
+    {
+      "label": "v01/coding/invoice-discount-refunds/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2410,
+      "output_tokens": 21,
+      "cached_tokens": 2176,
+      "reasoning_tokens": 7,
+      "cache_write_tokens": 0,
+      "total_tokens": 2431,
+      "cost_usd": "0.001682",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2410,
+        "completion_tokens": 14,
+        "total_tokens": 2431,
+        "prompt_tokens_details": {
+          "text_tokens": 2410,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2176
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 7,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 16820000
+      }
+    },
+    {
+      "label": "v01/coding/invoice-discount-refunds/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2614,
+      "output_tokens": 60,
+      "cached_tokens": 2304,
+      "reasoning_tokens": 45,
+      "cache_write_tokens": 0,
+      "total_tokens": 2674,
+      "cost_usd": "0.002132",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2614,
+        "completion_tokens": 15,
+        "total_tokens": 2674,
+        "prompt_tokens_details": {
+          "text_tokens": 2614,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2304
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 45,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 21320000
+      }
+    },
+    {
+      "label": "v01/coding/invoice-discount-refunds/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2800,
+      "output_tokens": 70,
+      "cached_tokens": 2560,
+      "reasoning_tokens": 55,
+      "cache_write_tokens": 0,
+      "total_tokens": 2870,
+      "cost_usd": "0.00218",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2800,
+        "completion_tokens": 15,
+        "total_tokens": 2870,
+        "prompt_tokens_details": {
+          "text_tokens": 2800,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2560
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 55,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 21800000
+      }
+    },
+    {
+      "label": "v01/coding/invoice-discount-refunds/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2967,
+      "output_tokens": 309,
+      "cached_tokens": 2688,
+      "reasoning_tokens": 286,
+      "cache_write_tokens": 0,
+      "total_tokens": 3276,
+      "cost_usd": "0.003756",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2967,
+        "completion_tokens": 23,
+        "total_tokens": 3276,
+        "prompt_tokens_details": {
+          "text_tokens": 2967,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2688
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 286,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 37560000
+      }
+    },
+    {
+      "label": "v01/coding/invoice-discount-refunds/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 3415,
+      "output_tokens": 1483,
+      "cached_tokens": 2944,
+      "reasoning_tokens": 1467,
+      "cache_write_tokens": 0,
+      "total_tokens": 4898,
+      "cost_usd": "0.011312",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 3415,
+        "completion_tokens": 16,
+        "total_tokens": 4898,
+        "prompt_tokens_details": {
+          "text_tokens": 3415,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2944
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1467,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 113120000
+      }
+    },
+    {
+      "label": "v01/coding/invoice-discount-refunds/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 4906,
+      "output_tokens": 757,
+      "cached_tokens": 3328,
+      "reasoning_tokens": 315,
+      "cache_write_tokens": 0,
+      "total_tokens": 5663,
+      "cost_usd": "0.009362",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 4906,
+        "completion_tokens": 442,
+        "total_tokens": 5663,
+        "prompt_tokens_details": {
+          "text_tokens": 4906,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 3328
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 315,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 93620000
+      }
+    },
+    {
+      "label": "v01/coding/invoice-discount-refunds/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 5676,
+      "output_tokens": 211,
+      "cached_tokens": 1408,
+      "reasoning_tokens": 4,
+      "cache_write_tokens": 0,
+      "total_tokens": 5887,
+      "cost_usd": "0.010506",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 5676,
+        "completion_tokens": 207,
+        "total_tokens": 5887,
+        "prompt_tokens_details": {
+          "text_tokens": 5676,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 1408
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 105060000
+      }
+    },
+    {
+      "label": "v01/coding/invoice-discount-refunds/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 5897,
+      "output_tokens": 10,
+      "cached_tokens": 5632,
+      "reasoning_tokens": 3,
+      "cache_write_tokens": 0,
+      "total_tokens": 5907,
+      "cost_usd": "0.003406",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 5897,
+        "completion_tokens": 7,
+        "total_tokens": 5907,
+        "prompt_tokens_details": {
+          "text_tokens": 5897,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 5632
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 34060000
+      }
+    },
+    {
+      "label": "v01/coding/invoice-discount-refunds/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 5970,
+      "output_tokens": 847,
+      "cached_tokens": 5888,
+      "reasoning_tokens": 835,
+      "cache_write_tokens": 0,
+      "total_tokens": 6817,
+      "cost_usd": "0.00819",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 5970,
+        "completion_tokens": 12,
+        "total_tokens": 6817,
+        "prompt_tokens_details": {
+          "text_tokens": 5970,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 5888
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 835,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 81900000
+      }
+    },
+    {
+      "label": "v01/coding/invoice-discount-refunds/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 7125,
+      "output_tokens": 69,
+      "cached_tokens": 5888,
+      "reasoning_tokens": 10,
+      "cache_write_tokens": 0,
+      "total_tokens": 7194,
+      "cost_usd": "0.005832",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 7125,
+        "completion_tokens": 59,
+        "total_tokens": 7194,
+        "prompt_tokens_details": {
+          "text_tokens": 7125,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 5888
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 10,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 58320000
+      }
+    }
+  ],
+  "total": {
+    "turns": 12,
+    "input_tokens": 48098,
+    "output_tokens": 3915,
+    "cached_tokens": 38272,
+    "reasoning_tokens": 3060,
+    "total_tokens": 52013,
+    "cost_usd": 0.062278,
+    "uncertain_usage": false
+  }
+}

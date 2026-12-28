@@ -1,0 +1,43 @@
+diff --git a/txstore/transaction.py b/txstore/transaction.py
+--- a/txstore/transaction.py
++++ b/txstore/transaction.py
+@@ -16,7 +16,39 @@
+         self.writes = {}
+         self.reads = set()
+         self.scans = []
++        self.savepoints = {}
++        self.savepoint_order = []
+         self.status = "active"
++
++    def _check_savepoint_name(self, name):
++        if not isinstance(name, str) or name == "":
++            raise ValueError("savepoint name must be a nonempty string")
++
++    def savepoint(self, name):
++        self._ensure_active()
++        self._check_savepoint_name(name)
++        self.savepoints[name] = dict(self.writes)
++        if name not in self.savepoint_order:
++            self.savepoint_order.append(name)
++
++    def rollback_to(self, name):
++        self._ensure_active()
++        self._check_savepoint_name(name)
++        if name not in self.savepoints:
++            raise KeyError(name)
++        self.writes = dict(self.savepoints[name])
++        index = self.savepoint_order.index(name)
++        for later in self.savepoint_order[index + 1 :]:
++            del self.savepoints[later]
++        del self.savepoint_order[index + 1 :]
++
++    def release(self, name):
++        self._ensure_active()
++        self._check_savepoint_name(name)
++        if name not in self.savepoints:
++            raise KeyError(name)
++        del self.savepoints[name]
++        self.savepoint_order.remove(name)
+ 
+     def _ensure_active(self):
+         if self.status != "active":

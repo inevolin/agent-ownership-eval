@@ -1,0 +1,121 @@
+diff --git a/billing/invoice.py b/billing/invoice.py
+--- a/billing/invoice.py
++++ b/billing/invoice.py
+@@ -18,13 +18,18 @@
+     - ``order_discount`` is an integer percent in ``[0, 100]``.
+     - ``coupon`` is a nonnegative integer number of cents and is capped at
+       the amount remaining after percentage discounts.
++    - ``tax_rates`` maps SKU to an integer percent in ``[0, 100]``. Missing
++      SKUs are taxed at zero. Unknown SKUs or invalid rates raise
++      ``ValueError``. Tax is half-up on each line's final discounted amount
++      and does not change ``net``.
+     - A zero subtotal (or zero remaining total) allocates a zero discount.
+     """
+ 
+-    def __init__(self, items, order_discount=0, coupon=0):
++    def __init__(self, items, order_discount=0, coupon=0, tax_rates=None):
+         order_discount = check_int(order_discount, 0, 100)
+         coupon = check_int(coupon, 0)
+         items = self._validated_items(items)
++        tax_rates = self._validated_tax_rates(tax_rates, {item.sku for item in items})
+ 
+         self.items = {item.sku: item for item in items}
+         subtotals = [self._line_subtotal(item) for item in items]
+@@ -45,6 +50,11 @@
+             for amount, share in zip(after_order, allocate(coupon_applied, after_order))
+         ]
+         self.net = {item.sku: net for item, net in zip(items, nets)}
++        # Tax is half-up on each line's final discounted amount, independently.
++        self.tax = {
++            item.sku: percent(self.net[item.sku], tax_rates.get(item.sku, 0))
++            for item in items
++        }
+ 
+     @staticmethod
+     def _validated_items(items):
+@@ -68,6 +78,32 @@
+         return items
+ 
+     @staticmethod
++    def _validated_tax_rates(tax_rates, skus):
++        """Map of known SKUs to integer percents in ``[0, 100]``.
++
++        ``None`` means no tax. SKUs absent from the map are taxed at zero.
++        Keys that are not invoice SKUs, and rates outside ``[0, 100]``, raise
++        ``ValueError``.
++        """
++        if tax_rates is None:
++            return {}
++        try:
++            pairs = list(tax_rates.items())
++        except (AttributeError, TypeError) as exc:
++            raise ValueError("Invalid tax rates") from exc
++
++        rates = {}
++        for sku, rate in pairs:
++            try:
++                known = sku in skus
++            except TypeError as exc:
++                raise ValueError("Unknown SKU") from exc
++            if not known:
++                raise ValueError("Unknown SKU")
++            rates[sku] = check_int(rate, 0, 100)
++        return rates
++
++    @staticmethod
+     def _line_subtotal(item):
+         """Gross cents minus a half-up line-percentage discount."""
+         gross = item.unit_price * item.quantity
+@@ -78,3 +114,8 @@
+     def total(self):
+         """Sum of final per-line net amounts, in cents."""
+         return sum(self.net.values())
++
++    @property
++    def grand_total(self):
++        """Pre-tax net plus per-line tax, in cents."""
++        return self.total + sum(self.tax.values())
+diff --git a/billing/refunds.py b/billing/refunds.py
+--- a/billing/refunds.py
++++ b/billing/refunds.py
+@@ -1,9 +1,10 @@
+-"""Partial unit refunds against an invoice's final line nets.
++"""Partial unit refunds against an invoice's final line nets and tax.
+ 
+-For a line with net ``N`` cents and quantity ``Q``, the cumulative refund
+-after ``k`` units is ``floor(N * k / Q)``. Each call returns only the newly
+-refunded cents, so successive partial refunds sum to ``N`` without rounding
+-drift. Failed calls do not change refunded quantities.
++For a line with net ``N`` cents, tax ``T`` cents, and quantity ``Q``, the
++cumulative net refund after ``k`` units is ``floor(N * k / Q)`` and the
++cumulative tax refund is ``floor(T * k / Q)``. Each call returns only the
++newly refunded net plus tax, so successive partial refunds sum to ``N + T``
++without rounding drift. Failed calls do not change refunded quantities.
+ """
+ 
+ from billing.invoice import Invoice
+@@ -21,7 +22,7 @@
+         self.refunded = {sku: 0 for sku in invoice.items}
+ 
+     def refund(self, sku, quantity):
+-        """Refund ``quantity`` units of ``sku`` and return the cents owed.
++        """Refund ``quantity`` units of ``sku`` and return net plus tax cents.
+ 
+         Unknown SKUs, nonpositive quantities, and quantities above the units
+         still available raise ``ValueError`` and leave this book unchanged.
+@@ -40,8 +41,11 @@
+             raise ValueError("Refund exceeds remaining units")
+ 
+         net = self.invoice.net[sku]
+-        # Cumulative floor split; the call returns only the increment.
+-        before = (net * already) // item.quantity
+-        after = (net * (already + quantity)) // item.quantity
++        tax = self.invoice.tax[sku]
++        # Cumulative floor splits are independent so rounding does not drift.
++        before_net = (net * already) // item.quantity
++        after_net = (net * (already + quantity)) // item.quantity
++        before_tax = (tax * already) // item.quantity
++        after_tax = (tax * (already + quantity)) // item.quantity
+         self.refunded[sku] = already + quantity
+-        return after - before
++        return (after_net - before_net) + (after_tax - before_tax)

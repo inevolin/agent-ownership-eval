@@ -1,0 +1,410 @@
+{
+  "calls": [
+    {
+      "label": "v01/coding/hierarchical-rbac/A_baseline/round2/C_affective",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2167,
+      "output_tokens": 56,
+      "cached_tokens": 1152,
+      "reasoning_tokens": 22,
+      "cache_write_tokens": 0,
+      "total_tokens": 2223,
+      "cost_usd": "0.002942",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2167,
+        "completion_tokens": 34,
+        "total_tokens": 2223,
+        "prompt_tokens_details": {
+          "text_tokens": 2167,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 1152
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 22,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 29420000
+      }
+    },
+    {
+      "label": "v01/coding/hierarchical-rbac/A_baseline/round2/C_affective",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2272,
+      "output_tokens": 24,
+      "cached_tokens": 1152,
+      "reasoning_tokens": 8,
+      "cache_write_tokens": 0,
+      "total_tokens": 2296,
+      "cost_usd": "0.00296",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2272,
+        "completion_tokens": 16,
+        "total_tokens": 2296,
+        "prompt_tokens_details": {
+          "text_tokens": 2272,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 1152
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 8,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 29600000
+      }
+    },
+    {
+      "label": "v01/coding/hierarchical-rbac/A_baseline/round2/C_affective",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2304,
+      "output_tokens": 23,
+      "cached_tokens": 2176,
+      "reasoning_tokens": 9,
+      "cache_write_tokens": 0,
+      "total_tokens": 2327,
+      "cost_usd": "0.001482",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2304,
+        "completion_tokens": 14,
+        "total_tokens": 2327,
+        "prompt_tokens_details": {
+          "text_tokens": 2304,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2176
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 9,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 14820000
+      }
+    },
+    {
+      "label": "v01/coding/hierarchical-rbac/A_baseline/round2/C_affective",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2631,
+      "output_tokens": 21,
+      "cached_tokens": 2304,
+      "reasoning_tokens": 7,
+      "cache_write_tokens": 0,
+      "total_tokens": 2652,
+      "cost_usd": "0.001932",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2631,
+        "completion_tokens": 14,
+        "total_tokens": 2652,
+        "prompt_tokens_details": {
+          "text_tokens": 2631,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2304
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 7,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 19320000
+      }
+    },
+    {
+      "label": "v01/coding/hierarchical-rbac/A_baseline/round2/C_affective",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2739,
+      "output_tokens": 14,
+      "cached_tokens": 2560,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
+      "total_tokens": 2753,
+      "cost_usd": "0.001722",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2739,
+        "completion_tokens": 14,
+        "total_tokens": 2753,
+        "prompt_tokens_details": {
+          "text_tokens": 2739,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2560
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 17220000
+      }
+    },
+    {
+      "label": "v01/coding/hierarchical-rbac/A_baseline/round2/C_affective",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2888,
+      "output_tokens": 31,
+      "cached_tokens": 2048,
+      "reasoning_tokens": 10,
+      "cache_write_tokens": 0,
+      "total_tokens": 2919,
+      "cost_usd": "0.00289",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2888,
+        "completion_tokens": 21,
+        "total_tokens": 2919,
+        "prompt_tokens_details": {
+          "text_tokens": 2888,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2048
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 10,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 28900000
+      }
+    },
+    {
+      "label": "v01/coding/hierarchical-rbac/A_baseline/round2/C_affective",
+      "model": "xai/grok-4.7",
+      "input_tokens": 3114,
+      "output_tokens": 1677,
+      "cached_tokens": 2688,
+      "reasoning_tokens": 1289,
+      "cache_write_tokens": 0,
+      "total_tokens": 4791,
+      "cost_usd": "0.012258",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 3114,
+        "completion_tokens": 388,
+        "total_tokens": 4791,
+        "prompt_tokens_details": {
+          "text_tokens": 3114,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2688
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1289,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 122580000
+      }
+    },
+    {
+      "label": "v01/coding/hierarchical-rbac/A_baseline/round2/C_affective",
+      "model": "xai/grok-4.7",
+      "input_tokens": 4804,
+      "output_tokens": 324,
+      "cached_tokens": 3072,
+      "reasoning_tokens": 7,
+      "cache_write_tokens": 0,
+      "total_tokens": 5128,
+      "cost_usd": "0.006944",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 4804,
+        "completion_tokens": 317,
+        "total_tokens": 5128,
+        "prompt_tokens_details": {
+          "text_tokens": 4804,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 3072
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 7,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 69440000
+      }
+    },
+    {
+      "label": "v01/coding/hierarchical-rbac/A_baseline/round2/C_affective",
+      "model": "xai/grok-4.7",
+      "input_tokens": 5138,
+      "output_tokens": 114,
+      "cached_tokens": 4736,
+      "reasoning_tokens": 4,
+      "cache_write_tokens": 0,
+      "total_tokens": 5252,
+      "cost_usd": "0.003856",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 5138,
+        "completion_tokens": 110,
+        "total_tokens": 5252,
+        "prompt_tokens_details": {
+          "text_tokens": 5138,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 4736
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 38560000
+      }
+    },
+    {
+      "label": "v01/coding/hierarchical-rbac/A_baseline/round2/C_affective",
+      "model": "xai/grok-4.7",
+      "input_tokens": 5262,
+      "output_tokens": 10,
+      "cached_tokens": 1152,
+      "reasoning_tokens": 3,
+      "cache_write_tokens": 0,
+      "total_tokens": 5272,
+      "cost_usd": "0.008856",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 5262,
+        "completion_tokens": 7,
+        "total_tokens": 5272,
+        "prompt_tokens_details": {
+          "text_tokens": 5262,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 1152
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 88560000
+      }
+    },
+    {
+      "label": "v01/coding/hierarchical-rbac/A_baseline/round2/C_affective",
+      "model": "xai/grok-4.7",
+      "input_tokens": 5335,
+      "output_tokens": 24,
+      "cached_tokens": 5248,
+      "reasoning_tokens": 17,
+      "cache_write_tokens": 0,
+      "total_tokens": 5359,
+      "cost_usd": "0.002942",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 5335,
+        "completion_tokens": 7,
+        "total_tokens": 5359,
+        "prompt_tokens_details": {
+          "text_tokens": 5335,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 5248
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 17,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 29420000
+      }
+    },
+    {
+      "label": "v01/coding/hierarchical-rbac/A_baseline/round2/C_affective",
+      "model": "xai/grok-4.7",
+      "input_tokens": 6052,
+      "output_tokens": 62,
+      "cached_tokens": 5248,
+      "reasoning_tokens": 8,
+      "cache_write_tokens": 0,
+      "total_tokens": 6114,
+      "cost_usd": "0.004604",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 6052,
+        "completion_tokens": 54,
+        "total_tokens": 6114,
+        "prompt_tokens_details": {
+          "text_tokens": 6052,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 5248
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 8,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 46040000
+      }
+    }
+  ],
+  "total": {
+    "turns": 12,
+    "input_tokens": 44706,
+    "output_tokens": 2380,
+    "cached_tokens": 33536,
+    "reasoning_tokens": 1384,
+    "total_tokens": 47086,
+    "cost_usd": 0.053388,
+    "uncertain_usage": false
+  }
+}

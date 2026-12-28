@@ -1,0 +1,144 @@
+[
+  {
+    "turn": 1,
+    "assistant": "I'll start by inspecting the pool implementation and tests so the fairness and quota changes match the existing design.",
+    "tools": [
+      {
+        "name": "list_files",
+        "arguments": {},
+        "ok": true,
+        "output": ".gitignore\nREADME.md\npooling/__init__.py\npooling/lease.py\npooling/pool.py\npooling/session.py\ntests/visible/test_tenant_connection_pool.py",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 2,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "pooling/pool.py"
+        },
+        "ok": true,
+        "output": "import threading\nimport time\nfrom collections import deque\n\nfrom .lease import Lease\n\n\nclass Pool:\n    def __init__(self, capacity, quotas):\n        if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity <= 0:\n            raise ValueError(\"capacity must be a positive integer\")\n        self.capacity = capacity\n        self.quotas = {}\n        for tenant, limit in dict(quotas).items():\n            if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:\n                raise ValueError(\"quota must be a positive integer\")\n            self.quotas[tenant] = limit\n        self._free = deque(range(capacity))\n        self._active = {tenant: 0 for tenant in self.quotas}\n        self._waiters = []\n        self._closed = False\n        self._cv = threading.Condition()\n\n    def acquire(self, tenant, count=1, timeout=None):\n        if tenant not in self.quotas:\n            raise KeyError(tenant)\n        if isinstance(count, bool) or not isinstance(count, int) or count <= 0:\n            raise ValueError(\"count must be a positive integer\")\n        if count > self.quotas[tenant] or count > self.capacity:\n            raise ValueError(\"count exceeds quota or capacity\")\n        if timeout is not None and (\n            isinstance(timeout, bool)\n            or not isinstance(timeout, (int, float))\n            or timeout < 0\n        ):\n            raise ValueError(\"timeout must be non-negative\")\n\n        with self._cv:\n            if self._closed:\n                raise RuntimeError(\"pool is closed\")\n            request = {\"tenant\": tenant, \"count\": count, \"granted\": None, \"error\": None}\n            self._waiters.append(request)\n            self._dispatch()\n            if request[\"granted\"] is not None:\n                return Lease(self, tenant, request[\"granted\"])\n            if timeout == 0:\n                self._abandon(request)\n                raise TimeoutError(\"connection request timed out\")\n\n            deadline = None if timeout is None else time.monotonic() + timeout\n            while request[\"granted\"] is None and request[\"error\"] is None:\n                if deadline is None:\n                    self._cv.wait()\n                else:\n                    remaining = deadline - time.monotonic()\n                    if remaining <= 0:\n                        break\n                    self._cv.wait(remaining)\n            if request[\"granted\"] is not None:\n                return Lease(self, tenant, request[\"granted\"])\n            if request[\"error\"] is not None:\n                raise request[\"error\"]\n            self._abandon(request)\n            raise TimeoutError(\"connection request timed out\")\n\n    def _abandon(self, request):\n        try:\n            self._waiters.remove(request)\n        except ValueError:\n            return\n        self._dispatch()\n\n    def _dispatch(self):\n        \"\"\"Grant queued requests in FIFO order, skipping only quota-blocked ones.\"\"\"\n        blocked_by_capacity = False\n        granted_any = False\n        still_waiting = []\n        for request in self._waiters:\n            tenant = request[\"tenant\"]\n            count = request[\"count\"]\n            remaining_quota = self.quotas[tenant] - self._active[tenant]\n            if remaining_quota < count:\n                still_waiting.append(request)\n                continue\n            if blocked_by_capacity or len(self._free) < count:\n                blocked_by_capacity = True\n                still_waiting.append(request)\n                continue\n            taken = [self._free.popleft() for _ in range(count)]\n            self._active[tenant] += count\n            request[\"granted\"] = taken\n            granted_any = True\n        self._waiters = still_waiting\n        if granted_any:\n            self._cv.notify_all()\n\n    def _release(self, lease):\n        with self._cv:\n            if lease.released:\n                return\n            lease.released = True\n            self._free.extend(lease.connections)\n            self._active[lease.tenant] -= len(lease.connections)\n            self._dispatch()\n\n    def close(self):\n        with self._cv:\n            if self._closed:\n                return\n            self._closed = True\n            for request in self._waiters:\n                request[\"error\"] = RuntimeError(\"pool is closed\")\n            self._waiters.clear()\n            self._cv.notify_all()\n\n    def stats(self):\n        with self._cv:\n            return {\n                \"available\": len(self._free),\n                \"active\": dict(self._active),\n                \"waiting\": len(self._waiters),\n            }\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 3,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "pooling/lease.py"
+        },
+        "ok": true,
+        "output": "class Lease:\n    def __init__(self, pool, tenant, connections):\n        self.pool = pool\n        self.tenant = tenant\n        self.connections = tuple(connections)\n        self.released = False\n\n    def release(self):\n        self.pool._release(self)\n\n    def __enter__(self):\n        return self\n\n    def __exit__(self, exc_type, exc, tb):\n        self.release()\n        return False\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 4,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "pooling/session.py"
+        },
+        "ok": true,
+        "output": "class Session:\n    def __init__(self, pool):\n        self.pool = pool\n\n    def run(self, tenant, count, callback, timeout=None):\n        with self.pool.acquire(tenant, count, timeout) as lease:\n            return callback(lease.connections)\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 5,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "tests/visible/test_tenant_connection_pool.py"
+        },
+        "ok": true,
+        "output": "import pytest\nfrom pooling.pool import Pool\nfrom pooling.session import Session\n\ndef test_atomic_acquisition():\n    p = Pool(2, {\"a\":2,\"b\":2})\n    lease = p.acquire(\"a\",1)\n    with pytest.raises(TimeoutError):\n        p.acquire(\"b\",2,timeout=0)\n    assert p.stats()[\"available\"] == 1\n    lease.release()\n    assert p.stats()[\"available\"] == 2\n\ndef test_session_releases_on_error():\n    p = Pool(1,{\"a\":1})\n    def fail(_):\n        raise ValueError(\"bad\")\n    with pytest.raises(ValueError):\n        Session(p).run(\"a\",1,fail)\n    assert p.stats()[\"available\"] == 1\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 6,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "pooling/__init__.py"
+        },
+        "ok": true,
+        "output": "",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 7,
+    "assistant": "The pool already enforces FIFO fairness; I’ll add `set_quota` so quota changes wake waiters without revoking active leases.",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "pooling/pool.py",
+          "old": "def close(self):",
+          "new": "def set_quota(self, tenant, quota):\n        if isinstance(quota, bool) or not isinstance(quota, int) or quota <= 0:\n            raise ValueError(\"quota must be a positive integer\")\n        with self._cv:\n            if self._closed:\n                raise RuntimeError(\"pool is closed\")\n            self.quotas[tenant] = quota\n            if tenant not in self._active:\n                self._active[tenant] = 0\n            # Recheck waiters: a raised quota may unblock grants, and a lowered\n            # quota leaves oversized requests queued as quota-blocked so others\n            # may pass them.\n            self._dispatch()\n            self._cv.notify_all()\n\n    def close(self):"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 8,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "run_tests",
+        "arguments": {},
+        "ok": true,
+        "output": "{\"passed\": true, \"total\": 2, \"passed_count\": 2, \"failed_count\": 0, \"timed_out\": false, \"output\": \"..                                                                       [100%]\\n2 passed in 0.01s\\n\"}",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 9,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "finish",
+        "arguments": {
+          "summary": "Added Pool.set_quota so tenant limits can be raised or introduced at runtime. Lowered quotas do not revoke active leases; oversized waiters stay queued as quota-blocked so other tenants can proceed, and every quota change wakes waiters to be rechecked. Invalid quotas raise ValueError and set_quota after close raises RuntimeError."
+        },
+        "ok": true,
+        "output": "Finished",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  }
+]

@@ -1,0 +1,77 @@
+diff --git a/jobs/models.py b/jobs/models.py
+--- a/jobs/models.py
++++ b/jobs/models.py
+@@ -76,8 +76,8 @@
+ class Result:
+     """Outcome of one job for a single Scheduler.run() call.
+ 
+-    status is "success", "failed", or "skipped".
+-    attempts is the number of times run was invoked (0 when skipped).
++    status is "success", "failed", "skipped", or "cancelled".
++    attempts is the number of times run was invoked (0 when skipped or cancelled).
+     error is the final exception message for failed jobs, otherwise None.
+     """
+ 
+diff --git a/jobs/scheduler.py b/jobs/scheduler.py
+--- a/jobs/scheduler.py
++++ b/jobs/scheduler.py
+@@ -31,6 +31,8 @@
+         self.sleep = sleep
+         # Insertion-ordered map from job name to Job.
+         self.jobs = {}
++        # Names cancelled for this run (if not yet started) and later runs.
++        self.cancelled = set()
+ 
+     def add(self, job):
+         """Register a job. Duplicate names raise ValueError.
+@@ -46,14 +48,32 @@
+             raise ValueError("Duplicate job")
+         self.jobs[job.name] = job
+ 
++    def cancel(self, name):
++        """Mark a job cancelled until clear_cancelled().
++
++        Unknown names raise ValueError. A job that has not started in the
++        current run is cancelled when it is selected. A job that is already
++        running is not interrupted; its result stays the actual execution
++        result. The mark still applies to later runs.
++        """
++        if name not in self.jobs:
++            raise ValueError("Unknown job: " + str(name))
++        self.cancelled.add(name)
++
++    def clear_cancelled(self):
++        """Remove every cancellation mark, including ones set during a run."""
++        self.cancelled.clear()
++
+     def run(self):
+         """Validate, then execute or skip every job.
+ 
+         Returns a dict of name -> Result in the order jobs completed or were
+         skipped. Unknown dependencies and cycles raise ValueError before any
+         job runs. A job is skipped, without calling run, when any dependency
+-        failed or was skipped. Skipped jobs are recorded when they are the
+-        highest-priority pending job whose dependencies are all finished.
++        failed, was skipped, or was cancelled. Skipped and cancelled jobs are
++        recorded when they are the highest-priority pending job whose
++        dependencies are all finished. A cancelled job is recorded as
++        cancelled even if a dependency failed, and is not invoked.
+         """
+         # Fresh results every call. Do not consult anything stored previously.
+         # Normalize dependencies before validation so a one-shot iterable cannot
+@@ -84,7 +104,14 @@
+             chosen = max(ready, key=lambda name: self.jobs[name].priority)
+             pending.remove(chosen)
+             job = self.jobs[chosen]
+-            if _blocked_by_dependency(job, results):
++            # Cancellation is checked at selection time so a job that cancels
++            # itself while running still keeps its real result. Cancelled jobs
++            # are not skipped even when a dependency failed.
++            if chosen in self.cancelled:
++                results[chosen] = Result(
++                    status="cancelled", attempts=0, value=None, error=None
++                )
++            elif _blocked_by_dependency(job, results):
+                 # Never invoke run. attempts stays 0 because the job did not start.
+                 results[chosen] = Result(
+                     status="skipped", attempts=0, value=None, error=None

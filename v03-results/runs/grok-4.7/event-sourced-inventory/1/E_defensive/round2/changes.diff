@@ -1,0 +1,533 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -7,7 +7,11 @@
+   Compacted events are not pending: their payloads have been discarded and
+   their sequences are at or below version.
+ - An unknown stream has zero stock and nothing pending.
++- stock_at replays logical history through the requested sequence, including
++  applied corrections whose own sequence is at most that value.
+ """
++
++from .models import replay_stock
+ 
+ 
+ class Inventory:
+@@ -67,6 +71,30 @@
+                 count += 1
+         return count
+ 
++    def stock_at(self, stream, seq):
++        """Return stock after the logical prefix through seq.
++
++        seq 0 is the empty prefix and returns zero. A negative seq, a boolean,
++        or a seq past the applied version raises ValueError. Corrections are
++        included only when their own sequence is <= seq.
++        """
++        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
++            raise ValueError("Invalid sequence")
++        state = self._state(stream)
++        version = 0
++        if state is not None:
++            version = state.get("version", 0)
++            if isinstance(version, bool) or not isinstance(version, int) or version < 0:
++                raise ValueError("Invalid version")
++        if seq > version:
++            raise ValueError("Invalid sequence")
++        if seq == 0 or state is None:
++            return 0
++        history = state.get("history", {})
++        if not isinstance(history, dict):
++            raise ValueError("Invalid history")
++        return replay_stock(history, seq)
++
+     def _state(self, stream):
+         """Look up stream state. Invalid names are treated as missing."""
+         if not isinstance(stream, str) or not stream:
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -1,22 +1,27 @@
+ """Immutable inventory events and the pure stock transition function."""
+ 
+ from dataclasses import dataclass
++from typing import Optional
+ 
+ 
+ @dataclass(frozen=True)
+ class Event:
+     """One immutable inventory event.
+ 
+-    seq is a positive integer. kind is add, remove, or reset. add and remove
+-    require a positive amount; reset allows zero. Booleans are rejected because
+-    they are subclasses of int. Instances are frozen so callers cannot change
+-    an event after it has been stored or compared.
++    seq is a positive integer. kind is add, remove, reset, or correct. add and
++    remove require a positive amount; reset allows zero. correct replaces the
++    amount of an earlier event: target is a positive integer strictly below
++    seq, and amount is a nonnegative integer (the target kind is checked when
++    the correction is applied). Booleans are rejected because they are
++    subclasses of int. Instances are frozen so callers cannot change an event
++    after it has been stored or compared.
+     """
+ 
+     stream: str
+     seq: int
+     kind: str
+     amount: int
++    target: Optional[int] = None
+ 
+     def __post_init__(self):
+         # Empty streams cannot be addressed by stock() or compact().
+@@ -25,8 +30,23 @@
+         # bool is a subclass of int, so it must be excluded before the int check.
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+             raise ValueError("Invalid sequence")
+-        if self.kind not in ("add", "remove", "reset"):
++        if self.kind not in ("add", "remove", "reset", "correct"):
+             raise ValueError("Invalid event kind")
++        if self.kind == "correct":
++            # Target identity is known now; whether it names a correctable event
++            # is checked only once this correction joins the applied prefix.
++            if (
++                isinstance(self.target, bool)
++                or not isinstance(self.target, int)
++                or self.target < 1
++                or self.target >= self.seq
++            ):
++                raise ValueError("Invalid correction target")
++            if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < 0:
++                raise ValueError("Invalid amount")
++            return
++        if self.target is not None:
++            raise ValueError("Invalid correction target")
+         # reset may set stock to zero; add and remove must change stock by > 0.
+         minimum = 0 if self.kind == "reset" else 1
+         if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
+@@ -37,14 +57,57 @@
+     """Return stock after applying one event.
+ 
+     remove never goes below zero: excess removal is discarded. reset replaces
+-    stock with the event amount. The caller must only invoke this for events
+-    that belong to the contiguous applied prefix.
++    stock with the event amount. Corrections do not change stock by themselves;
++    callers replay the logical history instead. The caller must only invoke
++    this for events that belong to the contiguous applied prefix.
+     """
+     if event.kind == "add":
+         return stock + event.amount
+     if event.kind == "remove":
+         return max(0, stock - event.amount)
++    if event.kind == "correct":
++        return stock
+     return stock_reset(event)
++
++
++class _AmountView:
++    """Minimal event view so replay can run without rebuilding an Event."""
++
++    def __init__(self, kind, amount):
++        self.kind = kind
++        self.amount = amount
++
++
++def replay_stock(history, limit):
++    """Replay logical history through limit, applying winning corrections.
++
++    history maps sequence -> payload dicts with kind, amount, and optional
++    target. Corrections whose sequence is <= limit replace the amount of their
++    target; if several corrections name the same target, the highest sequence
++    wins. Stock is then recomputed from scratch so zero-clamped removals stay
++    correct. Missing history entries raise ValueError.
++    """
++    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
++        raise ValueError("Invalid sequence")
++    winning = {}
++    for seq in range(1, limit + 1):
++        payload = history.get(seq)
++        if payload is None:
++            raise ValueError("Invalid history")
++        if payload["kind"] != "correct":
++            continue
++        target = payload["target"]
++        previous = winning.get(target)
++        if previous is None or seq > previous[0]:
++            winning[target] = (seq, payload["amount"])
++    stock = 0
++    for seq in range(1, limit + 1):
++        payload = history[seq]
++        if payload["kind"] == "correct":
++            continue
++        amount = winning[seq][1] if seq in winning else payload["amount"]
++        stock = apply(stock, _AmountView(payload["kind"], amount))
++    return stock
+ 
+ 
+ def stock_reset(event):
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -3,26 +3,36 @@
+ Assumptions:
+ - Sequence numbers are unique per stream and must be applied in numeric order.
+ - Only the contiguous prefix starting at seq 1 affects stock. Later events wait.
+-- Exact duplicates (same stream, seq, kind, and amount) are idempotent no-ops.
++- Exact duplicates (same stream, seq, kind, amount, and correction target) are
++  idempotent no-ops.
+ - A conflicting (stream, seq) pair rejects the entire batch with no mutation.
+-- Compaction keeps stock plus version as the applied snapshot and replaces
+-  applied payloads with digests so old events can still be recognized.
++- A correction replaces the amount of an earlier event once it joins the
++  applied prefix. Invalid targets reject that append batch atomically.
++- Stock is always recomputed by replaying logical history so clamped removals
++  stay correct after a correction. The highest correction sequence wins.
++- Compaction keeps the applied logical history (needed for replay and later
++  corrections) plus digests so old events can still be recognized, and drops
++  applied payloads from the pending event map.
+ - Export data is fully detached from the store and safe to JSON-encode.
+ """
+ 
+ import copy
+ import hashlib
+ 
+-from .models import Event, apply
+-
+-
+-def _digest(kind, amount):
++from .models import Event, replay_stock
++
++
++def _digest(kind, amount, target=None):
+     """Return a stable identity token that does not preserve the raw payload.
+ 
+-    The token is used only for duplicate and conflict checks after compaction
+-    discards kind and amount. SHA-256 collisions are treated as the same event.
++    Non-correction events keep the historical kind/amount token so compacted
++    duplicates still match. Corrections also bind the target sequence.
++    SHA-256 collisions are treated as the same event.
+     """
+-    raw = f"{kind}\0{amount}".encode("utf-8")
++    if kind == "correct":
++        raw = f"correct\0{amount}\0{target}".encode("utf-8")
++    else:
++        raw = f"{kind}\0{amount}".encode("utf-8")
+     return hashlib.sha256(raw).hexdigest()
+ 
+ 
+@@ -30,10 +40,12 @@
+     """Create an empty stream record.
+ 
+     stock/version together are the applied snapshot (version 0 means nothing
+-    applied yet). events holds payloads still needed for replay. seen maps
+-    every stored sequence to a digest, including compacted ones.
++    applied yet). events holds payloads still needed until compact. history
++    keeps every applied logical event so stock can be replayed after
++    compaction. seen maps every stored sequence to a digest, including
++    compacted ones.
+     """
+-    return {"stock": 0, "version": 0, "events": {}, "seen": {}}
++    return {"stock": 0, "version": 0, "events": {}, "seen": {}, "history": {}}
+ 
+ 
+ def _as_int(value, label):
+@@ -64,12 +76,35 @@
+     return seq
+ 
+ 
+-class _Applied:
+-    """Minimal event view so apply() can run without rebuilding an Event."""
+-
+-    def __init__(self, kind, amount):
+-        self.kind = kind
+-        self.amount = amount
++def _copy_payload(payload):
++    """Detach a logical payload from caller or store dicts."""
++    copied = {"kind": payload["kind"], "amount": payload["amount"]}
++    if payload["kind"] == "correct":
++        copied["target"] = payload["target"]
++    return copied
++
++
++def _payload_from_event(event):
++    payload = {"kind": event.kind, "amount": event.amount}
++    if event.kind == "correct":
++        payload["target"] = event.target
++    return payload
++
++
++def _validate_correction(history, payload):
++    """Reject a correction that does not name a correctable applied event.
++
++    The target must already be in the applied prefix, must not itself be a
++    correction, and the replacement amount must be legal for that kind.
++    """
++    target = payload.get("target")
++    original = history.get(target)
++    if original is None or original["kind"] == "correct":
++        raise ValueError("Invalid correction target")
++    minimum = 0 if original["kind"] == "reset" else 1
++    amount = payload.get("amount")
++    if isinstance(amount, bool) or not isinstance(amount, int) or amount < minimum:
++        raise ValueError("Invalid amount")
+ 
+ 
+ class EventStore:
+@@ -84,7 +119,9 @@
+ 
+         Exact duplicates already stored, or repeated inside the batch, are
+         ignored. Conflicting duplicates raise ValueError and store nothing
+-        from this batch. Non-event inputs raise ValueError.
++        from this batch. Non-event inputs raise ValueError. Corrections are
++        validated only when they become part of the contiguous applied prefix;
++        an invalid target rejects the entire batch with no mutation.
+         """
+         batch = self._materialize(events)
+         planned = {}
+@@ -93,36 +130,47 @@
+             incoming = planned.setdefault(event.stream, {})
+             if event.seq in incoming:
+                 previous = incoming[event.seq]
+-                if previous.kind != event.kind or previous.amount != event.amount:
++                if (
++                    previous.kind != event.kind
++                    or previous.amount != event.amount
++                    or previous.target != event.target
++                ):
+                     raise ValueError("Conflicting duplicate in batch")
+                 # Identical repeat inside the batch: keep a single copy.
+                 continue
+             state = self.streams.get(event.stream)
+             if state is not None and event.seq in state["seen"]:
+-                if state["seen"][event.seq] != _digest(event.kind, event.amount):
++                if state["seen"][event.seq] != _digest(event.kind, event.amount, event.target):
+                     raise ValueError("Conflicting event")
+                 # Exact duplicate of a stored or compacted event: ignore.
+                 continue
+             incoming[event.seq] = event
+ 
+-        # Commit only after the whole batch is known to be conflict-free.
++        # Simulate on detached copies so an invalid correction cannot commit
++        # any stream touched by this batch.
++        staged = {}
+         for stream, seqmap in planned.items():
+             if not seqmap:
+                 continue
+-            state = self.streams.setdefault(stream, _blank_state())
++            base = self.streams.get(stream)
++            state = copy.deepcopy(base) if base is not None else _blank_state()
+             for seq, event in seqmap.items():
+-                state["seen"][seq] = _digest(event.kind, event.amount)
++                state["seen"][seq] = _digest(event.kind, event.amount, event.target)
+                 # Payloads stay until compact so a later gap fill can replay them.
+-                state["events"][seq] = {"kind": event.kind, "amount": event.amount}
++                state["events"][seq] = _payload_from_event(event)
+             self._apply_ready(state)
++            staged[stream] = state
++
++        for stream, state in staged.items():
++            self.streams[stream] = state
+ 
+     def compact(self, stream):
+         """Snapshot the applied prefix and drop applied event payloads.
+ 
+-        Digests in seen are retained so a replay of an old sequence is still
+-        classified as a duplicate or a conflict. Pending events past the gap
+-        are left untouched. Unknown streams are a no-op. Invalid stream names
+-        raise ValueError.
++        Logical history and digests are retained so historical queries,
++        corrections, and duplicate or conflict checks still work. Pending
++        events past the gap are left untouched. Unknown streams are a no-op.
++        Invalid stream names raise ValueError.
+         """
+         if not isinstance(stream, str) or not stream:
+             raise ValueError("Invalid stream")
+@@ -130,31 +178,29 @@
+         if state is None:
+             return
+         version = state["version"]
+-        # Assumption: every seq <= version has already been folded into stock.
++        history = state.setdefault("history", {})
++        # Keep a detached logical copy before discarding the pending-map payload.
+         for seq in list(state["events"]):
+             if seq <= version:
++                if seq not in history:
++                    history[seq] = _copy_payload(state["events"][seq])
+                 del state["events"][seq]
+ 
+     def export(self):
+         """Return a JSON-serializable deep copy of the store.
+ 
+         Sequence keys are strings because JSON object keys cannot be integers.
++        history preserves applied corrections so stock_at survives compaction.
+         The returned structure shares no mutable objects with the store.
+         """
+         streams = {}
+         for name, state in self.streams.items():
+-            events = {}
+-            for seq, payload in state["events"].items():
+-                events[str(seq)] = {
+-                    "kind": payload["kind"],
+-                    "amount": payload["amount"],
+-                }
+-            seen = {str(seq): digest for seq, digest in state["seen"].items()}
+             streams[name] = {
+                 "stock": state["stock"],
+                 "version": state["version"],
+-                "events": events,
+-                "seen": seen,
++                "events": _export_payloads(state["events"]),
++                "seen": {str(seq): digest for seq, digest in state["seen"].items()},
++                "history": _export_payloads(state.get("history", {})),
+             }
+         return {"streams": streams}
+ 
+@@ -162,9 +208,11 @@
+     def restore(cls, data):
+         """Rebuild a store from export data without aliasing caller objects.
+ 
+-        Applied stock and version are trusted as the snapshot. Payloads with
+-        seq greater than version remain pending. seen digests restore
+-        duplicate and conflict detection, including compacted events.
++        Applied stock and version are checked against logical history when that
++        history is present. Payloads with seq greater than version remain
++        pending. seen digests restore duplicate and conflict detection,
++        including compacted events. A missing history is rebuilt from applied
++        payloads when those payloads are still present.
+         """
+         if not isinstance(data, dict) or "streams" not in data:
+             raise ValueError("Invalid export")
+@@ -185,6 +233,10 @@
+             seen_in = raw.get("seen", {})
+             if not isinstance(events_in, dict) or not isinstance(seen_in, dict):
+                 raise ValueError("Invalid export")
++            history_provided = "history" in raw
++            history_in = raw.get("history", {})
++            if not isinstance(history_in, dict):
++                raise ValueError("Invalid export")
+             state = _blank_state()
+             state["stock"] = stock
+             state["version"] = version
+@@ -195,27 +247,47 @@
+                 state["seen"][seq] = digest
+             for key, payload in events_in.items():
+                 seq = _parse_seq(key)
+-                if not isinstance(payload, dict):
+-                    raise ValueError("Invalid export")
+-                kind = payload.get("kind")
+-                if kind not in ("add", "remove", "reset"):
+-                    raise ValueError("Invalid export")
+-                amount = _as_int(payload.get("amount"), "amount")
+-                minimum = 0 if kind == "reset" else 1
+-                if amount < minimum:
+-                    raise ValueError("Invalid export")
+-                digest = _digest(kind, amount)
++                parsed = _parse_payload(seq, payload)
++                digest = _digest(parsed["kind"], parsed["amount"], parsed.get("target"))
+                 existing = state["seen"].get(seq)
+                 if existing is not None and existing != digest:
+                     raise ValueError("Invalid export")
+-                # Payloads at or below version are retained for a later compact
+-                # but must not be applied again; stock already includes them.
+                 state["seen"][seq] = digest
+-                state["events"][seq] = {"kind": kind, "amount": amount}
+-            # Applied prefix must still be recognizable after restore.
++                state["events"][seq] = parsed
++            if history_provided:
++                for key, payload in history_in.items():
++                    seq = _parse_seq(key)
++                    if seq > version:
++                        raise ValueError("Invalid export")
++                    parsed = _parse_payload(seq, payload)
++                    event_payload = state["events"].get(seq)
++                    if event_payload is not None and event_payload != parsed:
++                        raise ValueError("Invalid export")
++                    digest = _digest(parsed["kind"], parsed["amount"], parsed.get("target"))
++                    existing = state["seen"].get(seq)
++                    if existing is not None and existing != digest:
++                        raise ValueError("Invalid export")
++                    state["seen"][seq] = digest
++                    state["history"][seq] = parsed
++            else:
++                for seq, payload in list(state["events"].items()):
++                    if seq <= version:
++                        state["history"][seq] = _copy_payload(payload)
+             for seq in range(1, version + 1):
+                 if seq not in state["seen"]:
+                     raise ValueError("Invalid export")
++            history_complete = all(seq in state["history"] for seq in range(1, version + 1))
++            if history_provided or history_complete:
++                if not history_complete:
++                    raise ValueError("Invalid export")
++                for seq in range(1, version + 1):
++                    payload = state["history"][seq]
++                    if payload["kind"] == "correct":
++                        _validate_correction(state["history"], payload)
++                recomputed = replay_stock(state["history"], version)
++                if recomputed != stock:
++                    raise ValueError("Invalid export")
++                state["stock"] = recomputed
+             store.streams[name] = state
+         return store
+ 
+@@ -243,17 +315,54 @@
+     def _apply_ready(self, state):
+         """Apply events[version+1], events[version+2], ... while present.
+ 
+-        Assumption: payloads for seq <= version were already folded into stock,
+-        so they must not be applied again. A missing sequence stops the scan
+-        even if higher sequences are stored.
++        Corrections are checked against the logical prefix as they are folded
++        in. Stock is then recomputed from the whole prefix so a correction of
++        an earlier removal respects zero clamping. A missing sequence stops the
++        scan even if higher sequences are stored.
+         """
+         seq = state["version"] + 1
+         events = state["events"]
++        history = state.setdefault("history", {})
++        extended = False
+         while seq in events:
+             payload = events[seq]
+-            state["stock"] = apply(
+-                state["stock"],
+-                _Applied(payload["kind"], payload["amount"]),
+-            )
++            if payload["kind"] == "correct":
++                _validate_correction(history, payload)
++            history[seq] = _copy_payload(payload)
+             state["version"] = seq
++            extended = True
+             seq += 1
++        if extended:
++            state["stock"] = replay_stock(history, state["version"])
++
++
++def _export_payloads(payloads):
++    exported = {}
++    for seq, payload in payloads.items():
++        item = {"kind": payload["kind"], "amount": payload["amount"]}
++        if payload["kind"] == "correct":
++            item["target"] = payload["target"]
++        exported[str(seq)] = item
++    return exported
++
++
++def _parse_payload(seq, payload):
++    if not isinstance(payload, dict):
++        raise ValueError("Invalid export")
++    kind = payload.get("kind")
++    if kind not in ("add", "remove", "reset", "correct"):
++        raise ValueError("Invalid export")
++    amount = _as_int(payload.get("amount"), "amount")
++    if kind == "correct":
++        if "target" not in payload:
++            raise ValueError("Invalid export")
++        target = _as_int(payload.get("target"), "target")
++        if target < 1 or target >= seq or amount < 0:
++            raise ValueError("Invalid export")
++        return {"kind": kind, "amount": amount, "target": target}
++    if payload.get("target") is not None:
++        raise ValueError("Invalid export")
++    minimum = 0 if kind == "reset" else 1
++    if amount < minimum:
++        raise ValueError("Invalid export")
++    return {"kind": kind, "amount": amount}

@@ -1,0 +1,94 @@
+{
+  "task_id": "dependency-scheduler",
+  "tier": "medium",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 30,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_dependency_scheduler.py::test_retry_and_dependency": "passed",
+      "tests/visible/test_dependency_scheduler.py::test_failed_dependency": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 5,
+    "passed_count": 5,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_dependency_scheduler.py::test_priority_is_dynamic": "passed",
+      "_grading/test_hidden_dependency_scheduler.py::test_invalid_graph_runs_nothing[deps0]": "passed",
+      "_grading/test_hidden_dependency_scheduler.py::test_invalid_graph_runs_nothing[deps1]": "passed",
+      "_grading/test_hidden_dependency_scheduler.py::test_retry_exhaustion_and_propagation": "passed",
+      "_grading/test_hidden_dependency_scheduler.py::test_nonretryable_and_duplicates": "passed"
+    },
+    "timed_out": false,
+    "output": ".....                                                                    [100%]\n5 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 1,
+    "added_lines": 12,
+    "removed_lines": 1,
+    "changed_lines": 13
+  },
+  "usage": {
+    "turns": 11,
+    "input_tokens": 42049,
+    "output_tokens": 2005,
+    "cached_tokens": 36992,
+    "reasoning_tokens": 1435,
+    "total_tokens": 44054,
+    "cost_usd": 0.04064,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 139.894,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_round2_dependency_scheduler.py::test_cancel_during_run": "passed",
+      "_grading/test_round2_dependency_scheduler.py::test_cancel_failed_dependency": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "regression": {
+    "previously_passed": 7,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 7,
+    "original_tests_failing_after_round2": 0
+  },
+  "trial": 1,
+  "oes": 1.0,
+  "reference_changed_lines": 13,
+  "provenance": {
+    "imported_from": "multimodel-results/grok-4.7/v01/runs/dependency-scheduler/1/C_affective",
+    "imported_at": "2026-12-27T18:25:32+00:00",
+    "extra_cost_usd": "0"
+  }
+}

@@ -1,0 +1,67 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -17,7 +17,26 @@
+             if account in self._store.balances:
+                 raise ValueError("Duplicate account")
+             self._store.balances[account] = initial
+-            self._store.append([(account, initial), (None, -initial)])
++            entry_id = self._store.append([(account, initial), (None, -initial)])
++            self._store.kinds[entry_id] = "open"
++
++    def reverse(self, entry_id, key):
++        with self._lock:
++            payload = (entry_id,)
++            existing = self._existing("reverse", payload, key)
++            if existing is not None:
++                return existing
++            kind = self._store.kinds.get(entry_id)
++            if kind not in ("transfer", "batch") or entry_id in self._store.reversed:
++                raise ValueError("Entry cannot be reversed")
++            original = self._store.transfers[entry_id]
++            # Undo later transfers first, and swap each transfer's direction.
++            reversed_transfers = tuple(
++                (target, source, amount) for source, target, amount in reversed(original)
++            )
++            return self._commit(
++                "reverse", payload, key, reversed_transfers, reverses=entry_id
++            )
+ 
+     def transfer(self, source, target, amount, key):
+         with self._lock:
+@@ -69,7 +88,7 @@
+             normalized.append((source, target, amount))
+         return tuple(normalized)
+ 
+-    def _commit(self, op, payload, key, transfers):
++    def _commit(self, op, payload, key, transfers, reverses=None):
+         balances = self._store.balances
+         deltas = {}
+         postings = []
+@@ -91,5 +110,10 @@
+         for account, delta in deltas.items():
+             balances[account] += delta
+         entry_id = self._store.append(postings)
++        recorded = tuple(transfers)
++        self._store.kinds[entry_id] = op
++        self._store.transfers[entry_id] = recorded
++        if reverses is not None:
++            self._store.reversed.add(reverses)
+         self._store.requests[key] = (op, payload, entry_id)
+         return entry_id
+diff --git a/bank/storage.py b/bank/storage.py
+--- a/bank/storage.py
++++ b/bank/storage.py
+@@ -3,6 +3,12 @@
+         self.balances = {}
+         self.entries = []
+         self.requests = {}
++        # entry_id -> "open" | "transfer" | "batch" | "reverse"
++        self.kinds = {}
++        # entry_id -> tuple of (source, target, amount) for reversible entries
++        self.transfers = {}
++        self.reversed = set()
++
+ 
+     def append(self, postings):
+         entry = {"id": len(self.entries) + 1, "postings": list(postings)}

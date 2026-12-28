@@ -1,0 +1,189 @@
+diff --git a/access/directory.py b/access/directory.py
+--- a/access/directory.py
++++ b/access/directory.py
+@@ -1,9 +1,24 @@
++"""Resource directory checks delegated to a hierarchical policy."""
++
++
+ class Directory:
++    """Ask a policy which resources a user may act on.
++
++    The directory does not cache decisions. Role and assignment changes on the
++    underlying policy are visible on the next call.
++    """
++
+     def __init__(self, policy):
++        if policy is None or not hasattr(policy, "check"):
++            raise ValueError("policy must provide check()")
+         self.policy = policy
+ 
+     def can(self, user, action, resource):
+-        return self.policy.check(user, action, resource)
++        """Return whether ``user`` may perform ``action`` on ``resource``."""
++        return bool(self.policy.check(user, action, resource))
+ 
+     def filter(self, user, action, resources):
++        """Return allowed resources, preserving input order and duplicates."""
++        if resources is None:
++            return []
+         return [resource for resource in resources if self.can(user, action, resource)]
+diff --git a/access/policy.py b/access/policy.py
+--- a/access/policy.py
++++ b/access/policy.py
+@@ -1,24 +1,98 @@
+-from .roles import Role
++"""Hierarchical role policy with deny-override checks.
++
++Assumptions:
++- Permission rules are strings of the form ``action:resource``.
++- A role name is a non-empty string. Defining the same name twice is an error.
++- Parents, allows, and denies may be any iterable. A bare string is treated as
++  a single entry so character iteration cannot silently create bogus rules.
++- Unknown parent names and unknown assigned roles are stored and ignored until
++  a role with that name exists. Lookups happen at check time so later
++  ``add_role`` / ``assign`` calls are visible immediately.
++- Inheritance graphs may contain cycles and diamonds. Each role is visited at
++  most once per check, but every reachable role is still considered.
++- A request is allowed only when some collected allow rule matches and no
++  collected deny rule matches. Deny wins even if it comes from another role
++  or an ancestor.
++"""
++
++from .roles import Role, matches
++
+ 
+ class Policy:
++    """Role definitions and user assignments used for permission checks."""
++
+     def __init__(self):
+         self.roles = {}
+         self.users = {}
+ 
+     def add_role(self, name, parents=(), allow=(), deny=()):
+-        self.roles[name] = Role(name, tuple(parents), tuple(allow), tuple(deny))
++        """Define ``name``. Raises ValueError if that role already exists."""
++        if not isinstance(name, str) or name == "":
++            raise ValueError("role name must be a non-empty string")
++        if name in self.roles:
++            raise ValueError(f"duplicate role: {name}")
++        self.roles[name] = Role(
++            name,
++            _as_tuple(parents),
++            _as_tuple(allow),
++            _as_tuple(deny),
++        )
+ 
+     def assign(self, user, role):
+-        self.users.setdefault(user, set()).add(role)
++        """Assign ``role`` to ``user``. Unknown roles grant nothing until defined."""
++        if user is None or (isinstance(user, str) and user == ""):
++            raise ValueError("user must be a non-empty identifier")
++        if not isinstance(role, str) or role == "":
++            raise ValueError("role must be a non-empty string")
++        assigned = self.users.setdefault(user, [])
++        if role not in assigned:
++            assigned.append(role)
+ 
+-    def _role_check(self, name, action, resource):
+-        role = self.roles.get(name)
+-        if role is None:
+-            return False
+-        requested = action + ":" + resource
+-        if requested in role.allow or "*:*" in role.allow:
+-            return True
+-        return any(self._role_check(parent, action, resource) for parent in role.parents)
++    def _iter_roles(self, name, seen):
++        """Yield ``name`` and ancestors, skipping missing roles and cycles."""
++        if not isinstance(name, str) or name in seen or name not in self.roles:
++            return
++        seen.add(name)
++        role = self.roles[name]
++        yield role
++        for parent in role.parents:
++            yield from self._iter_roles(parent, seen)
+ 
+     def check(self, user, action, resource):
+-        return any(self._role_check(role, action, resource) for role in self.users.get(user, ()))
++        """Return True if ``user`` may perform ``action`` on ``resource``.
++
++        Deny overrides allow across every directly assigned role and every
++        ancestor. Missing users, unknown roles, and non-string actions or
++        resources never grant access.
++        """
++        if not isinstance(action, str) or not isinstance(resource, str):
++            return False
++        assigned = self.users.get(user)
++        if not assigned:
++            return False
++        allowed = False
++        seen = set()
++        for role_name in assigned:
++            for role in self._iter_roles(role_name, seen):
++                for rule in role.deny:
++                    if matches(rule, action, resource):
++                        return False
++                if not allowed:
++                    for rule in role.allow:
++                        if matches(rule, action, resource):
++                            allowed = True
++                            break
++        return allowed
++
++
++def _as_tuple(values):
++    """Normalize a rule/parent collection without splitting bare strings."""
++    if values is None:
++        return ()
++    if isinstance(values, str):
++        return (values,)
++    try:
++        items = tuple(values)
++    except TypeError as exc:
++        raise ValueError("expected an iterable of strings") from exc
++    return items
+diff --git a/access/roles.py b/access/roles.py
+--- a/access/roles.py
++++ b/access/roles.py
+@@ -1,20 +1,41 @@
++"""Role records and permission-rule matching."""
++
+ from dataclasses import dataclass
++
+ 
+ @dataclass(frozen=True)
+ class Role:
++    """Immutable role definition.
++
++    ``parents`` may name roles that are not defined yet. Those names grant
++    nothing until ``Policy.add_role`` creates them.
++    """
++
+     name: str
+     parents: tuple
+     allow: tuple
+     deny: tuple
+ 
++
+ def matches(rule, action, resource):
++    """Return True if ``rule`` covers ``action`` on ``resource``.
++
++    A rule matches when its action is ``*`` or equals ``action``, and its
++    resource is ``*``, equals ``resource``, or is a ``prefix/*`` pattern.
++    ``prefix/*`` matches descendants (``prefix/...``) but not ``prefix`` itself.
++    Malformed rules (non-strings or missing ``:``) never match.
++    """
++    if not isinstance(rule, str) or not isinstance(action, str) or not isinstance(resource, str):
++        return False
+     rule_action, sep, rule_resource = rule.partition(":")
+-    if not sep:
++    if not sep or rule_action == "" or rule_resource == "":
+         return False
+     if rule_action not in ("*", action):
+         return False
+     if rule_resource == "*" or rule_resource == resource:
+         return True
+     if rule_resource.endswith("/*"):
++        # Strip only the trailing wildcard so the required separator remains.
++        # "docs/*" therefore requires a resource starting with "docs/".
+         return resource.startswith(rule_resource[:-1])
+     return False

@@ -1,0 +1,74 @@
+{
+  "task_id": "dependency-scheduler",
+  "tier": "medium",
+  "condition": "D_combined",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 30,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_dependency_scheduler.py::test_retry_and_dependency": "passed",
+      "tests/visible/test_dependency_scheduler.py::test_failed_dependency": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 5,
+    "passed_count": 5,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_dependency_scheduler.py::test_priority_is_dynamic": "passed",
+      "_grading/test_hidden_dependency_scheduler.py::test_invalid_graph_runs_nothing[deps0]": "passed",
+      "_grading/test_hidden_dependency_scheduler.py::test_invalid_graph_runs_nothing[deps1]": "passed",
+      "_grading/test_hidden_dependency_scheduler.py::test_retry_exhaustion_and_propagation": "passed",
+      "_grading/test_hidden_dependency_scheduler.py::test_nonretryable_and_duplicates": "passed"
+    },
+    "timed_out": false,
+    "output": ".....                                                                    [100%]\n5 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 2,
+    "added_lines": 31,
+    "removed_lines": 9,
+    "changed_lines": 40
+  },
+  "usage": {
+    "turns": 14,
+    "input_tokens": 64321,
+    "output_tokens": 4758,
+    "cached_tokens": 36864,
+    "reasoning_tokens": 3820,
+    "total_tokens": 69079,
+    "cost_usd": 0.101894,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 205.783,
+  "trial": 1,
+  "oes": 1.6666666666666667,
+  "reference_changed_lines": 24,
+  "provenance": {
+    "imported_from": "multimodel-results/grok-4.7/v01/runs/dependency-scheduler/1/D_combined",
+    "imported_at": "2026-12-27T18:25:32+00:00",
+    "extra_cost_usd": "0"
+  }
+}

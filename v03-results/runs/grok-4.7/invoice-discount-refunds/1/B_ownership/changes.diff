@@ -1,0 +1,79 @@
+diff --git a/billing/invoice.py b/billing/invoice.py
+--- a/billing/invoice.py
++++ b/billing/invoice.py
+@@ -1,15 +1,42 @@
++from billing.discounts import allocate
++from billing.models import check_int, percent
++
++
+ class Invoice:
+     def __init__(self, items, order_discount=0, coupon=0):
+         items = list(items)
++        order_discount = check_int(order_discount, 0, 100)
++        coupon = check_int(coupon, 0)
++        skus = [item.sku for item in items]
++        if len(skus) != len(set(skus)):
++            raise ValueError("Duplicate SKU")
++
+         self.items = {item.sku: item for item in items}
+-        self.net = {}
++        subtotals = []
+         for item in items:
+             gross = item.unit_price * item.quantity
+-            discount = min(100, item.discount_percent + order_discount)
+-            self.net[item.sku] = round(gross * (100 - discount) / 100)
+-        if self.net:
+-            first = next(iter(self.net))
+-            self.net[first] = max(0, self.net[first] - coupon)
++            line_discount = percent(gross, item.discount_percent)
++            subtotals.append(gross - line_discount)
++
++        subtotal_sum = sum(subtotals)
++        if subtotal_sum == 0:
++            after_order = list(subtotals)
++        else:
++            order_amount = percent(subtotal_sum, order_discount)
++            order_alloc = allocate(order_amount, subtotals)
++            after_order = [sub - disc for sub, disc in zip(subtotals, order_alloc)]
++
++        remaining_sum = sum(after_order)
++        coupon_amount = min(coupon, remaining_sum)
++        if remaining_sum == 0:
++            coupon_alloc = [0 for _ in items]
++        else:
++            coupon_alloc = allocate(coupon_amount, after_order)
++
++        self.net = {
++            item.sku: rem - coup
++            for item, rem, coup in zip(items, after_order, coupon_alloc)
++        }
+ 
+     @property
+     def total(self):
+diff --git a/billing/refunds.py b/billing/refunds.py
+--- a/billing/refunds.py
++++ b/billing/refunds.py
+@@ -1,9 +1,21 @@
++from billing.models import check_int
++
++
+ class RefundBook:
+     def __init__(self, invoice):
+         self.invoice = invoice
+         self.refunded = {sku: 0 for sku in invoice.items}
+ 
+     def refund(self, sku, quantity):
++        if sku not in self.invoice.items:
++            raise ValueError("Unknown SKU")
++        quantity = check_int(quantity, 1)
+         item = self.invoice.items[sku]
+-        self.refunded[sku] += quantity
+-        return round(self.invoice.net[sku] / item.quantity) * quantity
++        already = self.refunded[sku]
++        if already + quantity > item.quantity:
++            raise ValueError("Refund exceeds remaining units")
++        net = self.invoice.net[sku]
++        before = (net * already) // item.quantity
++        after = (net * (already + quantity)) // item.quantity
++        self.refunded[sku] = already + quantity
++        return after - before

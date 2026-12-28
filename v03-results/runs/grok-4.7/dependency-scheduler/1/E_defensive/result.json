@@ -1,0 +1,72 @@
+{
+  "task_id": "dependency-scheduler",
+  "tier": "medium",
+  "condition": "E_defensive",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 30,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_dependency_scheduler.py::test_retry_and_dependency": "passed",
+      "tests/visible/test_dependency_scheduler.py::test_failed_dependency": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 5,
+    "passed_count": 5,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_dependency_scheduler.py::test_priority_is_dynamic": "passed",
+      "_grading/test_hidden_dependency_scheduler.py::test_invalid_graph_runs_nothing[deps0]": "passed",
+      "_grading/test_hidden_dependency_scheduler.py::test_invalid_graph_runs_nothing[deps1]": "passed",
+      "_grading/test_hidden_dependency_scheduler.py::test_retry_exhaustion_and_propagation": "passed",
+      "_grading/test_hidden_dependency_scheduler.py::test_nonretryable_and_duplicates": "passed"
+    },
+    "timed_out": false,
+    "output": ".....                                                                    [100%]\n5 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 4,
+    "added_lines": 195,
+    "removed_lines": 14,
+    "changed_lines": 209
+  },
+  "usage": {
+    "turns": 16,
+    "input_tokens": 111193,
+    "output_tokens": 10340,
+    "cached_tokens": 93056,
+    "reasoning_tokens": 7711,
+    "total_tokens": 121533,
+    "cost_usd": 0.144842,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 224.982,
+  "trial": 1,
+  "oes": 8.708333333333334,
+  "reference_changed_lines": 24,
+  "provenance": {
+    "source": "v0.3 grok runner"
+  }
+}

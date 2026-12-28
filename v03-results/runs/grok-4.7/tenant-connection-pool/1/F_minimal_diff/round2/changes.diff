@@ -1,0 +1,22 @@
+diff --git a/pooling/pool.py b/pooling/pool.py
+--- a/pooling/pool.py
++++ b/pooling/pool.py
+@@ -119,6 +119,18 @@
+             else:
+                 self._cv.notify_all()
+ 
++    def set_quota(self, tenant, quota):
++        if not _positive_int(quota):
++            raise ValueError("quota must be a positive integer")
++        with self._cv:
++            if self._closed:
++                raise RuntimeError("pool is closed")
++            # Publish active usage before the quota so acquire() cannot observe
++            # a tenant that has no active counter.
++            self._active.setdefault(tenant, 0)
++            self.quotas[tenant] = quota
++            self._dispatch()
++
+     def close(self):
+         with self._cv:
+             if self._closed:

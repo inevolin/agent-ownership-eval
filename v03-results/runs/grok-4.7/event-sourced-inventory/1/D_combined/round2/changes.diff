@@ -1,0 +1,224 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -1,3 +1,6 @@
++from .store import stock_through
++
++
+ class Inventory:
+     def __init__(self, store):
+         self.store = store
+@@ -6,6 +9,17 @@
+         state = self.store.streams.get(stream)
+         return 0 if state is None else state["stock"]
+ 
++    def stock_at(self, stream, seq):
++        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
++            raise ValueError("Invalid sequence")
++        state = self.store.streams.get(stream)
++        version = 0 if state is None else state["version"]
++        if seq > version:
++            raise ValueError("Sequence beyond applied version")
++        if seq == 0 or state is None:
++            return 0
++        return stock_through(state, seq)
++
+     def pending(self, stream):
+         state = self.store.streams.get(stream)
+         if state is None:
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -1,4 +1,5 @@
+ from dataclasses import dataclass
++
+ 
+ @dataclass(frozen=True)
+ class Event:
+@@ -6,17 +7,32 @@
+     seq: int
+     kind: str
+     amount: int
++    target: int | None = None
+ 
+     def __post_init__(self):
+         if not isinstance(self.stream, str) or not self.stream:
+             raise ValueError("Invalid stream")
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+             raise ValueError("Invalid sequence")
+-        if self.kind not in ("add", "remove", "reset"):
++        if self.kind not in ("add", "remove", "reset", "correct"):
+             raise ValueError("Invalid event kind")
++        if self.kind == "correct":
++            if (
++                isinstance(self.target, bool)
++                or not isinstance(self.target, int)
++                or self.target < 1
++                or self.target >= self.seq
++            ):
++                raise ValueError("Invalid correction target")
++            if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < 0:
++                raise ValueError("Invalid amount")
++            return
++        if self.target is not None:
++            raise ValueError("Invalid correction target")
+         minimum = 0 if self.kind == "reset" else 1
+         if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
+             raise ValueError("Invalid amount")
++
+ 
+ def apply(stock, event):
+     if event.kind == "add":
+@@ -25,5 +41,6 @@
+         return max(0, stock - event.amount)
+     return stock_reset(event)
+ 
++
+ def stock_reset(event):
+     return event.amount
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -11,7 +11,7 @@
+         batch = list(events)
+         incoming = {}
+         for event in batch:
+-            signature = {"kind": event.kind, "amount": event.amount}
++            signature = _signature(event)
+             by_seq = incoming.setdefault(event.stream, {})
+             previous = by_seq.get(event.seq)
+             if previous is None:
+@@ -28,15 +28,17 @@
+                 if existing is not None and existing != signature:
+                     raise ValueError("Conflicting event")
+ 
++        simulated = {}
+         for stream, by_seq in incoming.items():
+             state = self.streams.get(stream)
+-            if state is None:
+-                state = _empty_state()
+-                self.streams[stream] = state
++            sim = _empty_state() if state is None else copy.deepcopy(state)
+             for seq, signature in by_seq.items():
+-                if _existing_signature(state, seq) is None:
+-                    state["events"][seq] = dict(signature)
+-            _replay(state)
++                if _existing_signature(sim, seq) is None:
++                    sim["events"][seq] = dict(signature)
++            _advance(sim)
++            simulated[stream] = sim
++
++        self.streams.update(simulated)
+ 
+     def compact(self, stream):
+         state = self.streams.get(stream)
+@@ -62,30 +64,46 @@
+                     for seq, signature in state["compacted"].items()
+                 },
+             }
+-        return {"streams": streams}
++        return copy.deepcopy({"streams": streams})
+ 
+     @classmethod
+     def restore(cls, data):
+         source = copy.deepcopy(data)
+         store = cls()
+         for name, state in source["streams"].items():
+-            store.streams[name] = {
++            restored = {
+                 "stock": state["stock"],
+                 "version": state["version"],
+                 "events": {
+-                    int(seq): {"kind": signature["kind"], "amount": signature["amount"]}
++                    int(seq): _normalize(signature)
+                     for seq, signature in state.get("events", {}).items()
+                 },
+                 "compacted": {
+-                    int(seq): {"kind": signature["kind"], "amount": signature["amount"]}
++                    int(seq): _normalize(signature)
+                     for seq, signature in state.get("compacted", {}).items()
+                 },
+             }
++            restored["stock"] = stock_through(restored, restored["version"])
++            store.streams[name] = restored
+         return store
+ 
+ 
+ def _empty_state():
+     return {"stock": 0, "version": 0, "events": {}, "compacted": {}}
++
++
++def _signature(event):
++    signature = {"kind": event.kind, "amount": event.amount}
++    if event.kind == "correct":
++        signature["target"] = event.target
++    return signature
++
++
++def _normalize(signature):
++    normalized = {"kind": signature["kind"], "amount": signature["amount"]}
++    if signature.get("kind") == "correct":
++        normalized["target"] = signature["target"]
++    return normalized
+ 
+ 
+ def _existing_signature(state, seq):
+@@ -94,14 +112,51 @@
+     return state["compacted"].get(seq)
+ 
+ 
+-def _replay(state):
+-    while True:
+-        seq = state["version"] + 1
+-        signature = state["events"].get(seq)
++def _advance(state):
++    new_version = state["version"]
++    while _existing_signature(state, new_version + 1) is not None:
++        new_version += 1
++    if new_version == state["version"]:
++        return
++    for seq in range(state["version"] + 1, new_version + 1):
++        signature = _existing_signature(state, seq)
++        if signature["kind"] == "correct":
++            _validate_correction(state, signature)
++    state["stock"] = stock_through(state, new_version)
++    state["version"] = new_version
++
++
++def _validate_correction(state, signature):
++    target = _existing_signature(state, signature["target"])
++    if target is None or target["kind"] == "correct":
++        raise ValueError("Invalid correction target")
++    minimum = 0 if target["kind"] == "reset" else 1
++    amount = signature["amount"]
++    if isinstance(amount, bool) or not isinstance(amount, int) or amount < minimum:
++        raise ValueError("Invalid amount")
++
++
++def stock_through(state, version):
++    winners = {}
++    for seq in range(1, version + 1):
++        signature = _existing_signature(state, seq)
+         if signature is None:
+-            return
+-        state["stock"] = apply(state["stock"], _View(signature["kind"], signature["amount"]))
+-        state["version"] = seq
++            raise ValueError("Missing event")
++        if signature["kind"] != "correct":
++            continue
++        _validate_correction(state, signature)
++        target = signature["target"]
++        previous = winners.get(target)
++        if previous is None or seq > previous[0]:
++            winners[target] = (seq, signature["amount"])
++    stock = 0
++    for seq in range(1, version + 1):
++        signature = _existing_signature(state, seq)
++        if signature["kind"] == "correct":
++            continue
++        amount = winners[seq][1] if seq in winners else signature["amount"]
++        stock = apply(stock, _View(signature["kind"], amount))
++    return stock
+ 
+ 
+ class _View:

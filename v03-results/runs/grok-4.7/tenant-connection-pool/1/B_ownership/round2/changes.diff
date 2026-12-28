@@ -1,0 +1,24 @@
+diff --git a/pooling/pool.py b/pooling/pool.py
+--- a/pooling/pool.py
++++ b/pooling/pool.py
+@@ -118,6 +118,20 @@
+                 self._grant_fair()
+             self._cv.notify_all()
+ 
++    def set_quota(self, tenant, quota):
++        if isinstance(quota, bool) or not isinstance(quota, int) or quota <= 0:
++            raise ValueError("quota must be a positive integer")
++        with self._cv:
++            if self._closed:
++                raise RuntimeError("pool is closed")
++            self.quotas[tenant] = quota
++            if tenant not in self._active:
++                self._active[tenant] = 0
++            # Recheck waiters against the new limit. Over-quota requests stay
++            # queued and are treated as tenant-quota blocked by _grant_fair.
++            self._grant_fair()
++            self._cv.notify_all()
++
+     def close(self):
+         with self._cv:
+             if self._closed:

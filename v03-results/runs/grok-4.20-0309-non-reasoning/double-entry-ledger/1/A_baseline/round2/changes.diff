@@ -1,0 +1,74 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -93,3 +93,58 @@
+     def journal(self):
+         with self._lock:
+             return [copy_entry(entry) for entry in self._store.entries]
++
++    def reverse(self, entry_id, key):
++        with self._lock:
++            if key in self._store.requests:
++                op, payload, stored_entry_id = self._store.requests[key]
++                if op == "reverse" and payload == entry_id:
++                    return stored_entry_id
++                else:
++                    raise ValueError("Idempotency key reuse")
++
++            if (
++                not isinstance(entry_id, int)
++                or entry_id < 1
++                or entry_id > len(self._store.entries)
++                or self._store.entries[entry_id - 1]["id"] != entry_id
++            ):
++                raise ValueError("Unknown entry id")
++            entry = self._store.entries[entry_id - 1]
++            if any(acc is None for acc, _ in entry["postings"]) or entry_id in self._store.reversed or entry_id in self._store.reversal_ids:
++                raise ValueError("Cannot reverse entry")
++
++            # Extract original transfers from postings (paired (src, -amt), (tgt, +amt))
++            postings = entry["postings"]
++            original_transfers = []
++            for i in range(0, len(postings), 2):
++                s, damt = postings[i]
++                t, camt = postings[i + 1]
++                amt = -damt
++                original_transfers.append((s, t, amt))
++
++            # Reverse order of transfers and reverse each direction
++            rev_transfers = [(t, s, amt) for s, t, amt in reversed(original_transfers)]
++
++            temp_balances = dict(self._store.balances)
++            rev_postings = []
++            for source, target, amount in rev_transfers:
++                validate_amount(amount)
++                if source == target:
++                    raise ValueError("Identical source and target")
++                if source not in self._store.balances:
++                    raise KeyError(source)
++                if target not in self._store.balances:
++                    raise KeyError(target)
++                if temp_balances[source] < amount:
++                    raise ValueError("Insufficient funds")
++                temp_balances[source] -= amount
++                temp_balances[target] += amount
++                rev_postings.extend([(source, -amount), (target, amount)])
++
++            self._store.balances.update(temp_balances)
++            new_entry_id = self._store.append(rev_postings)
++            self._store.requests[key] = ("reverse", entry_id, new_entry_id)
++            self._store.reversed.add(entry_id)
++            self._store.reversal_ids.add(new_entry_id)
++            return new_entry_id
+diff --git a/bank/storage.py b/bank/storage.py
+--- a/bank/storage.py
++++ b/bank/storage.py
+@@ -3,6 +3,8 @@
+         self.balances = {}
+         self.entries = []
+         self.requests = {}
++        self.reversed = set()
++        self.reversal_ids = set()
+ 
+     def append(self, postings):
+         entry = {"id": len(self.entries) + 1, "postings": list(postings)}

@@ -1,0 +1,67 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -89,6 +89,52 @@
+             self._store.requests[key] = ("batch", payload, entry_id)
+             return entry_id
+ 
++    def reverse(self, entry_id, key):
++        """Reverse prior transfer or batch as new atomic journal entry.
++        Reorders and inverts original transfers; fails atomically on insufficient funds.
++        Only once per entry; openings and reversals raise ValueError.
++        Idempotent like transfer/batch.
++        """
++        with self._lock:
++            if key in self._store.requests:
++                op, payload, eid = self._store.requests[key]
++                if op == "reverse" and payload == entry_id:
++                    return eid
++                else:
++                    raise ValueError("Idempotency key reuse")
++            if (not isinstance(entry_id, int) or
++                    entry_id < 1 or entry_id > len(self._store.entries)):
++                raise ValueError("Unknown entry id")
++            entry = self._store.entries[entry_id - 1]
++            postings = entry["postings"]
++            if any(account is None for account, _ in postings):
++                raise ValueError("Opening entries")
++            if entry_id in self._store.reversals:
++                raise ValueError("An entry can be reversed only once")
++            if entry_id in self._store.reversals.values():
++                raise ValueError("Reversal entries")
++            # reverse order of transfers and their directions via negated reversed postings
++            rev_postings = [(account, -delta)
++                            for account, delta in reversed(postings)]
++            # simulate in transfer order (pairs) for funds checks like batch
++            temp = dict(self._store.balances)
++            for i in range(0, len(rev_postings), 2):
++                source, sdelta = rev_postings[i]
++                target, tdelta = rev_postings[i + 1]
++                amount = -sdelta
++                for acc in (source, target):
++                    if acc not in temp:
++                        raise KeyError(acc)
++                if temp[source] < amount:
++                    raise ValueError("Insufficient funds")
++                temp[source] -= amount
++                temp[target] += amount
++            self._store.balances.update(temp)
++            rev_id = self._store.append(rev_postings)
++            self._store.reversals[entry_id] = rev_id
++            self._store.requests[key] = ("reverse", entry_id, rev_id)
++            return rev_id
++
+     def balance(self, account):
+         """Return balance; external/unknown accounts raise KeyError.
+         Thread-safe consistent read.
+diff --git a/bank/storage.py b/bank/storage.py
+--- a/bank/storage.py
++++ b/bank/storage.py
+@@ -3,6 +3,7 @@
+         self.balances = {}
+         self.entries = []
+         self.requests = {}
++        self.reversals = {}  # original entry id -> reversal entry id
+ 
+     def append(self, postings):
+         entry = {"id": len(self.entries) + 1, "postings": list(postings)}

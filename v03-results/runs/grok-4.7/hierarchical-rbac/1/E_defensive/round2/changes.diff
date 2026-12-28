@@ -1,0 +1,114 @@
+diff --git a/access/directory.py b/access/directory.py
+--- a/access/directory.py
++++ b/access/directory.py
+@@ -22,3 +22,14 @@
+         if resources is None:
+             return []
+         return [resource for resource in resources if self.can(user, action, resource)]
++
++    def explain(self, user, action, resource):
++        """Return ``allow``, ``deny``, or ``default_deny`` for this request.
++
++        ``deny`` means a matching deny rule exists or the user is suspended.
++        ``allow`` means the policy would grant the request. Otherwise the
++        result is ``default_deny``.
++        """
++        if hasattr(self.policy, "explain"):
++            return self.policy.explain(user, action, resource)
++        return "allow" if self.can(user, action, resource) else "default_deny"
+diff --git a/access/policy.py b/access/policy.py
+--- a/access/policy.py
++++ b/access/policy.py
+@@ -24,6 +24,7 @@
+     def __init__(self):
+         self.roles = {}
+         self.users = {}
++        self.suspended = set()
+ 
+     def add_role(self, name, parents=(), allow=(), deny=()):
+         """Define ``name``. Raises ValueError if that role already exists."""
+@@ -38,6 +39,14 @@
+             _as_tuple(deny),
+         )
+ 
++    def remove_role(self, name):
++        """Remove ``name`` if it is defined.
++
++        Assignments and parent references that name this role stay stored and
++        grant nothing until a role with the same name is added again.
++        """
++        self.roles.pop(name, None)
++
+     def assign(self, user, role):
+         """Assign ``role`` to ``user``. Unknown roles grant nothing until defined."""
+         if user is None or (isinstance(user, str) and user == ""):
+@@ -47,6 +56,24 @@
+         assigned = self.users.setdefault(user, [])
+         if role not in assigned:
+             assigned.append(role)
++
++    def revoke(self, user, role):
++        """Remove ``role`` from ``user`` if that assignment is present."""
++        assigned = self.users.get(user)
++        if not assigned or role not in assigned:
++            return
++        assigned.remove(role)
++
++    def suspend(self, user):
++        """Deny every permission for ``user`` until ``restore``.
++
++        Existing assignments are kept and become effective again on restore.
++        """
++        self.suspended.add(user)
++
++    def restore(self, user):
++        """Clear a suspension so existing assignments apply again."""
++        self.suspended.discard(user)
+ 
+     def _iter_roles(self, name, seen):
+         """Yield ``name`` and ancestors, skipping missing roles and cycles."""
+@@ -62,27 +89,38 @@
+         """Return True if ``user`` may perform ``action`` on ``resource``.
+ 
+         Deny overrides allow across every directly assigned role and every
+-        ancestor. Missing users, unknown roles, and non-string actions or
+-        resources never grant access.
++        ancestor. Suspended users, missing users, unknown roles, and
++        non-string actions or resources never grant access.
+         """
++        return self.explain(user, action, resource) == "allow"
++
++    def explain(self, user, action, resource):
++        """Classify a check as ``allow``, ``deny``, or ``default_deny``.
++
++        A suspended user, or any matching deny rule, is ``deny``. A matching
++        allow with no matching deny is ``allow``. Everything else, including
++        unknown users and unknown roles, is ``default_deny``.
++        """
++        if user in self.suspended:
++            return "deny"
+         if not isinstance(action, str) or not isinstance(resource, str):
+-            return False
++            return "default_deny"
+         assigned = self.users.get(user)
+         if not assigned:
+-            return False
++            return "default_deny"
+         allowed = False
+         seen = set()
+         for role_name in assigned:
+             for role in self._iter_roles(role_name, seen):
+                 for rule in role.deny:
+                     if matches(rule, action, resource):
+-                        return False
++                        return "deny"
+                 if not allowed:
+                     for rule in role.allow:
+                         if matches(rule, action, resource):
+                             allowed = True
+                             break
+-        return allowed
++        return "allow" if allowed else "default_deny"
+ 
+ 
+ def _as_tuple(values):

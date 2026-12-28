@@ -1,0 +1,765 @@
+[
+  {
+    "at": "2026-12-27T18:25:32+00:00",
+    "imported": [
+      {
+        "task": "double-entry-ledger",
+        "arm": "A_baseline",
+        "suite": "v01"
+      },
+      {
+        "task": "double-entry-ledger",
+        "arm": "B_ownership",
+        "suite": "v01"
+      },
+      {
+        "task": "double-entry-ledger",
+        "arm": "C_affective",
+        "suite": "v01"
+      },
+      {
+        "task": "double-entry-ledger",
+        "arm": "D_combined",
+        "suite": "v01"
+      },
+      {
+        "task": "event-sourced-inventory",
+        "arm": "A_baseline",
+        "suite": "v01"
+      },
+      {
+        "task": "event-sourced-inventory",
+        "arm": "B_ownership",
+        "suite": "v01"
+      },
+      {
+        "task": "event-sourced-inventory",
+        "arm": "C_affective",
+        "suite": "v01"
+      },
+      {
+        "task": "event-sourced-inventory",
+        "arm": "D_combined",
+        "suite": "v01"
+      },
+      {
+        "task": "tenant-connection-pool",
+        "arm": "A_baseline",
+        "suite": "v01"
+      },
+      {
+        "task": "tenant-connection-pool",
+        "arm": "B_ownership",
+        "suite": "v01"
+      },
+      {
+        "task": "tenant-connection-pool",
+        "arm": "C_affective",
+        "suite": "v01"
+      },
+      {
+        "task": "tenant-connection-pool",
+        "arm": "D_combined",
+        "suite": "v01"
+      },
+      {
+        "task": "transactional-kv-store",
+        "arm": "A_baseline",
+        "suite": "v01"
+      },
+      {
+        "task": "transactional-kv-store",
+        "arm": "B_ownership",
+        "suite": "v01"
+      },
+      {
+        "task": "transactional-kv-store",
+        "arm": "C_affective",
+        "suite": "v01"
+      },
+      {
+        "task": "dependency-scheduler",
+        "arm": "A_baseline",
+        "suite": "v01"
+      },
+      {
+        "task": "dependency-scheduler",
+        "arm": "B_ownership",
+        "suite": "v01"
+      },
+      {
+        "task": "dependency-scheduler",
+        "arm": "C_affective",
+        "suite": "v01"
+      },
+      {
+        "task": "dependency-scheduler",
+        "arm": "D_combined",
+        "suite": "v01"
+      },
+      {
+        "task": "hierarchical-rbac",
+        "arm": "A_baseline",
+        "suite": "v01"
+      },
+      {
+        "task": "hierarchical-rbac",
+        "arm": "B_ownership",
+        "suite": "v01"
+      },
+      {
+        "task": "hierarchical-rbac",
+        "arm": "C_affective",
+        "suite": "v01"
+      },
+      {
+        "task": "hierarchical-rbac",
+        "arm": "D_combined",
+        "suite": "v01"
+      },
+      {
+        "task": "invoice-discount-refunds",
+        "arm": "A_baseline",
+        "suite": "v01"
+      },
+      {
+        "task": "invoice-discount-refunds",
+        "arm": "B_ownership",
+        "suite": "v01"
+      },
+      {
+        "task": "invoice-discount-refunds",
+        "arm": "C_affective",
+        "suite": "v01"
+      },
+      {
+        "task": "invoice-discount-refunds",
+        "arm": "D_combined",
+        "suite": "v01"
+      },
+      {
+        "task": "ttl-lru-cache",
+        "arm": "A_baseline",
+        "suite": "v01"
+      },
+      {
+        "task": "ttl-lru-cache",
+        "arm": "B_ownership",
+        "suite": "v01"
+      },
+      {
+        "task": "ttl-lru-cache",
+        "arm": "C_affective",
+        "suite": "v01"
+      },
+      {
+        "task": "ttl-lru-cache",
+        "arm": "D_combined",
+        "suite": "v01"
+      }
+    ],
+    "skipped": [
+      {
+        "task": "transactional-kv-store",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "D_combined",
+        "reason": "not found"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-27T18:25:35+00:00",
+    "imported": [],
+    "skipped": [
+      {
+        "task": "transactional-kv-store",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "D_combined",
+        "reason": "not found"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-27T18:39:58+00:00",
+    "imported": [],
+    "skipped": [
+      {
+        "task": "transactional-kv-store",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "D_combined",
+        "reason": "not found"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-27T18:52:19+00:00",
+    "imported": [],
+    "skipped": [
+      {
+        "task": "transactional-kv-store",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "D_combined",
+        "reason": "not found"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-27T19:16:36+00:00",
+    "imported": [],
+    "skipped": [
+      {
+        "task": "transactional-kv-store",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "D_combined",
+        "reason": "not found"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-27T21:45:12+00:00",
+    "imported": [],
+    "skipped": [
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "replicated-ledger-sync",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "D_combined",
+        "reason": "not found"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-28T00:40:12+00:00",
+    "imported": [],
+    "skipped": [
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "async-workflow-cancellation",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "mvcc-wal-recovery",
+        "arm": "D_combined",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "A_baseline",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "B_ownership",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "C_affective",
+        "reason": "not found"
+      },
+      {
+        "task": "incremental-spreadsheet",
+        "arm": "D_combined",
+        "reason": "not found"
+      }
+    ]
+  }
+]

@@ -1,0 +1,215 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -8,8 +8,8 @@
+   external clearing account and is never stored in the customer balance map.
+ - Opening amounts are nonnegative integers. Transfer amounts are positive
+   integers. Booleans are rejected even though bool is a subclass of int.
+-- Idempotency keys are hashable. They are shared by transfer and batch.
+-  A key is recorded only after the operation has been published.
++- Idempotency keys are hashable. They are shared by transfer, batch, and
++  reverse. A key is recorded only after the operation has been published.
+ - A transfer payload is (source, target, amount). A batch payload is a tuple
+   of those triples in submission order. Equality of that normalized payload
+   decides whether a repeated key is a replay or a conflict.
+@@ -28,6 +28,8 @@
+ # one key space, so the operation is part of the identity of a request.
+ _TRANSFER = "transfer"
+ _BATCH = "batch"
++_REVERSE = "reverse"
++_OPEN = "open"
+ 
+ 
+ class Ledger:
+@@ -62,6 +64,7 @@
+             self._store.commit_entry(
+                 balances,
+                 [(account, initial), (None, -initial)],
++                kind=_OPEN,
+             )
+ 
+     def transfer(self, source, target, amount, key):
+@@ -87,6 +90,7 @@
+                 balances,
+                 [(source, -amount), (target, amount)],
+                 (key, _TRANSFER, payload),
++                kind=_TRANSFER,
+             )
+ 
+     def batch(self, transfers, key):
+@@ -119,6 +123,36 @@
+                 balances,
+                 postings,
+                 (key, _BATCH, payload),
++                kind=_BATCH,
++            )
++
++    def reverse(self, entry_id, key):
++        """Reverse a transfer or batch entry. Return the new journal entry id.
++
++        The original transfers are applied again in reverse order with each
++        direction swapped. Postings stay in the ledger's transfer convention:
++        the new source is debited first, then the new target is credited.
++        A later reversed transfer may spend funds received earlier in the same
++        reversal. If any account lacks funds, the reversal fails atomically.
++
++        Opening entries, reversal entries, unknown ids, and entries that were
++        already reversed raise ValueError. Repeating the same key and entry id
++        returns the original reversal id. The key shares the transfer/batch
++        idempotency space and is recorded only after a successful reversal.
++        """
++        with self._lock:
++            payload = self._parse_entry_id(entry_id)
++            replay = self._lookup_idempotency(key, _REVERSE, payload)
++            if replay is not None:
++                return replay
++            self._require_reversible(payload)
++            balances, postings = self._reversed_movements(payload)
++            return self._store.commit_entry(
++                balances,
++                postings,
++                (key, _REVERSE, payload),
++                kind=_REVERSE,
++                reverses=payload,
+             )
+ 
+     def balance(self, account):
+@@ -154,6 +188,72 @@
+         """
+         with self._lock:
+             return [copy_entry(entry) for entry in self._store.entries]
++
++    def _parse_entry_id(self, entry_id):
++        """Return an entry id if it is a positive integer and not a boolean.
++
++        Existence is checked later so a replay can be recognized from the
++        idempotency key before state-dependent failures. Called only while
++        the ledger lock is held.
++        """
++        if isinstance(entry_id, bool) or not isinstance(entry_id, int) or entry_id < 1:
++            raise ValueError("Invalid entry")
++        return entry_id
++
++    def _require_reversible(self, entry_id):
++        """Raise ValueError unless entry_id is an unreversed transfer or batch.
++
++        Called only while the ledger lock is held, after an idempotent replay
++        has already been returned.
++        """
++        if entry_id > len(self._store.entries) or entry_id > len(self._store.kinds):
++            raise ValueError("Unknown entry")
++        kind = self._store.kinds[entry_id - 1]
++        if kind not in (_TRANSFER, _BATCH):
++            raise ValueError("Entry cannot be reversed")
++        if entry_id in self._store.reversed_entries:
++            raise ValueError("Entry already reversed")
++
++    def _reversed_movements(self, entry_id):
++        """Build balances and postings that undo entry_id's transfers.
++
++        Transfers are recovered as consecutive posting pairs, then applied in
++        reverse order with source and target swapped. Insufficient funds raise
++        ValueError before any state is published.
++        """
++        postings = self._store.entries[entry_id - 1]["postings"]
++        if len(postings) % 2 != 0:
++            raise ValueError("Entry cannot be reversed")
++        transfers = []
++        for index in range(0, len(postings), 2):
++            source, source_delta = postings[index]
++            target, target_delta = postings[index + 1]
++            amount = -source_delta
++            if (
++                source is None
++                or target is None
++                or isinstance(amount, bool)
++                or not isinstance(amount, int)
++                or amount < 1
++                or target_delta != amount
++            ):
++                raise ValueError("Entry cannot be reversed")
++            transfers.append((source, target, amount))
++
++        balances = dict(self._store.balances)
++        reversed_postings = []
++        for source, target, amount in reversed(transfers):
++            # Direction swap: the original target pays the original source.
++            new_source, new_target = target, source
++            if new_source not in balances or new_target not in balances:
++                raise ValueError("Insufficient funds")
++            if balances[new_source] < amount:
++                raise ValueError("Insufficient funds")
++            balances[new_source] -= amount
++            balances[new_target] += amount
++            reversed_postings.append((new_source, -amount))
++            reversed_postings.append((new_target, amount))
++        return balances, reversed_postings
+ 
+     def _validate_new_account(self, account):
+         """Reject the external account and unhashable identifiers.
+diff --git a/bank/storage.py b/bank/storage.py
+--- a/bank/storage.py
++++ b/bank/storage.py
+@@ -9,6 +9,8 @@
+   consecutive as long as entries are only appended.
+ - Idempotency records are stored as (operation, payload, entry_id). The
+   payload is treated as an immutable value object owned by the ledger.
++- Entry kinds and the set of reversed entry ids are published in the same
++  assignment as balances, the journal, and idempotency records.
+ """
+ 
+ 
+@@ -20,6 +22,11 @@
+         self.balances = {}
+         # Append-only journal. Each entry is {"id": int, "postings": [(account, delta), ...]}.
+         self.entries = []
++        # Parallel to entries. Values are "open", "transfer", "batch", or "reverse".
++        # Not part of the public journal dict.
++        self.kinds = []
++        # Entry ids that have already been successfully reversed.
++        self.reversed_entries = set()
+         # idempotency key -> (operation, payload, entry_id)
+         self.requests = {}
+ 
+@@ -35,9 +42,10 @@
+             "postings": [(account, delta) for account, delta in postings],
+         }
+         self.entries.append(entry)
++        self.kinds.append(None)
+         return entry["id"]
+ 
+-    def commit_entry(self, balances, postings, idempotency=None):
++    def commit_entry(self, balances, postings, idempotency=None, kind=None, reverses=None):
+         """Publish balances, one journal entry, and an optional idempotency record.
+ 
+         All new objects are built before any attribute is replaced. If
+@@ -47,6 +55,8 @@
+         - `balances` is the complete customer-account map after the operation.
+         - `postings` is a non-empty sequence of (account, delta) pairs that sums to zero.
+         - `idempotency`, when given, is (key, operation, payload) and the key is hashable.
++        - `kind` labels the entry for reversal rules and is not copied into the public entry.
++        - `reverses`, when given, is an existing entry id marked reversed in this commit.
+         """
+         if balances is None:
+             raise ValueError("Invalid balances")
+@@ -77,6 +87,11 @@
+         # Copy so a later mutation of the caller's map cannot change history.
+         new_balances = dict(balances)
+         new_requests = dict(self.requests)
++        new_kinds = list(self.kinds)
++        new_kinds.append(kind)
++        new_reversed = set(self.reversed_entries)
++        if reverses is not None:
++            new_reversed.add(reverses)
+         if idempotency is not None:
+             if not isinstance(idempotency, tuple) or len(idempotency) != 3:
+                 raise ValueError("Invalid idempotency record")
+@@ -92,6 +107,8 @@
+         self.entries = new_entries
+         self.balances = new_balances
+         self.requests = new_requests
++        self.kinds = new_kinds
++        self.reversed_entries = new_reversed
+         return entry_id
+ 
+ 

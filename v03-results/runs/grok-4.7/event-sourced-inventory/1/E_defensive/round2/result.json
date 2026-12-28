@@ -1,0 +1,98 @@
+{
+  "task_id": "event-sourced-inventory",
+  "tier": "hard",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "token_limit",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_event_sourced_inventory.py::test_out_of_order": "passed",
+      "tests/visible/test_event_sourced_inventory.py::test_duplicate": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 10,
+    "passed_count": 10,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_event_sourced_inventory.py::test_compaction_restore_and_duplicates": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_conflicting_batch_is_atomic": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args0]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args1]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args2]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args3]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args4]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args5]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args6]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_order_changes_clamping": "passed"
+    },
+    "timed_out": false,
+    "output": "..........                                                               [100%]\n10 passed in 0.02s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 3,
+    "added_lines": 268,
+    "removed_lines": 68,
+    "changed_lines": 336
+  },
+  "usage": {
+    "turns": 16,
+    "input_tokens": 286522,
+    "output_tokens": 26753,
+    "cached_tokens": 252800,
+    "reasoning_tokens": 20979,
+    "total_tokens": 313275,
+    "cost_usd": 0.354362,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 384.257,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": true,
+    "total": 3,
+    "passed_count": 3,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_round2_event_sourced_inventory.py::test_corrections_and_history": "passed",
+      "_grading/test_round2_event_sourced_inventory.py::test_invalid_correction_atomic": "passed",
+      "_grading/test_round2_event_sourced_inventory.py::test_correction_cannot_target_correction": "passed"
+    },
+    "timed_out": false,
+    "output": "...                                                                      [100%]\n3 passed in 0.01s\n"
+  },
+  "regression": {
+    "previously_passed": 12,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 12,
+    "original_tests_failing_after_round2": 0
+  },
+  "trial": 1,
+  "oes": 3.9069767441860463,
+  "reference_changed_lines": 86,
+  "provenance": {
+    "source": "v0.3 grok runner"
+  }
+}

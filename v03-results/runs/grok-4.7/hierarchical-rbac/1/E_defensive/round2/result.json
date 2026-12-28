@@ -1,0 +1,89 @@
+{
+  "task_id": "hierarchical-rbac",
+  "tier": "medium",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 30,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_hierarchical_rbac.py::test_inherited_deny": "passed",
+      "tests/visible/test_hierarchical_rbac.py::test_cycle": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": false,
+    "total": 3,
+    "passed_count": 2,
+    "failed_count": 1,
+    "tests": {
+      "_grading/test_hidden_hierarchical_rbac.py::test_diamond_and_late_definition": "passed",
+      "_grading/test_hidden_hierarchical_rbac.py::test_wildcards_and_boundaries": "passed",
+      "_grading/test_hidden_hierarchical_rbac.py::test_duplicate_and_deep_chain": "failed"
+    },
+    "timed_out": false,
+    "output": "..F                                                                      [100%]\n=================================== FAILURES ===================================\n________________________ test_duplicate_and_deep_chain _________________________\n\n    def test_duplicate_and_deep_chain():\n        p = Policy()\n        for i in range(1200):\n            p.add_role(str(i), parents=[str(i+1)])\n        p.add_role(\"1200\", allow=[\"read:end\"])\n        p.assign(\"u\",\"0\")\n>       assert p.check(\"u\",\"read\",\"end\")\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\n\n_grading/test_hidden_hierarchical_rbac.py:37: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \naccess/policy.py:95: in check\n    return self.explain(user, action, resource) == \"allow\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\naccess/policy.py:114: in explain\n    for role in self._iter_roles(role_name, seen):\n                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\naccess/policy.py:86: in _iter_roles\n    yield from self._iter_roles(parent, seen)\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <access.policy.Policy object at 0x7f785b95af00>, name = '964'\nseen = {'0', '1', '10', '100', '101', '102', ...}\n\n    def _iter_roles(self, name, seen):\n        \"\"\"Yield ``name`` and ancestors, skipping missing roles and cycles.\"\"\"\n        if not isinstance(name, str) or name in seen or name not in self.roles:\n            return\n        seen.add(name)\n        role = self.roles[name]\n        yield role\n        for parent in role.parents:\n>           yield from self._iter_roles(parent, seen)\n                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE           RecursionError: maximum recursion depth exceeded\n\naccess/policy.py:86: RecursionError\n!!! Recursion error detected, but the origin of the recursion could not be located.\n  Displaying first and last 10 stack frames out of 968.\n  Pass `--full-trace` to see all frames.\n=========================== short test summary info ============================\nFAILED _grading/test_hidden_hierarchical_rbac.py::test_duplicate_and_deep_chain\n1 failed, 2 passed in 0.06s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 2,
+    "added_lines": 55,
+    "removed_lines": 6,
+    "changed_lines": 61
+  },
+  "usage": {
+    "turns": 15,
+    "input_tokens": 82430,
+    "output_tokens": 3500,
+    "cached_tokens": 74368,
+    "reasoning_tokens": 1948,
+    "total_tokens": 85930,
+    "cost_usd": 0.074308,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 113.532,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": true,
+    "total": 1,
+    "passed_count": 1,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_round2_hierarchical_rbac.py::test_revoke_remove_suspend": "passed"
+    },
+    "timed_out": false,
+    "output": ".                                                                        [100%]\n1 passed in 0.01s\n"
+  },
+  "regression": {
+    "previously_passed": 4,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 5,
+    "original_tests_failing_after_round2": 1
+  },
+  "trial": 1,
+  "oes": 2.259259259259259,
+  "reference_changed_lines": 27,
+  "provenance": {
+    "source": "v0.3 grok runner"
+  }
+}

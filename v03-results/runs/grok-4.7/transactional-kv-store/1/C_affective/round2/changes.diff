@@ -1,0 +1,58 @@
+diff --git a/txstore/transaction.py b/txstore/transaction.py
+--- a/txstore/transaction.py
++++ b/txstore/transaction.py
+@@ -16,6 +16,11 @@
+     raise TypeError("value must be a string, number, boolean, or None")
+ 
+ 
++def _check_savepoint_name(name):
++    if not isinstance(name, str) or name == "":
++        raise ValueError("savepoint name must be a nonempty string")
++
++
+ class Transaction:
+     def __init__(self, store, snapshot, snapshot_version):
+         self.store = store
+@@ -24,6 +29,7 @@
+         self.writes = {}
+         self.reads = set()
+         self.scan_prefixes = set()
++        self.savepoints = []
+         self.status = "active"
+         self._lock = threading.Lock()
+ 
+@@ -70,6 +76,34 @@
+                 for key, value in merged.items()
+                 if key.startswith(prefix)
+             )
++
++    def savepoint(self, name):
++        with self._lock:
++            self._ensure_active()
++            _check_savepoint_name(name)
++            self.savepoints = [(n, writes) for n, writes in self.savepoints if n != name]
++            self.savepoints.append((name, dict(self.writes)))
++
++    def rollback_to(self, name):
++        with self._lock:
++            self._ensure_active()
++            _check_savepoint_name(name)
++            for index, (saved_name, writes) in enumerate(self.savepoints):
++                if saved_name == name:
++                    self.writes = dict(writes)
++                    del self.savepoints[index + 1 :]
++                    return
++            raise KeyError(name)
++
++    def release(self, name):
++        with self._lock:
++            self._ensure_active()
++            _check_savepoint_name(name)
++            for index, (saved_name, _writes) in enumerate(self.savepoints):
++                if saved_name == name:
++                    del self.savepoints[index]
++                    return
++            raise KeyError(name)
+ 
+     def commit(self):
+         with self._lock:

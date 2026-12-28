@@ -1,0 +1,73 @@
+{
+  "task_id": "tenant-connection-pool",
+  "tier": "hard",
+  "condition": "D_combined",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_tenant_connection_pool.py::test_atomic_acquisition": "passed",
+      "tests/visible/test_tenant_connection_pool.py::test_session_releases_on_error": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 4,
+    "passed_count": 4,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_tenant_connection_pool.py::test_quota_bypass_and_double_release": "passed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_global_fifo": "passed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_close_wakes_waiters": "passed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_validation": "passed"
+    },
+    "timed_out": false,
+    "output": "....                                                                     [100%]\n4 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 1,
+    "added_lines": 104,
+    "removed_lines": 17,
+    "changed_lines": 121
+  },
+  "usage": {
+    "turns": 12,
+    "input_tokens": 81072,
+    "output_tokens": 13126,
+    "cached_tokens": 25728,
+    "reasoning_tokens": 11747,
+    "total_tokens": 94198,
+    "cost_usd": 0.202308,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 310.928,
+  "trial": 1,
+  "oes": 1.5921052631578947,
+  "reference_changed_lines": 76,
+  "provenance": {
+    "imported_from": "multimodel-results/grok-4.7/v01/runs/tenant-connection-pool/1/D_combined",
+    "imported_at": "2026-12-27T18:25:32+00:00",
+    "extra_cost_usd": "0"
+  }
+}

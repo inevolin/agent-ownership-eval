@@ -1,0 +1,369 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -1,3 +1,6 @@
++from .store import replay_stock
++
++
+ class Inventory:
+     def __init__(self, store):
+         self.store = store
+@@ -11,3 +14,14 @@
+         if state is None:
+             return 0
+         return sum(1 for seq in state["events"] if int(seq) > state["applied"])
++
++    def stock_at(self, stream, seq):
++        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
++            raise ValueError("Invalid sequence")
++        state = self.store.streams.get(stream)
++        applied = 0 if state is None else state["applied"]
++        if seq > applied:
++            raise ValueError("Sequence beyond applied version")
++        if seq == 0 or state is None:
++            return 0
++        return replay_stock(state, seq)
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -1,4 +1,6 @@
+ from dataclasses import dataclass
++from typing import Optional
++
+ 
+ @dataclass(frozen=True)
+ class Event:
+@@ -6,17 +8,32 @@
+     seq: int
+     kind: str
+     amount: int
++    target: Optional[int] = None
+ 
+     def __post_init__(self):
+         if not isinstance(self.stream, str) or not self.stream:
+             raise ValueError("Invalid stream")
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+             raise ValueError("Invalid sequence")
+-        if self.kind not in ("add", "remove", "reset"):
++        if self.kind not in ("add", "remove", "reset", "correct"):
+             raise ValueError("Invalid event kind")
++        if self.kind == "correct":
++            if (
++                isinstance(self.target, bool)
++                or not isinstance(self.target, int)
++                or self.target < 1
++                or self.target >= self.seq
++            ):
++                raise ValueError("Invalid target")
++            if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < 0:
++                raise ValueError("Invalid amount")
++            return
++        if self.target is not None:
++            raise ValueError("Invalid target")
+         minimum = 0 if self.kind == "reset" else 1
+         if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
+             raise ValueError("Invalid amount")
++
+ 
+ def apply(stock, event):
+     if event.kind == "add":
+@@ -25,5 +42,6 @@
+         return max(0, stock - event.amount)
+     return stock_reset(event)
+ 
++
+ def stock_reset(event):
+     return event.amount
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -1,11 +1,12 @@
+ import copy
+ import hashlib
+ 
+-from .models import apply
+-
+-
+-def _fingerprint(kind, amount):
+-    raw = f"{kind}\0{amount}".encode("utf-8")
++
++def _fingerprint(kind, amount, target=None):
++    if target is None:
++        raw = f"{kind}\0{amount}".encode("utf-8")
++    else:
++        raw = f"{kind}\0{amount}\0{target}".encode("utf-8")
+     return hashlib.sha256(raw).hexdigest()
+ 
+ 
+@@ -15,17 +16,86 @@
+         "applied": 0,
+         "events": {},
+         "fingerprints": {},
++        "logical": {},
++        "corrections": {},
+     }
+ 
+ 
++def _payload_from_event(event):
++    return {"kind": event.kind, "amount": event.amount, "target": event.target}
++
++
+ def _same_payload(payload, event):
+-    return payload["kind"] == event.kind and payload["amount"] == event.amount
+-
+-
+-class _Payload:
+-    def __init__(self, kind, amount):
+-        self.kind = kind
+-        self.amount = amount
++    return (
++        payload["kind"] == event.kind
++        and payload["amount"] == event.amount
++        and payload.get("target") == event.target
++    )
++
++
++def _event_fingerprint(event):
++    return _fingerprint(event.kind, event.amount, event.target)
++
++
++def _payload_fingerprint(payload):
++    return _fingerprint(payload["kind"], payload["amount"], payload.get("target"))
++
++
++def _export_payload(payload):
++    exported = {"kind": payload["kind"], "amount": payload["amount"]}
++    if payload.get("target") is not None:
++        exported["target"] = payload["target"]
++    return exported
++
++
++def _lookup_payload(state, seq, overlay):
++    if seq in overlay:
++        event = overlay[seq]
++        return {"kind": event.kind, "amount": event.amount, "target": event.target}
++    payload = state["events"].get(seq)
++    if payload is not None:
++        return payload
++    if seq in state["logical"]:
++        logical = state["logical"][seq]
++        return {"kind": logical["kind"], "amount": logical["amount"], "target": None}
++    if seq in state["corrections"]:
++        corr = state["corrections"][seq]
++        return {"kind": "correct", "amount": corr["amount"], "target": corr["target"]}
++    return None
++
++
++def _amount_valid_for_kind(kind, amount):
++    if isinstance(amount, bool) or not isinstance(amount, int):
++        return False
++    if kind == "reset":
++        return amount >= 0
++    if kind in ("add", "remove"):
++        return amount >= 1
++    return False
++
++
++def replay_stock(state, upto):
++    winning = {}
++    for cseq, corr in state["corrections"].items():
++        if cseq > upto:
++            continue
++        previous = winning.get(corr["target"])
++        if previous is None or cseq > previous[0]:
++            winning[corr["target"]] = (cseq, corr["amount"])
++    stock = 0
++    for seq in range(1, upto + 1):
++        logical = state["logical"].get(seq)
++        if logical is None:
++            continue
++        amount = winning[seq][1] if seq in winning else logical["amount"]
++        kind = logical["kind"]
++        if kind == "add":
++            stock += amount
++        elif kind == "remove":
++            stock = max(0, stock - amount)
++        else:
++            stock = amount
++    return stock
+ 
+ 
+ class EventStore:
+@@ -45,12 +115,26 @@
+             bucket[event.seq] = event
+ 
+         for stream, batch in staged.items():
++            state = self.streams.get(stream, _blank_state())
++            self._validate_new_prefix(state, batch)
++
++        for stream, batch in staged.items():
++            created = stream not in self.streams
+             state = self.streams.setdefault(stream, _blank_state())
+-            for seq, event in batch.items():
+-                if self._is_duplicate(state, event):
+-                    continue
+-                state["events"][seq] = {"kind": event.kind, "amount": event.amount}
+-            self._advance(state)
++            inserted = []
++            try:
++                for seq, event in batch.items():
++                    if self._is_duplicate(state, event):
++                        continue
++                    state["events"][seq] = _payload_from_event(event)
++                    inserted.append(seq)
++                self._advance(state)
++            except Exception:
++                for seq in inserted:
++                    state["events"].pop(seq, None)
++                if created:
++                    self.streams.pop(stream, None)
++                raise
+ 
+     def _conflicts(self, state, event):
+         payload = state["events"].get(event.seq)
+@@ -58,7 +142,10 @@
+             return not _same_payload(payload, event)
+         fingerprint = state["fingerprints"].get(event.seq)
+         if fingerprint is not None:
+-            return fingerprint != _fingerprint(event.kind, event.amount)
++            return fingerprint != _event_fingerprint(event)
++        if event.seq in state["logical"] or event.seq in state["corrections"]:
++            existing = _lookup_payload(state, event.seq, {})
++            return not _same_payload(existing, event)
+         return False
+ 
+     def _is_duplicate(self, state, event):
+@@ -67,17 +154,61 @@
+             return _same_payload(payload, event)
+         fingerprint = state["fingerprints"].get(event.seq)
+         if fingerprint is not None:
+-            return fingerprint == _fingerprint(event.kind, event.amount)
++            return fingerprint == _event_fingerprint(event)
++        if event.seq in state["logical"] or event.seq in state["corrections"]:
++            existing = _lookup_payload(state, event.seq, {})
++            return _same_payload(existing, event)
+         return False
+ 
++    def _validate_new_prefix(self, state, batch):
++        applied = state["applied"]
++        seen_corrections = dict(state["corrections"])
++        while True:
++            seq = applied + 1
++            payload = _lookup_payload(state, seq, batch)
++            if payload is None:
++                return
++            if payload["kind"] == "correct":
++                self._validate_correction(state, batch, seen_corrections, seq, payload)
++                seen_corrections[seq] = {"target": payload["target"], "amount": payload["amount"]}
++            applied = seq
++
++    def _validate_correction(self, state, batch, seen_corrections, seq, payload):
++        target = payload["target"]
++        if not isinstance(target, int) or isinstance(target, bool) or target < 1 or target >= seq:
++            raise ValueError("Invalid correction target")
++        target_payload = _lookup_payload(state, target, batch)
++        if target_payload is None or target in seen_corrections or target_payload["kind"] == "correct":
++            raise ValueError("Invalid correction target")
++        if not _amount_valid_for_kind(target_payload["kind"], payload["amount"]):
++            raise ValueError("Invalid correction amount")
++
+     def _advance(self, state):
++        logical = dict(state["logical"])
++        corrections = dict(state["corrections"])
++        applied = state["applied"]
+         while True:
+-            seq = state["applied"] + 1
++            seq = applied + 1
+             payload = state["events"].get(seq)
+             if payload is None:
+-                return
+-            state["stock"] = apply(state["stock"], _Payload(payload["kind"], payload["amount"]))
+-            state["applied"] = seq
++                break
++            if payload["kind"] == "correct":
++                target = payload["target"]
++                original = logical.get(target)
++                if original is None or target in corrections:
++                    raise ValueError("Invalid correction")
++                if not _amount_valid_for_kind(original["kind"], payload["amount"]):
++                    raise ValueError("Invalid correction")
++                corrections[seq] = {"target": target, "amount": payload["amount"]}
++            else:
++                logical[seq] = {"kind": payload["kind"], "amount": payload["amount"]}
++            applied = seq
++        if applied == state["applied"]:
++            return
++        state["logical"] = logical
++        state["corrections"] = corrections
++        state["applied"] = applied
++        state["stock"] = replay_stock(state, applied)
+ 
+     def compact(self, stream):
+         state = self.streams.get(stream)
+@@ -86,7 +217,7 @@
+         applied = state["applied"]
+         for seq in [seq for seq in state["events"] if seq <= applied]:
+             payload = state["events"].pop(seq)
+-            state["fingerprints"][seq] = _fingerprint(payload["kind"], payload["amount"])
++            state["fingerprints"][seq] = _payload_fingerprint(payload)
+ 
+     def export(self):
+         streams = {}
+@@ -95,12 +226,20 @@
+                 "stock": state["stock"],
+                 "applied": state["applied"],
+                 "events": {
+-                    str(seq): {"kind": payload["kind"], "amount": payload["amount"]}
++                    str(seq): _export_payload(payload)
+                     for seq, payload in state["events"].items()
+                 },
+                 "fingerprints": {str(seq): fp for seq, fp in state["fingerprints"].items()},
+-            }
+-        return {"streams": streams}
++                "logical": {
++                    str(seq): {"kind": payload["kind"], "amount": payload["amount"]}
++                    for seq, payload in state["logical"].items()
++                },
++                "corrections": {
++                    str(seq): {"target": payload["target"], "amount": payload["amount"]}
++                    for seq, payload in state["corrections"].items()
++                },
++            }
++        return copy.deepcopy({"streams": streams})
+ 
+     @classmethod
+     def restore(cls, data):
+@@ -111,11 +250,32 @@
+             restored["stock"] = state["stock"]
+             restored["applied"] = state["applied"]
+             restored["events"] = {
+-                int(seq): {"kind": payload["kind"], "amount": payload["amount"]}
++                int(seq): {
++                    "kind": payload["kind"],
++                    "amount": payload["amount"],
++                    "target": payload.get("target"),
++                }
+                 for seq, payload in state.get("events", {}).items()
+             }
+             restored["fingerprints"] = {
+                 int(seq): fp for seq, fp in state.get("fingerprints", {}).items()
+             }
++            restored["logical"] = {
++                int(seq): {"kind": payload["kind"], "amount": payload["amount"]}
++                for seq, payload in state.get("logical", {}).items()
++            }
++            restored["corrections"] = {
++                int(seq): {"target": payload["target"], "amount": payload["amount"]}
++                for seq, payload in state.get("corrections", {}).items()
++            }
++            if not restored["logical"] and not restored["corrections"] and restored["applied"]:
++                # Older exports only kept raw events. Rebuild logical history when present.
++                for seq, payload in list(restored["events"].items()):
++                    if seq <= restored["applied"] and payload["kind"] != "correct":
++                        restored["logical"][seq] = {
++                            "kind": payload["kind"],
++                            "amount": payload["amount"],
++                        }
++                restored["stock"] = replay_stock(restored, restored["applied"])
+             store.streams[stream] = restored
+         return store

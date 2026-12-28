@@ -1,0 +1,71 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -15,7 +15,7 @@
+             if account in self._store.balances:
+                 raise ValueError("Duplicate account")
+             self._store.balances[account] = initial
+-            self._store.append([(account, initial), (None, -initial)])
++            self._store.append([(account, initial), (None, -initial)], "open")
+ 
+     def transfer(self, source, target, amount, key):
+         with self._lock:
+@@ -40,6 +40,32 @@
+     def journal(self):
+         with self._lock:
+             return [copy_entry(entry) for entry in self._store.entries]
++
++    def reverse(self, entry_id, key):
++        with self._lock:
++            existing = self._store.requests.get(key)
++            if existing is not None:
++                if existing["op"] != "reverse" or existing["payload"] != entry_id:
++                    raise ValueError("Idempotency key reused")
++                return existing["id"]
++
++            if (
++                isinstance(entry_id, bool)
++                or not isinstance(entry_id, int)
++                or entry_id < 1
++                or entry_id > len(self._store.entries)
++            ):
++                raise ValueError("Unknown entry")
++
++            meta = self._store.meta[entry_id - 1]
++            if meta["kind"] not in ("transfer", "batch") or entry_id in self._store.reversed_ids:
++                raise ValueError("Entry cannot be reversed")
++
++            reversed_transfers = tuple(
++                (target, source, amount)
++                for source, target, amount in reversed(meta["transfers"])
++            )
++            return self._apply("reverse", entry_id, key, reversed_transfers)
+ 
+     def _apply(self, op, payload, key, transfers):
+         existing = self._store.requests.get(key)
+@@ -69,6 +95,8 @@
+ 
+         for account, delta in running.items():
+             balances[account] += delta
+-        entry_id = self._store.append(postings)
++        entry_id = self._store.append(postings, op, transfers)
++        if op == "reverse":
++            self._store.reversed_ids.add(payload)
+         self._store.requests[key] = {"op": op, "payload": payload, "id": entry_id}
+         return entry_id
+diff --git a/bank/storage.py b/bank/storage.py
+--- a/bank/storage.py
++++ b/bank/storage.py
+@@ -3,8 +3,11 @@
+         self.balances = {}
+         self.entries = []
+         self.requests = {}
++        self.meta = []
++        self.reversed_ids = set()
+ 
+-    def append(self, postings):
++    def append(self, postings, kind, transfers=None):
+         entry = {"id": len(self.entries) + 1, "postings": list(postings)}
+         self.entries.append(entry)
++        self.meta.append({"kind": kind, "transfers": transfers})
+         return entry["id"]

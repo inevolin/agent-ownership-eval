@@ -1,0 +1,344 @@
+{
+  "calls": [
+    {
+      "label": "v01/coding/event-sourced-inventory/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2113,
+      "output_tokens": 61,
+      "cached_tokens": 1152,
+      "reasoning_tokens": 28,
+      "cache_write_tokens": 0,
+      "total_tokens": 2174,
+      "cost_usd": "0.002864",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2113,
+        "completion_tokens": 33,
+        "total_tokens": 2174,
+        "prompt_tokens_details": {
+          "text_tokens": 2113,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 1152
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 28,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 28640000
+      }
+    },
+    {
+      "label": "v01/coding/event-sourced-inventory/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2224,
+      "output_tokens": 24,
+      "cached_tokens": 1152,
+      "reasoning_tokens": 10,
+      "cache_write_tokens": 0,
+      "total_tokens": 2248,
+      "cost_usd": "0.002864",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2224,
+        "completion_tokens": 14,
+        "total_tokens": 2248,
+        "prompt_tokens_details": {
+          "text_tokens": 2224,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 1152
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 10,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 28640000
+      }
+    },
+    {
+      "label": "v01/coding/event-sourced-inventory/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2513,
+      "output_tokens": 23,
+      "cached_tokens": 1152,
+      "reasoning_tokens": 9,
+      "cache_write_tokens": 0,
+      "total_tokens": 2536,
+      "cost_usd": "0.003436",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2513,
+        "completion_tokens": 14,
+        "total_tokens": 2536,
+        "prompt_tokens_details": {
+          "text_tokens": 2513,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 1152
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 9,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 34360000
+      }
+    },
+    {
+      "label": "v01/coding/event-sourced-inventory/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2729,
+      "output_tokens": 26,
+      "cached_tokens": 2432,
+      "reasoning_tokens": 12,
+      "cache_write_tokens": 0,
+      "total_tokens": 2755,
+      "cost_usd": "0.001966",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2729,
+        "completion_tokens": 14,
+        "total_tokens": 2755,
+        "prompt_tokens_details": {
+          "text_tokens": 2729,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2432
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 12,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 19660000
+      }
+    },
+    {
+      "label": "v01/coding/event-sourced-inventory/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 2873,
+      "output_tokens": 28,
+      "cached_tokens": 2688,
+      "reasoning_tokens": 6,
+      "cache_write_tokens": 0,
+      "total_tokens": 2901,
+      "cost_usd": "0.001882",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 2873,
+        "completion_tokens": 22,
+        "total_tokens": 2901,
+        "prompt_tokens_details": {
+          "text_tokens": 2873,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2688
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 6,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 18820000
+      }
+    },
+    {
+      "label": "v01/coding/event-sourced-inventory/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 3058,
+      "output_tokens": 2602,
+      "cached_tokens": 2816,
+      "reasoning_tokens": 2586,
+      "cache_write_tokens": 0,
+      "total_tokens": 5660,
+      "cost_usd": "0.017504",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 3058,
+        "completion_tokens": 16,
+        "total_tokens": 5660,
+        "prompt_tokens_details": {
+          "text_tokens": 3058,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2816
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 2586,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 175040000
+      }
+    },
+    {
+      "label": "v01/coding/event-sourced-inventory/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 5668,
+      "output_tokens": 1808,
+      "cached_tokens": 2944,
+      "reasoning_tokens": 1796,
+      "cache_write_tokens": 0,
+      "total_tokens": 7476,
+      "cost_usd": "0.017768",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 5668,
+        "completion_tokens": 12,
+        "total_tokens": 7476,
+        "prompt_tokens_details": {
+          "text_tokens": 5668,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2944
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1796,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 177680000
+      }
+    },
+    {
+      "label": "v01/coding/event-sourced-inventory/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 7795,
+      "output_tokens": 1227,
+      "cached_tokens": 2048,
+      "reasoning_tokens": 345,
+      "cache_write_tokens": 0,
+      "total_tokens": 9022,
+      "cost_usd": "0.01988",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 7795,
+        "completion_tokens": 882,
+        "total_tokens": 9022,
+        "prompt_tokens_details": {
+          "text_tokens": 7795,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 2048
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 345,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 198800000
+      }
+    },
+    {
+      "label": "v01/coding/event-sourced-inventory/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 9035,
+      "output_tokens": 230,
+      "cached_tokens": 7680,
+      "reasoning_tokens": 223,
+      "cache_write_tokens": 0,
+      "total_tokens": 9265,
+      "cost_usd": "0.00793",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 9035,
+        "completion_tokens": 7,
+        "total_tokens": 9265,
+        "prompt_tokens_details": {
+          "text_tokens": 9035,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 7680
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 223,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 79300000
+      }
+    },
+    {
+      "label": "v01/coding/event-sourced-inventory/B_ownership/round1/B_ownership",
+      "model": "xai/grok-4.7",
+      "input_tokens": 9328,
+      "output_tokens": 1678,
+      "cached_tokens": 8960,
+      "reasoning_tokens": 1627,
+      "cache_write_tokens": 0,
+      "total_tokens": 11006,
+      "cost_usd": "0.015284",
+      "estimated_usage": false,
+      "suite": "v01",
+      "phase": "coding",
+      "provider_usage": {
+        "prompt_tokens": 9328,
+        "completion_tokens": 51,
+        "total_tokens": 11006,
+        "prompt_tokens_details": {
+          "text_tokens": 9328,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 8960
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1627,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 152840000
+      }
+    }
+  ],
+  "total": {
+    "turns": 10,
+    "input_tokens": 47336,
+    "output_tokens": 7707,
+    "cached_tokens": 33024,
+    "reasoning_tokens": 6642,
+    "total_tokens": 55043,
+    "cost_usd": 0.091378,
+    "uncertain_usage": false
+  }
+}

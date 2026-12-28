@@ -1,0 +1,145 @@
+diff --git a/billing/invoice.py b/billing/invoice.py
+--- a/billing/invoice.py
++++ b/billing/invoice.py
+@@ -1,16 +1,80 @@
++"""Invoice totals with stacked line, order, and coupon discounts.
++
++Money is stored as integer cents. Percentage discounts are rounded half up
++to the nearest cent before they are subtracted. Order and coupon discounts
++are computed on the invoice total, then allocated back to lines.
++"""
++
++from billing.discounts import allocate
++from billing.models import Item, check_int, percent
++
++
+ class Invoice:
++    """Priced lines after line, order-level, and coupon discounts.
++
++    Assumptions:
++    - ``items`` is an iterable of ``Item`` values with unique SKUs, in the
++      order used to break allocation ties.
++    - ``order_discount`` is an integer percent in ``[0, 100]``.
++    - ``coupon`` is a nonnegative integer number of cents and is capped at
++      the amount remaining after percentage discounts.
++    - A zero subtotal (or zero remaining total) allocates a zero discount.
++    """
++
+     def __init__(self, items, order_discount=0, coupon=0):
+-        items = list(items)
++        order_discount = check_int(order_discount, 0, 100)
++        coupon = check_int(coupon, 0)
++        items = self._validated_items(items)
++
+         self.items = {item.sku: item for item in items}
+-        self.net = {}
++        subtotals = [self._line_subtotal(item) for item in items]
++
++        # Order discount is one half-up amount on the sum, then split.
++        order_base = sum(subtotals)
++        order_off = percent(order_base, order_discount) if order_base else 0
++        after_order = [
++            subtotal - share
++            for subtotal, share in zip(subtotals, allocate(order_off, subtotals))
++        ]
++
++        # Coupon cannot reduce any line, or the invoice, below zero.
++        remaining = sum(after_order)
++        coupon_applied = min(coupon, remaining)
++        nets = [
++            amount - share
++            for amount, share in zip(after_order, allocate(coupon_applied, after_order))
++        ]
++        self.net = {item.sku: net for item, net in zip(items, nets)}
++
++    @staticmethod
++    def _validated_items(items):
++        if items is None:
++            raise ValueError("Invalid items")
++        try:
++            items = list(items)
++        except TypeError as exc:
++            raise ValueError("Invalid items") from exc
++
++        seen = set()
+         for item in items:
+-            gross = item.unit_price * item.quantity
+-            discount = min(100, item.discount_percent + order_discount)
+-            self.net[item.sku] = round(gross * (100 - discount) / 100)
+-        if self.net:
+-            first = next(iter(self.net))
+-            self.net[first] = max(0, self.net[first] - coupon)
++            if not isinstance(item, Item):
++                raise ValueError("Invalid item")
++            try:
++                if item.sku in seen:
++                    raise ValueError("Duplicate SKU")
++                seen.add(item.sku)
++            except TypeError as exc:
++                raise ValueError("Invalid SKU") from exc
++        return items
++
++    @staticmethod
++    def _line_subtotal(item):
++        """Gross cents minus a half-up line-percentage discount."""
++        gross = item.unit_price * item.quantity
++        # ``percent`` rounds half up for nonnegative cents.
++        return gross - percent(gross, item.discount_percent)
+ 
+     @property
+     def total(self):
++        """Sum of final per-line net amounts, in cents."""
+         return sum(self.net.values())
+diff --git a/billing/refunds.py b/billing/refunds.py
+--- a/billing/refunds.py
++++ b/billing/refunds.py
+@@ -1,9 +1,47 @@
++"""Partial unit refunds against an invoice's final line nets.
++
++For a line with net ``N`` cents and quantity ``Q``, the cumulative refund
++after ``k`` units is ``floor(N * k / Q)``. Each call returns only the newly
++refunded cents, so successive partial refunds sum to ``N`` without rounding
++drift. Failed calls do not change refunded quantities.
++"""
++
++from billing.invoice import Invoice
++from billing.models import check_int
++
++
+ class RefundBook:
++    """Tracks remaining units and issues sequential partial refunds."""
++
+     def __init__(self, invoice):
++        if not isinstance(invoice, Invoice):
++            raise ValueError("Invalid invoice")
+         self.invoice = invoice
++        # Units already refunded per SKU. Starts at zero; never mutated on error.
+         self.refunded = {sku: 0 for sku in invoice.items}
+ 
+     def refund(self, sku, quantity):
++        """Refund ``quantity`` units of ``sku`` and return the cents owed.
++
++        Unknown SKUs, nonpositive quantities, and quantities above the units
++        still available raise ``ValueError`` and leave this book unchanged.
++        """
++        try:
++            known = sku in self.invoice.items
++        except TypeError as exc:
++            raise ValueError("Unknown SKU") from exc
++        if not known:
++            raise ValueError("Unknown SKU")
++        quantity = check_int(quantity, 1)
++
+         item = self.invoice.items[sku]
+-        self.refunded[sku] += quantity
+-        return round(self.invoice.net[sku] / item.quantity) * quantity
++        already = self.refunded[sku]
++        if already + quantity > item.quantity:
++            raise ValueError("Refund exceeds remaining units")
++
++        net = self.invoice.net[sku]
++        # Cumulative floor split; the call returns only the increment.
++        before = (net * already) // item.quantity
++        after = (net * (already + quantity)) // item.quantity
++        self.refunded[sku] = already + quantity
++        return after - before

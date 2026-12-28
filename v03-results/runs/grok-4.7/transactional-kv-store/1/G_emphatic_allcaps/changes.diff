@@ -1,0 +1,147 @@
+diff --git a/txstore/__init__.py b/txstore/__init__.py
+--- a/txstore/__init__.py
++++ b/txstore/__init__.py
+@@ -0,0 +1,5 @@
++from .errors import ConflictError
++from .store import Store
++from .transaction import Transaction
++
++__all__ = ["ConflictError", "Store", "Transaction"]
+diff --git a/txstore/store.py b/txstore/store.py
+--- a/txstore/store.py
++++ b/txstore/store.py
+@@ -10,7 +10,8 @@
+ 
+     def begin(self):
+         with self.lock:
+-            return Transaction(self)
++            snapshot = dict(self.state.data)
++            return Transaction(self, snapshot, self.state.version)
+ 
+     @contextmanager
+     def transaction(self):
+diff --git a/txstore/transaction.py b/txstore/transaction.py
+--- a/txstore/transaction.py
++++ b/txstore/transaction.py
+@@ -1,36 +1,107 @@
+ from .errors import ConflictError
+ 
+-DELETED = object()
++_DELETED = object()
++
++
++def _check_key(key):
++    if not isinstance(key, str):
++        raise TypeError("keys must be strings")
++
+ 
+ class Transaction:
+-    def __init__(self, store):
++    def __init__(self, store, snapshot, snapshot_version):
+         self.store = store
++        self.snapshot = snapshot
++        self.snapshot_version = snapshot_version
+         self.writes = {}
++        self.reads = set()
++        self.scans = []
+         self.status = "active"
+ 
++    def _ensure_active(self):
++        if self.status != "active":
++            raise RuntimeError("transaction is finished")
++
+     def get(self, key, default=None):
++        self._ensure_active()
++        _check_key(key)
++        self.reads.add(key)
+         if key in self.writes:
+             value = self.writes[key]
+-            return default if value is DELETED else value
+-        return self.store.state.data.get(key, default)
++            return default if value is _DELETED else value
++        return self.snapshot.get(key, default)
+ 
+     def set(self, key, value):
++        self._ensure_active()
++        _check_key(key)
+         self.writes[key] = value
+ 
+     def delete(self, key):
+-        self.writes[key] = DELETED
++        self._ensure_active()
++        _check_key(key)
++        self.writes[key] = _DELETED
+ 
+     def scan(self, prefix=""):
+-        return sorted((k,v) for k,v in self.store.state.data.items() if k.startswith(prefix))
++        self._ensure_active()
++        if not isinstance(prefix, str):
++            raise TypeError("prefix must be a string")
++        self.scans.append(prefix)
++        visible = {
++            key: value
++            for key, value in self.snapshot.items()
++            if key.startswith(prefix)
++        }
++        for key, value in self.writes.items():
++            if not key.startswith(prefix):
++                continue
++            if value is _DELETED:
++                visible.pop(key, None)
++            else:
++                visible[key] = value
++        return sorted(visible.items())
+ 
+     def commit(self):
+-        for key, value in self.writes.items():
+-            if value is DELETED:
+-                self.store.state.data.pop(key,None)
+-            else:
+-                self.store.state.data[key] = value
+-        self.status = "committed"
+-        return True
++        with self.store.lock:
++            if self.status != "active":
++                raise RuntimeError("transaction is finished")
++            if self._has_conflict():
++                self.status = "aborted"
++                raise ConflictError("transaction conflict")
++            if self.writes:
++                state = self.store.state
++                state.version += 1
++                version = state.version
++                for key, value in self.writes.items():
++                    state.versions[key] = version
++                    if value is _DELETED:
++                        state.data.pop(key, None)
++                    else:
++                        state.data[key] = value
++            self.status = "committed"
++            return True
++
++    def _has_conflict(self):
++        versions = self.store.state.versions
++        snapshot_version = self.snapshot_version
++        for key in self.reads:
++            if versions.get(key, 0) > snapshot_version:
++                return True
++        for key in self.writes:
++            if versions.get(key, 0) > snapshot_version:
++                return True
++        if not self.scans:
++            return False
++        for key, version in versions.items():
++            if version <= snapshot_version:
++                continue
++            if any(key.startswith(prefix) for prefix in self.scans):
++                return True
++        return False
+ 
+     def rollback(self):
+-        self.status = "rolled_back"
++        with self.store.lock:
++            if self.status == "active":
++                self.status = "rolled_back"
++            elif self.status == "committed":
++                raise RuntimeError("transaction is finished")
++            # already rolled back or aborted by a failed commit

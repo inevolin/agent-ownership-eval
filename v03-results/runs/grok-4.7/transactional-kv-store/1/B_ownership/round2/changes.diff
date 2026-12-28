@@ -1,0 +1,52 @@
+diff --git a/txstore/transaction.py b/txstore/transaction.py
+--- a/txstore/transaction.py
++++ b/txstore/transaction.py
+@@ -23,6 +23,10 @@
+         self.writes = {}
+         self.reads = set()
+         self.scan_prefixes = []
++        # Insertion-ordered map of savepoint name -> copy of local writes.
++        # Replacing a name updates that snapshot in place and keeps its position,
++        # so rollback_to still discards only savepoints created after it.
++        self.savepoints = {}
+         self.status = "active"
+ 
+     def _ensure_active(self):
+@@ -70,6 +74,37 @@
+                 for key, value in visible.items()
+                 if key.startswith(prefix)
+             )
++
++    def _check_savepoint_name(self, name):
++        if not isinstance(name, str) or name == "":
++            raise ValueError("savepoint name must be a nonempty string")
++
++    def savepoint(self, name):
++        with self.store.lock:
++            self._ensure_active()
++            self._check_savepoint_name(name)
++            self.savepoints[name] = dict(self.writes)
++
++    def rollback_to(self, name):
++        with self.store.lock:
++            self._ensure_active()
++            self._check_savepoint_name(name)
++            if name not in self.savepoints:
++                raise KeyError(name)
++            # Restore writes only. Reads and scans already performed still
++            # participate in conflict detection, and the snapshot is unchanged.
++            self.writes = dict(self.savepoints[name])
++            names = list(self.savepoints)
++            for later in names[names.index(name) + 1:]:
++                del self.savepoints[later]
++
++    def release(self, name):
++        with self.store.lock:
++            self._ensure_active()
++            self._check_savepoint_name(name)
++            if name not in self.savepoints:
++                raise KeyError(name)
++            del self.savepoints[name]
+ 
+     def _conflicts(self):
+         versions = self.store.state.versions

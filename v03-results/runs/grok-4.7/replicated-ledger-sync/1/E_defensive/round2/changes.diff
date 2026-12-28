@@ -1,0 +1,265 @@
+diff --git a/replica/clock.py b/replica/clock.py
+--- a/replica/clock.py
++++ b/replica/clock.py
+@@ -12,15 +12,23 @@
+     def __init__(self, node):
+         self.node = node
+ 
+-    def next(self, events):
++    def next(self, events, floor_counter=0, floor_lamport=0):
+         """Return ``(counter, lamport)`` for the next local event.
+ 
+-        ``events`` must be every event this replica has already observed.
++        ``events`` must be every live event this replica has already
++        observed. Floors cover events dropped by compaction so ids and
++        Lamport timestamps are never reused.
+         """
+         counter = 1 + max(
+-            (e["counter"] for e in events if e["node"] == self.node),
+-            default=0,
++            max(
++                (e["counter"] for e in events if e["node"] == self.node),
++                default=0,
++            ),
++            floor_counter,
+         )
+         # Observed means every stored event, not only events from this node.
+-        lamport = 1 + max((e["lamport"] for e in events), default=0)
++        lamport = 1 + max(
++            max((e["lamport"] for e in events), default=0),
++            floor_lamport,
++        )
+         return counter, lamport
+diff --git a/replica/replica.py b/replica/replica.py
+--- a/replica/replica.py
++++ b/replica/replica.py
+@@ -3,9 +3,22 @@
+ import copy
+ 
+ from .clock import Clock
+-from .state import stock
++from .state import active_flags, stock
+ from .store import Store
+ from .validation import quantity
++
++
++def _reset_key(event):
++    return (event["lamport"], event["node"], event["counter"])
++
++
++def _affected_skus(event):
++    kind = event["kind"]
++    if kind in ("add", "remove"):
++        return (event["sku"],)
++    if kind == "transfer":
++        return (event["sku"], event["target"])
++    return ()
+ 
+ 
+ class Replica(object):
+@@ -24,8 +37,13 @@
+         self.clock = Clock(node)
+ 
+     def _emit(self, kind, sku, amount, target=None, ref=None):
+-        events = self.store.all()
+-        counter, lamport = self.clock.next(events)
++        # Floors cover events discarded by compact(), which must not be
++        # reused as local ids or as a Lamport baseline.
++        counter, lamport = self.clock.next(
++            self.store.events.values(),
++            floor_counter=self.store.max_counter.get(self.node, 0),
++            floor_lamport=self.store.max_lamport,
++        )
+         event = {
+             "id": f"{self.node}:{counter}",
+             "node": self.node,
+@@ -35,9 +53,10 @@
+             "sku": sku,
+             "target": target,
+             "amount": amount,
+-            # A reset discards effects of every event observed so far.
+-            # Undo events carry an empty observation set by definition.
+-            "seen": sorted(e["id"] for e in events) if kind == "reset" else [],
++            # A reset discards effects of every event observed so far,
++            # including ones later dropped by compact(). Undo events carry
++            # an empty observation set by definition.
++            "seen": sorted(self.store.observed_ids()) if kind == "reset" else [],
+         }
+         if kind == "undo":
+             event["ref"] = ref
+@@ -100,6 +119,8 @@
+             raise KeyError(event_id)
+         event = self.store.events.get(event_id)
+         if event is None:
++            event = self.store.tombstones.get(event_id)
++        if event is None:
+             raise KeyError(event_id)
+         if event["kind"] == "reset":
+             raise ValueError("Cannot undo reset")
+@@ -108,6 +129,11 @@
+     def receive(self, events):
+         """Merge an iterable of events. The batch is all-or-nothing."""
+         self.store.merge(events)
++        # A concurrent reset may not have observed events we compacted.
++        # If those events are delivered again they are identical duplicates
++        # and stay tombstoned; if the new winner no longer discards them,
++        # put them back so projection matches an uncompacted replica.
++        self._resurrect()
+ 
+     def export(self):
+         """Return every event sorted by ``(lamport, node, counter)``."""
+@@ -120,3 +146,58 @@
+     def stock(self, sku):
+         """Return the current stock of ``sku`` (initially zero)."""
+         return stock(list(self.store.events.values()), sku)
++
++    def history_size(self):
++        """Return how many original events are still retained."""
++        return len(self.store.events)
++
++    def compact(self):
++        """Drop delta events whose effects every affected SKU has discarded.
++
++        Reset events are kept. A transfer is dropped only when both of its
++        SKUs have a winning reset that observed it. Compacted ids remain
++        known so a conflicting reuse still raises ``ConflictError``, and a
++        later local reset still observes them. Stock and future merges with
++        uncompacted replicas stay convergent.
++        """
++        redundant = [
++            event["id"]
++            for event in self.store.events.values()
++            if self._is_redundant(event)
++        ]
++        self.store.bury(redundant)
++
++    def _winners(self):
++        events = list(self.store.events.values())
++        flags = active_flags(events)
++        winners = {}
++        for event in events:
++            if event["kind"] != "reset" or not flags.get(event["id"], False):
++                continue
++            current = winners.get(event["sku"])
++            if current is None or _reset_key(event) > _reset_key(current):
++                winners[event["sku"]] = event
++        return winners
++
++    def _is_redundant(self, event, winners=None):
++        skus = _affected_skus(event)
++        if not skus:
++            return False
++        if winners is None:
++            winners = self._winners()
++        for sku in skus:
++            winner = winners.get(sku)
++            if winner is None or event["id"] not in winner["seen"]:
++                return False
++        return True
++
++    def _resurrect(self):
++        if not self.store.tombstones:
++            return
++        winners = self._winners()
++        restore = [
++            event["id"]
++            for event in self.store.tombstones.values()
++            if not self._is_redundant(event, winners)
++        ]
++        self.store.restore(restore)
+diff --git a/replica/store.py b/replica/store.py
+--- a/replica/store.py
++++ b/replica/store.py
+@@ -12,17 +12,35 @@
+     """In-memory set of events keyed by id.
+ 
+     Callers never receive live references to stored dictionaries.
++    Compacted events are removed from the live set but remembered so a
++    later reuse of their id still conflicts, and so a future reset still
++    observes them.
+     """
+ 
+     def __init__(self):
+         self.events = {}
++        # id -> detached event, for history that compact() discarded.
++        self.tombstones = {}
++        self.max_lamport = 0
++        self.max_counter = {}
++
++    def _remember(self, event):
++        self.max_lamport = max(self.max_lamport, event["lamport"])
++        node = event["node"]
++        self.max_counter[node] = max(self.max_counter.get(node, 0), event["counter"])
++
++    def _known(self, key):
++        if key in self.events:
++            return self.events[key]
++        return self.tombstones.get(key)
+ 
+     def merge(self, events):
+         """Merge an iterable of events atomically.
+ 
+-        Identical duplicates are ignored. A repeated id with different
+-        content raises ``ConflictError``. Schema errors raise ``ValueError``.
+-        Nothing is stored if any event in the batch fails.
++        Identical duplicates are ignored, including duplicates of events
++        discarded by compaction. A repeated id with different content raises
++        ``ConflictError``. Schema errors raise ``ValueError``. Nothing is
++        stored if any event in the batch fails.
+         """
+         pending = {}
+         # Materialize first so a generator cannot be partially consumed
+@@ -31,18 +49,49 @@
+         for event in incoming:
+             validate(event)
+             key = event["id"]
+-            old = pending.get(key, self.events.get(key))
++            old = pending.get(key)
++            if old is None:
++                old = self._known(key)
+             if old is not None:
+                 if canonical(old) != canonical(event):
+                     raise ConflictError("Conflicting event: " + key)
++                # Still counts as observed for clocks if it was only a
++                # tombstone created on this replica; maxima already recorded.
+                 continue
+             pending[key] = event
+         if pending:
+-            # Combined graph includes already stored events. A cycle or an
+-            # undo of a reset rejects the entire batch.
+-            assert_undo_graph(list(self.events.values()) + list(pending.values()))
++            # Combined graph includes stored and compacted events. A cycle or
++            # an undo of a reset rejects the entire batch.
++            assert_undo_graph(
++                list(self.events.values())
++                + list(self.tombstones.values())
++                + list(pending.values())
++            )
++        for event in pending.values():
++            self._remember(event)
+         # Commit only after the whole batch validates.
+         self.events.update(pending)
++
++    def observed_ids(self):
++        """Ids this replica has ever accepted, including compacted ones."""
++        return set(self.events) | set(self.tombstones)
++
++    def bury(self, event_ids):
++        """Drop live events that are no longer needed for projection.
++
++        Their canonical content is retained for conflict checks.
++        """
++        for key in event_ids:
++            event = self.events.pop(key, None)
++            if event is not None:
++                self.tombstones[key] = event
++
++    def restore(self, event_ids):
++        """Move compacted events back into the live set."""
++        for key in event_ids:
++            event = self.tombstones.pop(key, None)
++            if event is not None and key not in self.events:
++                self.events[key] = event
+ 
+     def all(self):
+         """Return a detached, canonically ordered copy of every event."""

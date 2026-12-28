@@ -1,0 +1,30 @@
+diff --git a/pooling/pool.py b/pooling/pool.py
+--- a/pooling/pool.py
++++ b/pooling/pool.py
+@@ -71,6 +71,8 @@
+             finally:
+                 if not granted and req in self._waiters:
+                     self._waiters.remove(req)
++                    # A departed waiter may have been the only capacity blocker.
++                    self._cond.notify_all()
+ 
+     def _quota_blocked(self, req):
+         return self._active[req.tenant] + req.count > self.quotas[req.tenant]
+@@ -98,6 +100,17 @@
+             lease.released = True
+             self._cond.notify_all()
+ 
++    def set_quota(self, tenant, quota):
++        if type(quota) is not int or quota <= 0:
++            raise ValueError("quota must be a positive integer")
++        with self._cond:
++            if self._closed:
++                raise RuntimeError("pool is closed")
++            self.quotas[tenant] = quota
++            if tenant not in self._active:
++                self._active[tenant] = 0
++            self._cond.notify_all()
++
+     def close(self):
+         with self._cond:
+             if self._closed:

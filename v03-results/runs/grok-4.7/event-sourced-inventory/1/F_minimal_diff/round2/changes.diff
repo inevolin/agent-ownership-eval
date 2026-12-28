@@ -1,0 +1,239 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -1,3 +1,6 @@
++from .models import replay_stock
++
++
+ class Inventory:
+     def __init__(self, store):
+         self.store = store
+@@ -11,3 +14,14 @@
+         if state is None:
+             return 0
+         return sum(1 for seq in state["pending"] if int(seq) > state["applied"])
++
++    def stock_at(self, stream, seq):
++        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
++            raise ValueError("Invalid sequence")
++        state = self.store.streams.get(stream)
++        applied = 0 if state is None else state["applied"]
++        if seq > applied:
++            raise ValueError("Sequence beyond applied version")
++        if seq == 0 or state is None:
++            return 0
++        return replay_stock(state["history"], seq)
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -1,4 +1,6 @@
+ from dataclasses import dataclass
++from typing import Optional
++
+ 
+ @dataclass(frozen=True)
+ class Event:
+@@ -6,24 +8,66 @@
+     seq: int
+     kind: str
+     amount: int
++    target: Optional[int] = None
+ 
+     def __post_init__(self):
+         if not isinstance(self.stream, str) or not self.stream:
+             raise ValueError("Invalid stream")
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+             raise ValueError("Invalid sequence")
+-        if self.kind not in ("add", "remove", "reset"):
++        if self.kind not in ("add", "remove", "reset", "correct"):
+             raise ValueError("Invalid event kind")
++        if self.kind == "correct":
++            if (
++                self.target is None
++                or isinstance(self.target, bool)
++                or not isinstance(self.target, int)
++                or self.target < 1
++                or self.target >= self.seq
++            ):
++                raise ValueError("Invalid correction target")
++            if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < 0:
++                raise ValueError("Invalid amount")
++            return
++        if self.target is not None:
++            raise ValueError("Invalid correction target")
+         minimum = 0 if self.kind == "reset" else 1
+         if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
+             raise ValueError("Invalid amount")
++
+ 
+ def apply(stock, event):
+     if event.kind == "add":
+         return stock + event.amount
+     if event.kind == "remove":
+         return max(0, stock - event.amount)
+-    return stock_reset(event)
++    if event.kind == "reset":
++        return event.amount
++    raise ValueError("Invalid event kind")
++
+ 
+ def stock_reset(event):
+     return event.amount
++
++
++def replay_stock(history, upto):
++    effective = [
++        {"kind": history[i]["kind"], "amount": history[i]["amount"], "target": history[i].get("target")}
++        for i in range(upto)
++    ]
++    for i in range(upto):
++        event = effective[i]
++        if event["kind"] != "correct":
++            continue
++        effective[event["target"] - 1]["amount"] = event["amount"]
++    stock = 0
++    for event in effective:
++        if event["kind"] == "correct":
++            continue
++        if event["kind"] == "add":
++            stock += event["amount"]
++        elif event["kind"] == "remove":
++            stock = max(0, stock - event["amount"])
++        else:
++            stock = event["amount"]
++    return stock
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -2,15 +2,24 @@
+ import hashlib
+ import json
+ 
+-from .models import Event, apply
++from .models import Event, replay_stock
+ 
+ 
+ def _fingerprint(event):
+     payload = json.dumps(
+-        [event.stream, event.seq, event.kind, event.amount],
++        [event.stream, event.seq, event.kind, event.amount, event.target],
+         separators=(",", ":"),
+     )
+     return hashlib.sha256(payload.encode()).hexdigest()
++
++
++def _record(event):
++    return {
++        "kind": event.kind,
++        "amount": event.amount,
++        "target": event.target,
++        "fp": _fingerprint(event),
++    }
+ 
+ 
+ class EventStore:
+@@ -18,7 +27,7 @@
+         self.streams = {}
+ 
+     def _blank(self):
+-        return {"stock": 0, "applied": 0, "pending": {}, "compacted": {}}
++        return {"stock": 0, "applied": 0, "pending": {}, "history": [], "compacted": {}}
+ 
+     def append(self, events):
+         planned = {}
+@@ -34,47 +43,73 @@
+                 raise ValueError("Conflicting event")
+             bucket[event.seq] = event
+ 
++        prepared = {}
+         for stream, seqs in planned.items():
+-            state = self.streams.setdefault(stream, self._blank())
+-            for seq, event in seqs.items():
+-                key = str(seq)
+-                if key in state["pending"] or key in state["compacted"]:
+-                    continue
+-                state["pending"][key] = {
+-                    "kind": event.kind,
+-                    "amount": event.amount,
+-                    "fp": _fingerprint(event),
+-                }
+-            self._apply_contiguous(state, stream)
++            state = self.streams.get(stream, self._blank())
++            prepared[stream] = self._integrate(state, seqs)
++
++        for stream, state in prepared.items():
++            self.streams[stream] = state
+ 
+     def _conflicts(self, state, event):
+         key = str(event.seq)
++        fp = _fingerprint(event)
+         if key in state["pending"]:
+-            return state["pending"][key]["fp"] != _fingerprint(event)
++            return state["pending"][key]["fp"] != fp
++        if event.seq <= state["applied"]:
++            return state["history"][event.seq - 1]["fp"] != fp
+         if key in state["compacted"]:
+-            return state["compacted"][key] != _fingerprint(event)
++            return state["compacted"][key] != fp
+         return False
+ 
+-    def _apply_contiguous(self, state, stream):
+-        applied = state["applied"]
++    def _integrate(self, state, seqs):
++        pending = copy.deepcopy(state["pending"])
++        history = copy.deepcopy(state["history"])
++        compacted = copy.deepcopy(state["compacted"])
++        for seq, event in seqs.items():
++            key = str(seq)
++            if key in pending or seq <= len(history) or key in compacted:
++                continue
++            pending[key] = _record(event)
++        applied = len(history)
+         while True:
+             key = str(applied + 1)
+-            record = state["pending"].get(key)
++            record = pending.get(key)
+             if record is None:
+                 break
+-            event = Event(stream, applied + 1, record["kind"], record["amount"])
+-            state["stock"] = apply(state["stock"], event)
++            if record["kind"] == "correct":
++                self._validate_correction(history, record)
++            history.append(record)
++            del pending[key]
+             applied += 1
+-        state["applied"] = applied
++        return {
++            "stock": replay_stock(history, applied),
++            "applied": applied,
++            "pending": pending,
++            "history": history,
++            "compacted": compacted,
++        }
++
++    def _validate_correction(self, history, record):
++        target = record["target"]
++        if target > len(history):
++            raise ValueError("Invalid correction target")
++        target_event = history[target - 1]
++        if target_event["kind"] == "correct":
++            raise ValueError("Cannot correct a correction")
++        minimum = 0 if target_event["kind"] == "reset" else 1
++        if record["amount"] < minimum:
++            raise ValueError("Invalid amount")
+ 
+     def compact(self, stream):
+         state = self.streams.get(stream)
+         if state is None:
+             return
+-        applied = state["applied"]
++        compacted = state["compacted"]
++        for index, record in enumerate(state["history"]):
++            compacted[str(index + 1)] = record["fp"]
+         pending = state["pending"]
+-        compacted = state["compacted"]
+-        for key in [key for key in pending if int(key) <= applied]:
++        for key in [key for key in pending if int(key) <= state["applied"]]:
+             compacted[key] = pending[key]["fp"]
+             del pending[key]
+ 

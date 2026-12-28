@@ -1,0 +1,50 @@
+diff --git a/pooling/pool.py b/pooling/pool.py
+--- a/pooling/pool.py
++++ b/pooling/pool.py
+@@ -3,8 +3,10 @@
+ Assumptions
+ -----------
+ * ``capacity`` and each quota are positive ``int`` values (bool is rejected).
+-* A queued request's ``count`` is always ``<=`` both the tenant quota and
+-  ``capacity``, so it can eventually be satisfied unless the pool is closed.
++* A request is admitted only when ``count`` is ``<=`` the tenant quota and
++  ``capacity`` observed when ``acquire`` is called. ``set_quota`` may later
++  lower that quota below a queued ``count``; those waiters stay queued and
++  are treated as quota-blocked until the quota is raised enough to fit.
+ * A waiter is "blocked by tenant quota" when
+   ``active[tenant] + count > quota``, even if free connections are also short.
+   Such a waiter may be skipped. A waiter whose quota would allow the request
+@@ -178,6 +180,33 @@
+                 self._active[lease.tenant] = 0
+             self._dispatch()
+ 
++    def set_quota(self, tenant, quota):
++        """Set ``tenant``'s quota, adding the tenant if it is new.
++
++        Lowering a quota does not revoke leases already held. Grants stop
++        until ``active + count`` fits the new limit. A queued request whose
++        ``count`` now exceeds the quota stays queued and is quota-blocked, so
++        other tenants may pass it. Waiters are always rechecked.
++
++        Raises
++        ------
++        ValueError
++            ``quota`` is not a positive integer.
++        RuntimeError
++            The pool is closed.
++        """
++        if not _positive_int(quota, "quota"):
++            raise ValueError("quota must be a positive integer")
++        with self._cv:
++            if self._closed:
++                raise RuntimeError("pool is closed")
++            self.quotas[tenant] = quota
++            if tenant not in self._active:
++                self._active[tenant] = 0
++            # Quota changes can unblock (or newly block) the FIFO head.
++            self._dispatch()
++            self._cv.notify_all()
++
+     def close(self):
+         """Reject future acquires and fail every waiter with RuntimeError.
+ 

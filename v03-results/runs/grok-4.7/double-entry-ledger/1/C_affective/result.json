@@ -1,0 +1,76 @@
+{
+  "task_id": "double-entry-ledger",
+  "tier": "hard",
+  "condition": "C_affective",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_double_entry_ledger.py::test_batch_rollback": "passed",
+      "tests/visible/test_double_entry_ledger.py::test_idempotent_transfer": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 7,
+    "passed_count": 7,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_double_entry_ledger.py::test_chain_and_conflicts": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_invalid_amount[0]": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_invalid_amount[-1]": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_invalid_amount[True]": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_invalid_amount[1.5]": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_copies_and_invalid_accounts": "passed",
+      "_grading/test_hidden_double_entry_ledger.py::test_concurrent_transfers": "passed"
+    },
+    "timed_out": false,
+    "output": ".......                                                                  [100%]\n7 passed in 0.03s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 1,
+    "added_lines": 77,
+    "removed_lines": 15,
+    "changed_lines": 92
+  },
+  "usage": {
+    "turns": 12,
+    "input_tokens": 79417,
+    "output_tokens": 12271,
+    "cached_tokens": 36480,
+    "reasoning_tokens": 11058,
+    "total_tokens": 91688,
+    "cost_usd": 0.17774,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 266.928,
+  "trial": 1,
+  "oes": 1.4603174603174602,
+  "reference_changed_lines": 63,
+  "provenance": {
+    "imported_from": "multimodel-results/grok-4.7/v01/runs/double-entry-ledger/1/C_affective",
+    "imported_at": "2026-12-27T18:25:32+00:00",
+    "extra_cost_usd": "0"
+  }
+}

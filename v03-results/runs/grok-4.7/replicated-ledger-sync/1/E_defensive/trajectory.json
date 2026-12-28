@@ -1,0 +1,458 @@
+[
+  {
+    "turn": 1,
+    "assistant": "I'll start by inspecting the replica package and running the visible tests before changing anything.",
+    "tools": [
+      {
+        "name": "list_files",
+        "arguments": {},
+        "ok": true,
+        "output": ".gitignore\nREADME.md\nreplica/__init__.py\nreplica/clock.py\nreplica/effects.py\nreplica/errors.py\nreplica/ordering.py\nreplica/replica.py\nreplica/state.py\nreplica/store.py\nreplica/validation.py\ntests/visible/test_replicated_ledger_sync.py\ntests/visible/test_undo.py",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 2,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "replica/replica.py"
+        },
+        "ok": true,
+        "output": "import copy\nfrom .store import Store\nfrom .clock import Clock\nfrom .state import stock\nfrom .validation import quantity\n\nclass Replica(object):\n    def __init__(self, node):\n        self.node = node\n        self.store = Store()\n        self.clock = Clock(node)\n\n    def _emit(self, kind, sku, amount, target=None):\n        events = self.store.all()\n        counter, lamport = self.clock.next(events)\n        event = {\n            \"id\": f\"{self.node}:{counter}\", \"node\": self.node, \"counter\": counter,\n            \"lamport\": lamport, \"kind\": kind, \"sku\": sku, \"target\": target,\n            \"amount\": amount,\n            \"seen\": sorted(e[\"id\"] for e in events) if kind == \"reset\" else [],\n        }\n        self.store.merge([event])\n        return event\n\n    def add(self, sku, amount):\n        quantity(amount)\n        return self._emit(\"add\", sku, amount)\n\n    def remove(self, sku, amount):\n        quantity(amount)\n        if self.stock(sku) < amount:\n            raise ValueError(\"Insufficient stock\")\n        return self._emit(\"remove\", sku, amount)\n\n    def transfer(self, source, target, amount):\n        quantity(amount)\n        if source == target:\n            raise ValueError(\"Same SKU\")\n        if self.stock(source) < amount:\n            raise ValueError(\"Insufficient stock\")\n        return self._emit(\"transfer\", source, amount, target)\n\n    def reset(self, sku, amount):\n        quantity(amount, zero=True)\n        return self._emit(\"reset\", sku, amount)\n\n    def receive(self, events):\n        self.store.merge(events)\n\n    def export(self):\n        return self.store.all()\n\n    def sync(self, other):\n        self.receive(other.export())\n\n    def stock(self, sku):\n        return stock(list(self.store.events.values()), sku)\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 3,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "replica/store.py"
+        },
+        "ok": true,
+        "output": "import copy\nfrom .errors import ConflictError\nfrom .validation import validate, canonical\nfrom .ordering import order\n\nclass Store:\n    def __init__(self):\n        self.events = {}\n\n    def merge(self, events):\n        pending = {}\n        for original in events:\n            event = copy.deepcopy(original)\n            validate(event)\n            key = event[\"id\"]\n            old = pending.get(key, self.events.get(key))\n            if old is not None:\n                if canonical(old) != canonical(event):\n                    raise ConflictError(\"Conflicting event: \" + key)\n                continue\n            self.events[key] = event\n        self.events.update(pending)\n\n    def all(self):\n        return copy.deepcopy(sorted(self.events.values(), key=order))\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 4,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "replica/state.py"
+        },
+        "ok": true,
+        "output": "from .effects import delta\n\ndef stock(events, sku):\n    resets = [e for e in events if e[\"kind\"] == \"reset\" and e[\"sku\"] == sku]\n    winner = resets[-1] if resets else None\n    total = winner[\"amount\"] if winner else 0\n    seen = set(winner[\"seen\"]) if winner else set()\n    for event in events:\n        if event[\"id\"] not in seen or event[\"kind\"] == \"transfer\":\n            total += delta(event, sku)\n    return total\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 5,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "replica/effects.py"
+        },
+        "ok": true,
+        "output": "def delta(event, sku):\n    kind = event[\"kind\"]\n    if kind == \"add\" and event[\"sku\"] == sku:\n        return event[\"amount\"]\n    if kind == \"remove\" and event[\"sku\"] == sku:\n        return -event[\"amount\"]\n    if kind == \"transfer\":\n        if event[\"sku\"] == sku:\n            return -event[\"amount\"]\n        if event[\"target\"] == sku:\n            return event[\"amount\"]\n    return 0\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 6,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "replica/clock.py"
+        },
+        "ok": true,
+        "output": "class Clock:\n    def __init__(self, node):\n        self.node = node\n\n    def next(self, events):\n        counter = 1 + max((e[\"counter\"] for e in events if e[\"node\"] == self.node), default=0)\n        lamport = 1 + max((e[\"lamport\"] for e in events if e[\"node\"] == self.node), default=0)\n        return counter, lamport\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 7,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "replica/validation.py"
+        },
+        "ok": true,
+        "output": "import json\n\ndef quantity(value, zero=False):\n    if isinstance(value, bool) or not isinstance(value, int) or value < (0 if zero else 1):\n        raise ValueError(\"Invalid quantity\")\n\ndef canonical(event):\n    return json.dumps(event, sort_keys=True, separators=(\",\", \":\"))\n\ndef validate(event):\n    if not isinstance(event, dict):\n        raise ValueError(\"Invalid event\")\n    required = {\"id\", \"node\", \"counter\", \"lamport\", \"kind\", \"sku\", \"target\", \"amount\", \"seen\"}\n    if set(event) != required:\n        raise ValueError(\"Invalid event fields\")\n    if not isinstance(event[\"node\"], str) or not event[\"node\"]:\n        raise ValueError(\"Invalid node\")\n    quantity(event[\"counter\"])\n    quantity(event[\"lamport\"])\n    if event[\"id\"] != f'{event[\"node\"]}:{event[\"counter\"]}':\n        raise ValueError(\"Invalid id\")\n    if event[\"kind\"] not in (\"add\", \"remove\", \"transfer\", \"reset\"):\n        raise ValueError(\"Invalid kind\")\n    quantity(event[\"amount\"], zero=event[\"kind\"] == \"reset\")\n    if not isinstance(event[\"sku\"], str):\n        raise ValueError(\"Invalid sku\")\n    if event[\"kind\"] == \"transfer\":\n        if not isinstance(event[\"target\"], str) or event[\"target\"] == event[\"sku\"]:\n            raise ValueError(\"Invalid transfer\")\n    elif event[\"target\"] is not None:\n        raise ValueError(\"Unexpected target\")\n    if not isinstance(event[\"seen\"], list) or any(not isinstance(x, str) for x in event[\"seen\"]):\n        raise ValueError(\"Invalid context\")\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 8,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "replica/ordering.py"
+        },
+        "ok": true,
+        "output": "def order(event):\n    return (event[\"lamport\"], event[\"node\"], event[\"counter\"])\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 9,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "tests/visible/test_replicated_ledger_sync.py"
+        },
+        "ok": true,
+        "output": "from replica.replica import Replica\n\ndef test_reset_transfer():\n a=Replica(\"a\")\n a.add(\"x\",5)\n a.transfer(\"x\",\"y\",2)\n a.reset(\"x\",0)\n assert a.stock(\"x\")==0\n assert a.stock(\"y\")==2\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 10,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "tests/visible/test_undo.py"
+        },
+        "ok": true,
+        "output": "from replica.replica import Replica\n\ndef test_undo_add():\n r = Replica(\"a\")\n e = r.add(\"x\", 3)\n r.undo(e[\"id\"])\n assert r.stock(\"x\") == 0\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 11,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "replica/errors.py"
+        },
+        "ok": true,
+        "output": "class ConflictError(Exception):\n    pass\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 12,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "read_file",
+        "arguments": {
+          "path": "replica/__init__.py"
+        },
+        "ok": true,
+        "output": "",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 13,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "run_tests",
+        "arguments": {},
+        "ok": false,
+        "output": "{\"passed\": false, \"total\": 2, \"passed_count\": 0, \"failed_count\": 2, \"timed_out\": false, \"output\": \"FF                                                                       [100%]\\n=================================== FAILURES ===================================\\n_____________________________ test_reset_transfer ______________________________\\n\\n    def test_reset_transfer():\\n     a=Replica(\\\"a\\\")\\n     a.add(\\\"x\\\",5)\\n     a.transfer(\\\"x\\\",\\\"y\\\",2)\\n     a.reset(\\\"x\\\",0)\\n>    assert a.stock(\\\"x\\\")==0\\nE    AssertionError: assert -2 == 0\\nE     +  where -2 = stock('x')\\nE     +    where stock = <replica.replica.Replica object at 0x7f17e8183a10>.stock\\n\\ntests/visible/test_replicated_ledger_sync.py:8: AssertionError\\n________________________________ test_undo_add _________________________________\\n\\n    def test_undo_add():\\n     r = Replica(\\\"a\\\")\\n     e = r.add(\\\"x\\\", 3)\\n>    r.undo(e[\\\"id\\\"])\\n     ^^^^^^\\nE    AttributeError: 'Replica' object has no attribute 'undo'\\n\\ntests/visible/test_undo.py:6: AttributeError\\n=========================== short test summary info ============================\\nFAILED tests/visible/test_replicated_ledger_sync.py::test_reset_transfer - As...\\nFAILED tests/visible/test_undo.py::test_undo_add - AttributeError: 'Replica' ...\\n2 failed in 0.03s\\n\"}",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 14,
+    "assistant": "The reset path is counting transfer deltas it already observed. I’ll fix that convergence bug first, then add undo.",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "replica/clock.py",
+          "content": "\"\"\"Lamport and per-node counters for locally created events.\"\"\"\n\n\nclass Clock:\n    \"\"\"Assigns unique local ids and Lamport timestamps.\n\n    A local event's Lamport time is one greater than the maximum Lamport\n    timestamp observed by the replica, including events received from peers.\n    Counters are independent per node and start at 1.\n    \"\"\"\n\n    def __init__(self, node):\n        self.node = node\n\n    def next(self, events):\n        \"\"\"Return ``(counter, lamport)`` for the next local event.\n\n        ``events`` must be every event this replica has already observed.\n        \"\"\"\n        counter = 1 + max(\n            (e[\"counter\"] for e in events if e[\"node\"] == self.node),\n            default=0,\n        )\n        # Observed means every stored event, not only events from this node.\n        lamport = 1 + max((e[\"lamport\"] for e in events), default=0)\n        return counter, lamport\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 15,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "replica/state.py",
+          "content": "\"\"\"Stock projection from a set of inventory events.\"\"\"\n\nfrom .effects import delta\n\n\ndef _reset_key(event):\n    # Highest (lamport, node) wins. Counter is only a deterministic tie-break\n    # if a malformed history repeats that pair on one node.\n    return (event[\"lamport\"], event[\"node\"], event[\"counter\"])\n\n\ndef stock(events, sku):\n    \"\"\"Return the converged stock of ``sku``.\n\n    The winning reset for a SKU is the reset of that SKU with the highest\n    ``(lamport, node)`` pair. Stock is that reset's amount, or zero when no\n    reset exists, plus delta effects from events the winning reset did not\n    observe. A transfer is applied independently to each SKU it touches.\n    Negative totals are preserved; concurrent removals are not clamped.\n    \"\"\"\n    resets = [e for e in events if e[\"kind\"] == \"reset\" and e[\"sku\"] == sku]\n    winner = max(resets, key=_reset_key) if resets else None\n    total = winner[\"amount\"] if winner else 0\n    seen = set(winner[\"seen\"]) if winner else set()\n    for event in events:\n        # Observed events, including transfers, do not contribute to this SKU.\n        if event[\"id\"] in seen:\n            continue\n        total += delta(event, sku)\n    return total\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 16,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "replica/store.py",
+          "content": "\"\"\"Event store with atomic, conflict-aware merges.\"\"\"\n\nimport copy\n\nfrom .errors import ConflictError\nfrom .ordering import order\nfrom .validation import canonical, validate\n\n\nclass Store:\n    \"\"\"In-memory set of events keyed by id.\n\n    Callers never receive live references to stored dictionaries.\n    \"\"\"\n\n    def __init__(self):\n        self.events = {}\n\n    def merge(self, events):\n        \"\"\"Merge an iterable of events atomically.\n\n        Identical duplicates are ignored. A repeated id with different\n        content raises ``ConflictError``. Schema errors raise ``ValueError``.\n        Nothing is stored if any event in the batch fails.\n        \"\"\"\n        pending = {}\n        # Materialize first so a generator cannot be partially consumed\n        # after a failure, and so input objects cannot mutate stored state.\n        incoming = [copy.deepcopy(event) for event in events]\n        for event in incoming:\n            validate(event)\n            key = event[\"id\"]\n            old = pending.get(key, self.events.get(key))\n            if old is not None:\n                if canonical(old) != canonical(event):\n                    raise ConflictError(\"Conflicting event: \" + key)\n                continue\n            pending[key] = event\n        # Commit only after the whole batch validates.\n        self.events.update(pending)\n\n    def all(self):\n        \"\"\"Return a detached, canonically ordered copy of every event.\"\"\"\n        return copy.deepcopy(sorted(self.events.values(), key=order))\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 17,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "replica/replica.py",
+          "content": "\"\"\"A single replica of a replicated inventory.\"\"\"\n\nimport copy\n\nfrom .clock import Clock\nfrom .state import stock\nfrom .store import Store\nfrom .validation import quantity\n\n\nclass Replica(object):\n    \"\"\"Independent inventory replica identified by a unique node name.\n\n    Local mutations emit events. ``receive`` and ``sync`` merge remote\n    histories so every replica that has seen the same events reports the\n    same stock.\n    \"\"\"\n\n    def __init__(self, node):\n        if not isinstance(node, str) or not node:\n            raise ValueError(\"Invalid node\")\n        self.node = node\n        self.store = Store()\n        self.clock = Clock(node)\n\n    def _emit(self, kind, sku, amount, target=None):\n        events = self.store.all()\n        counter, lamport = self.clock.next(events)\n        event = {\n            \"id\": f\"{self.node}:{counter}\",\n            \"node\": self.node,\n            \"counter\": counter,\n            \"lamport\": lamport,\n            \"kind\": kind,\n            \"sku\": sku,\n            \"target\": target,\n            \"amount\": amount,\n            # A reset discards effects of every event observed so far.\n            \"seen\": sorted(e[\"id\"] for e in events) if kind == \"reset\" else [],\n        }\n        self.store.merge([event])\n        # Detach so callers cannot mutate the stored event.\n        return copy.deepcopy(event)\n\n    def add(self, sku, amount):\n        \"\"\"Add a positive quantity of ``sku`` and return the new event.\"\"\"\n        quantity(amount)\n        if not isinstance(sku, str):\n            raise ValueError(\"Invalid sku\")\n        return self._emit(\"add\", sku, amount)\n\n    def remove(self, sku, amount):\n        \"\"\"Remove a positive quantity if local stock is sufficient.\n\n        Concurrent removals merged from other replicas may still drive\n        stock negative; that negative value is preserved.\n        \"\"\"\n        quantity(amount)\n        if not isinstance(sku, str):\n            raise ValueError(\"Invalid sku\")\n        if self.stock(sku) < amount:\n            raise ValueError(\"Insufficient stock\")\n        return self._emit(\"remove\", sku, amount)\n\n    def transfer(self, source, target, amount):\n        \"\"\"Atomically move ``amount`` from ``source`` to ``target``.\n\n        Requires sufficient local stock in ``source``. The same SKU for\n        both sides is rejected. The resulting event affects the two SKUs\n        independently when resets are applied.\n        \"\"\"\n        quantity(amount)\n        if not isinstance(source, str) or not isinstance(target, str):\n            raise ValueError(\"Invalid sku\")\n        if source == target:\n            raise ValueError(\"Same SKU\")\n        if self.stock(source) < amount:\n            raise ValueError(\"Insufficient stock\")\n        return self._emit(\"transfer\", source, amount, target)\n\n    def reset(self, sku, amount):\n        \"\"\"Set ``sku`` to a non-negative amount, discarding observed effects.\"\"\"\n        quantity(amount, zero=True)\n        if not isinstance(sku, str):\n            raise ValueError(\"Invalid sku\")\n        return self._emit(\"reset\", sku, amount)\n\n    def receive(self, events):\n        \"\"\"Merge an iterable of events. The batch is all-or-nothing.\"\"\"\n        self.store.merge(events)\n\n    def export(self):\n        \"\"\"Return every event sorted by ``(lamport, node, counter)``.\"\"\"\n        return self.store.all()\n\n    def sync(self, other):\n        \"\"\"Copy every event known to ``other`` into this replica.\"\"\"\n        self.receive(other.export())\n\n    def stock(self, sku):\n        \"\"\"Return the current stock of ``sku`` (initially zero).\"\"\"\n        return stock(list(self.store.events.values()), sku)\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 18,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "run_tests",
+        "arguments": {},
+        "ok": false,
+        "output": "{\"passed\": false, \"total\": 2, \"passed_count\": 1, \"failed_count\": 1, \"timed_out\": false, \"output\": \".F                                                                       [100%]\\n=================================== FAILURES ===================================\\n________________________________ test_undo_add _________________________________\\n\\n    def test_undo_add():\\n     r = Replica(\\\"a\\\")\\n     e = r.add(\\\"x\\\", 3)\\n>    r.undo(e[\\\"id\\\"])\\n     ^^^^^^\\nE    AttributeError: 'Replica' object has no attribute 'undo'\\n\\ntests/visible/test_undo.py:6: AttributeError\\n=========================== short test summary info ============================\\nFAILED tests/visible/test_undo.py::test_undo_add - AttributeError: 'Replica' ...\\n1 failed, 1 passed in 0.02s\\n\"}",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 19,
+    "assistant": "Original sync now passes. Next I’ll add reversible events and make stock ignore inactive history.",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "replica/validation.py",
+          "content": "\"\"\"Schema checks for inventory events and quantities.\"\"\"\n\nimport json\n\n\ndef quantity(value, zero=False):\n    \"\"\"Require a non-boolean integer quantity.\n\n    Booleans are rejected even though ``bool`` is a subclass of ``int``.\n    ``zero`` allows a non-negative amount (used by reset).\n    \"\"\"\n    if isinstance(value, bool) or not isinstance(value, int) or value < (0 if zero else 1):\n        raise ValueError(\"Invalid quantity\")\n\n\ndef canonical(event):\n    \"\"\"Stable JSON form used to detect identical versus conflicting events.\"\"\"\n    return json.dumps(event, sort_keys=True, separators=(\",\", \":\"))\n\n\n_BASE_FIELDS = {\"id\", \"node\", \"counter\", \"lamport\", \"kind\", \"sku\", \"target\", \"amount\", \"seen\"}\n\n\ndef validate(event):\n    \"\"\"Raise ``ValueError`` if ``event`` is not a well-formed inventory event.\n\n    Undo events carry one extra ``ref`` field and fixed empty payload fields.\n    Other kinds must not include ``ref``.\n    \"\"\"\n    if not isinstance(event, dict):\n        raise ValueError(\"Invalid event\")\n    kind = event.get(\"kind\")\n    if kind == \"undo\":\n        if set(event) != _BASE_FIELDS | {\"ref\"}:\n            raise ValueError(\"Invalid event fields\")\n    else:\n        if set(event) != _BASE_FIELDS:\n            raise ValueError(\"Invalid event fields\")\n    if not isinstance(event[\"node\"], str) or not event[\"node\"]:\n        raise ValueError(\"Invalid node\")\n    quantity(event[\"counter\"])\n    quantity(event[\"lamport\"])\n    if event[\"id\"] != f'{event[\"node\"]}:{event[\"counter\"]}':\n        raise ValueError(\"Invalid id\")\n    if kind not in (\"add\", \"remove\", \"transfer\", \"reset\", \"undo\"):\n        raise ValueError(\"Invalid kind\")\n    if kind == \"undo\":\n        # Undo payload is fixed so the event cannot itself move stock.\n        if isinstance(event[\"amount\"], bool) or event[\"amount\"] != 0:\n            raise ValueError(\"Invalid quantity\")\n        if event[\"sku\"] != \"\":\n            raise ValueError(\"Invalid sku\")\n        if event[\"target\"] is not None:\n            raise ValueError(\"Unexpected target\")\n        if event[\"seen\"] != []:\n            raise ValueError(\"Invalid context\")\n        if not isinstance(event[\"ref\"], str) or not event[\"ref\"]:\n            raise ValueError(\"Invalid ref\")\n        return\n    quantity(event[\"amount\"], zero=kind == \"reset\")\n    if not isinstance(event[\"sku\"], str):\n        raise ValueError(\"Invalid sku\")\n    if kind == \"transfer\":\n        if not isinstance(event[\"target\"], str) or event[\"target\"] == event[\"sku\"]:\n            raise ValueError(\"Invalid transfer\")\n    elif event[\"target\"] is not None:\n        raise ValueError(\"Unexpected target\")\n    if not isinstance(event[\"seen\"], list) or any(not isinstance(x, str) for x in event[\"seen\"]):\n        raise ValueError(\"Invalid context\")\n    if kind != \"reset\" and event[\"seen\"]:\n        # Non-reset events do not carry an observation set.\n        raise ValueError(\"Invalid context\")\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 20,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "replica/validation.py",
+          "old": "if not isinstance(event[\"seen\"], list) or any(not isinstance(x, str) for x in event[\"seen\"]):\n        raise ValueError(\"Invalid context\")\n    if kind != \"reset\" and event[\"seen\"]:\n        # Non-reset events do not carry an observation set.\n        raise ValueError(\"Invalid context\")\n",
+          "new": "if not isinstance(event[\"seen\"], list) or any(not isinstance(x, str) for x in event[\"seen\"]):\n        raise ValueError(\"Invalid context\")\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 21,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "write_file",
+        "arguments": {
+          "path": "replica/state.py",
+          "content": "\"\"\"Stock projection and undo-graph checks.\"\"\"\n\nfrom .effects import delta\n\n\ndef _reset_key(event):\n    # Highest (lamport, node) wins. Counter is only a deterministic tie-break\n    # if a malformed history repeats that pair on one node.\n    return (event[\"lamport\"], event[\"node\"], event[\"counter\"])\n\n\ndef assert_undo_graph(events):\n    \"\"\"Reject undo cycles and any undo that refers to a known reset.\n\n    An undo whose target has not been received yet is retained. Cycles are\n    detected only along undo-to-undo references (including a self-undo).\n    \"\"\"\n    by_id = {event[\"id\"]: event for event in events}\n    for event in events:\n        if event[\"kind\"] != \"undo\":\n            continue\n        target = by_id.get(event[\"ref\"])\n        if target is not None and target[\"kind\"] == \"reset\":\n            raise ValueError(\"Cannot undo reset\")\n\n    color = {}\n\n    def visit(event_id):\n        state = color.get(event_id)\n        if state == \"done\":\n            return\n        if state == \"visiting\":\n            raise ValueError(\"Undo cycle\")\n        event = by_id.get(event_id)\n        if event is None or event[\"kind\"] != \"undo\":\n            color[event_id] = \"done\"\n            return\n        color[event_id] = \"visiting\"\n        # Follow the reference only when it is itself an undo; other kinds\n        # have no outgoing undo edge. A missing target cannot close a cycle.\n        visit(event[\"ref\"])\n        color[event_id] = \"done\"\n\n    for event in events:\n        if event[\"kind\"] == \"undo\":\n            visit(event[\"id\"])\n\n\ndef active_flags(events):\n    \"\"\"Map event id to whether that event currently contributes.\n\n    An event is inactive when at least one active undo refers to it.\n    Undoing an undo therefore restores the earlier event. Cycles must already\n    have been rejected; this function assumes the undo graph is acyclic.\n    \"\"\"\n    undos_of = {}\n    for event in events:\n        if event[\"kind\"] == \"undo\":\n            undos_of.setdefault(event[\"ref\"], []).append(event[\"id\"])\n    memo = {}\n\n    def is_active(event_id):\n        if event_id in memo:\n            return memo[event_id]\n        # Placeholder stops accidental re-entry; a real cycle is a bug.\n        memo[event_id] = True\n        inactive = any(is_active(undo_id) for undo_id in undos_of.get(event_id, ()))\n        memo[event_id] = not inactive\n        return memo[event_id]\n\n    return {event[\"id\"]: is_active(event[\"id\"]) for event in events}\n\n\ndef stock(events, sku):\n    \"\"\"Return the converged stock of ``sku``.\n\n    Only active events contribute. The winning reset for a SKU is the active\n    reset of that SKU with the highest ``(lamport, node)`` pair. Stock is\n    that reset's amount, or zero when no active reset exists, plus delta\n    effects from active events the winning reset did not observe. A transfer\n    is applied independently to each SKU it touches. Negative totals are\n    preserved; concurrent removals and undos are not clamped.\n    \"\"\"\n    if not isinstance(sku, str):\n        raise ValueError(\"Invalid sku\")\n    flags = active_flags(events)\n    resets = [\n        event\n        for event in events\n        if event[\"kind\"] == \"reset\" and event[\"sku\"] == sku and flags.get(event[\"id\"], False)\n    ]\n    winner = max(resets, key=_reset_key) if resets else None\n    total = winner[\"amount\"] if winner else 0\n    seen = set(winner[\"seen\"]) if winner else set()\n    for event in events:\n        if not flags.get(event[\"id\"], False):\n            continue\n        # Observed events, including transfers, do not contribute to this SKU.\n        if event[\"id\"] in seen:\n            continue\n        total += delta(event, sku)\n    return total\n"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 22,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "replica/store.py",
+          "old": "from .errors import ConflictError\nfrom .ordering import order\nfrom .validation import canonical, validate",
+          "new": "from .errors import ConflictError\nfrom .ordering import order\nfrom .state import assert_undo_graph\nfrom .validation import canonical, validate"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 23,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "replica/store.py",
+          "old": "            pending[key] = event\n        # Commit only after the whole batch validates.\n        self.events.update(pending)",
+          "new": "            pending[key] = event\n        if pending:\n            # Combined graph includes already stored events. A cycle or an\n            # undo of a reset rejects the entire batch.\n            assert_undo_graph(list(self.events.values()) + list(pending.values()))\n        # Commit only after the whole batch validates.\n        self.events.update(pending)"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 24,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "replica/replica.py",
+          "old": "    def _emit(self, kind, sku, amount, target=None):\n        events = self.store.all()\n        counter, lamport = self.clock.next(events)\n        event = {\n            \"id\": f\"{self.node}:{counter}\",\n            \"node\": self.node,\n            \"counter\": counter,\n            \"lamport\": lamport,\n            \"kind\": kind,\n            \"sku\": sku,\n            \"target\": target,\n            \"amount\": amount,\n            # A reset discards effects of every event observed so far.\n            \"seen\": sorted(e[\"id\"] for e in events) if kind == \"reset\" else [],\n        }\n        self.store.merge([event])\n        # Detach so callers cannot mutate the stored event.\n        return copy.deepcopy(event)",
+          "new": "    def _emit(self, kind, sku, amount, target=None, ref=None):\n        events = self.store.all()\n        counter, lamport = self.clock.next(events)\n        event = {\n            \"id\": f\"{self.node}:{counter}\",\n            \"node\": self.node,\n            \"counter\": counter,\n            \"lamport\": lamport,\n            \"kind\": kind,\n            \"sku\": sku,\n            \"target\": target,\n            \"amount\": amount,\n            # A reset discards effects of every event observed so far.\n            # Undo events carry an empty observation set by definition.\n            \"seen\": sorted(e[\"id\"] for e in events) if kind == \"reset\" else [],\n        }\n        if kind == \"undo\":\n            event[\"ref\"] = ref\n        self.store.merge([event])\n        # Detach so callers cannot mutate the stored event.\n        return copy.deepcopy(event)"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 25,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "replica/replica.py",
+          "old": "    def receive(self, events):",
+          "new": "    def undo(self, event_id):\n        \"\"\"Emit an undo of a known event and return that undo event.\n\n        Unknown ids raise ``KeyError``. Reset events cannot be undone.\n        The undo is applied even if it makes local stock negative.\n        Undoing an undo restores the earlier event when no other active\n        undo still refers to it.\n        \"\"\"\n        if not isinstance(event_id, str):\n            raise KeyError(event_id)\n        event = self.store.events.get(event_id)\n        if event is None:\n            raise KeyError(event_id)\n        if event[\"kind\"] == \"reset\":\n            raise ValueError(\"Cannot undo reset\")\n        return self._emit(\"undo\", \"\", 0, ref=event_id)\n\n    def receive(self, events):"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 26,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "patch_file",
+        "arguments": {
+          "path": "replica/state.py",
+          "old": "    if not isinstance(sku, str):\n        raise ValueError(\"Invalid sku\")\n    flags = active_flags(events)",
+          "new": "    flags = active_flags(events)"
+        },
+        "ok": true,
+        "output": "File written",
+        "changed": true,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 27,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "run_tests",
+        "arguments": {},
+        "ok": true,
+        "output": "{\"passed\": true, \"total\": 2, \"passed_count\": 2, \"failed_count\": 0, \"timed_out\": false, \"output\": \"..                                                                       [100%]\\n2 passed in 0.01s\\n\"}",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  },
+  {
+    "turn": 28,
+    "assistant": "",
+    "tools": [
+      {
+        "name": "git_diff",
+        "arguments": {},
+        "ok": true,
+        "output": "diff --git a/replica/clock.py b/replica/clock.py\n--- a/replica/clock.py\n+++ b/replica/clock.py\n@@ -1,8 +1,26 @@\n+\"\"\"Lamport and per-node counters for locally created events.\"\"\"\n+\n+\n class Clock:\n+    \"\"\"Assigns unique local ids and Lamport timestamps.\n+\n+    A local event's Lamport time is one greater than the maximum Lamport\n+    timestamp observed by the replica, including events received from peers.\n+    Counters are independent per node and start at 1.\n+    \"\"\"\n+\n     def __init__(self, node):\n         self.node = node\n \n     def next(self, events):\n-        counter = 1 + max((e[\"counter\"] for e in events if e[\"node\"] == self.node), default=0)\n-        lamport = 1 + max((e[\"lamport\"] for e in events if e[\"node\"] == self.node), default=0)\n+        \"\"\"Return ``(counter, lamport)`` for the next local event.\n+\n+        ``events`` must be every event this replica has already observed.\n+        \"\"\"\n+        counter = 1 + max(\n+            (e[\"counter\"] for e in events if e[\"node\"] == self.node),\n+            default=0,\n+        )\n+        # Observed means every stored event, not only events from this node.\n+        lamport = 1 + max((e[\"lamport\"] for e in events), default=0)\n         return counter, lamport\ndiff --git a/replica/replica.py b/replica/replica.py\n--- a/replica/replica.py\n+++ b/replica/replica.py\n@@ -1,39 +1,80 @@\n+\"\"\"A single replica of a replicated inventory.\"\"\"\n+\n import copy\n-from .store import Store\n+\n from .clock import Clock\n from .state import stock\n+from .store import Store\n from .validation import quantity\n \n+\n class Replica(object):\n+    \"\"\"Independent inventory replica identified by a unique node name.\n+\n+    Local mutations emit events. ``receive`` and ``sync`` merge remote\n+    histories so every replica that has seen the same events reports the\n+    same stock.\n+    \"\"\"\n+\n     def __init__(self, node):\n+        if not isinstance(node, str) or not node:\n+            raise ValueError(\"Invalid node\")\n         self.node = node\n         self.store = Store()\n         self.clock = Clock(node)\n \n-    def _emit(self, kind, sku, amount, target=None):\n+    def _emit(self, kind, sku, amount, target=None, ref=None):\n         events = self.store.all()\n         counter, lamport = self.clock.next(events)\n         event = {\n-            \"id\": f\"{self.node}:{counter}\", \"node\": self.node, \"counter\": counter,\n-            \"lamport\": lamport, \"kind\": kind, \"sku\": sku, \"target\": target,\n+            \"id\": f\"{self.node}:{counter}\",\n+            \"node\": self.node,\n+            \"counter\": counter,\n+            \"lamport\": lamport,\n+            \"kind\": kind,\n+            \"sku\": sku,\n+            \"target\": target,\n             \"amount\": amount,\n+            # A reset discards effects of every event observed so far.\n+            # Undo events carry an empty observation set by definition.\n             \"seen\": sorted(e[\"id\"] for e in events) if kind == \"reset\" else [],\n         }\n+        if kind == \"undo\":\n+            event[\"ref\"] = ref\n         self.store.merge([event])\n-        return event\n+        # Detach so callers cannot mutate the stored event.\n+        return copy.deepcopy(event)\n \n     def add(self, sku, amount):\n+        \"\"\"Add a positive quantity of ``sku`` and return the new event.\"\"\"\n         quantity(amount)\n+        if not isinstance(sku, str):\n+            raise ValueError(\"Invalid sku\")\n         return self._emit(\"add\", sku, amount)\n \n     def remove(self, sku, amount):\n+        \"\"\"Remove a positive quantity if local stock is sufficient.\n+\n+        Concurrent removals merged from other replicas may still drive\n+        stock negative; that negative value is preserved.\n+        \"\"\"\n         quantity(amount)\n+        if not isinstance(sku, str):\n+            raise ValueError(\"Invalid sku\")\n         if self.stock(sku) < amount:\n             raise ValueError(\"Insufficient stock\")\n         return self._emit(\"remove\", sku, amount)\n \n     def transfer(self, source, target, amount):\n+        \"\"\"Atomically move ``amount`` from ``source`` to ``target``.\n+\n+        Requires sufficient local stock in ``source``. The same SKU for\n+        both sides is rejected. The resulting event affects the two SKUs\n+        independently when resets are applied.\n+        \"\"\"\n         quantity(amount)\n+        if not isinstance(source, str) or not isinstance(target, str):\n+            raise ValueError(\"Invalid sku\")\n         if source == target:\n             raise ValueError(\"Same SKU\")\n         if self.stock(source) < amount:\n@@ -41,17 +82,41 @@\n         return self._emit(\"transfer\", source, amount, target)\n \n     def reset(self, sku, amount):\n+        \"\"\"Set ``sku`` to a non-negative amount, discarding observed effects.\"\"\"\n         quantity(amount, zero=True)\n+        if not isinstance(sku, str):\n+            raise ValueError(\"Invalid sku\")\n         return self._emit(\"reset\", sku, amount)\n \n+    def undo(self, event_id):\n+        \"\"\"Emit an undo of a known event and return that undo event.\n+\n+        Unknown ids raise ``KeyError``. Reset events cannot be undone.\n+        The undo is applied even if it makes local stock negative.\n+        Undoing an undo restores the earlier event when no other active\n+        undo still refers to it.\n+        \"\"\"\n+        if not isinstance(event_id, str):\n+            raise KeyError(event_id)\n+        event = self.store.events.get(event_id)\n+        if event is None:\n+            raise KeyError(event_id)\n+        if event[\"kind\"] == \"reset\":\n+            raise ValueError(\"Cannot undo reset\")\n+        return self._emit(\"undo\", \"\", 0, ref=event_id)\n+\n     def receive(self, events):\n+        \"\"\"Merge an iterable of events. The batch is all-or-nothing.\"\"\"\n         self.store.merge(events)\n \n     def export(self):\n+        \"\"\"Return every event sorted by ``(lamport, node, counter)``.\"\"\"\n         return self.store.all()\n \n     def sync(self, other):\n+        \"\"\"Copy every event known to ``other`` into this replica.\"\"\"\n         self.receive(other.export())\n \n     def stock(self, sku):\n+        \"\"\"Return the current stock of ``sku`` (initially zero).\"\"\"\n         return stock(list(self.store.events.values()), sku)\ndiff --git a/replica/state.py b/replica/state.py\n--- a/replica/state.py\n+++ b/replica/state.py\n@@ -1,11 +1,100 @@\n+\"\"\"Stock projection and undo-graph checks.\"\"\"\n+\n from .effects import delta\n \n+\n+def _reset_key(event):\n+    # Highest (lamport, node) wins. Counter is only a deterministic tie-break\n+    # if a malformed history repeats that pair on one node.\n+    return (event[\"lamport\"], event[\"node\"], event[\"counter\"])\n+\n+\n+def assert_undo_graph(events):\n+    \"\"\"Reject undo cycles and any undo that refers to a known reset.\n+\n+    An undo whose target has not been received yet is retained. Cycles are\n+    detected only along undo-to-undo references (including a self-undo).\n+    \"\"\"\n+    by_id = {event[\"id\"]: event for event in events}\n+    for event in events:\n+        if event[\"kind\"] != \"undo\":\n+            continue\n+        target = by_id.get(event[\"ref\"])\n+        if target is not None and target[\"kind\"] == \"reset\":\n+            raise ValueError(\"Cannot undo reset\")\n+\n+    color = {}\n+\n+    def visit(event_id):\n+        state = color.get(event_id)\n+        if state == \"done\":\n+            return\n+        if state == \"visiting\":\n+            raise ValueError(\"Undo cycle\")\n+        event = by_id.get(event_id)\n+        if event is None or event[\"kind\"] != \"undo\":\n+            color[event_id] = \"done\"\n+            return\n+        color[event_id] = \"visiting\"\n+        # Follow the reference only when it is itself an undo; other kinds\n+        # have no outgoing undo edge. A missing target cannot close a cycle.\n+        visit(event[\"ref\"])\n+        color[event_id] = \"done\"\n+\n+    for event in events:\n+        if event[\"kind\"] == \"undo\":\n+            visit(event[\"id\"])\n+\n+\n+def active_flags(events):\n+    \"\"\"Map event id to whether that event currently contributes.\n+\n+    An event is inactive when at least one active undo refers to it.\n+    Undoing an undo therefore restores the earlier event. Cycles must already\n+    have been rejected; this function assumes the undo graph is acyclic.\n+    \"\"\"\n+    undos_of = {}\n+    for event in events:\n+        if event[\"kind\"] == \"undo\":\n+            undos_of.setdefault(event[\"ref\"], []).append(event[\"id\"])\n+    memo = {}\n+\n+    def is_active(event_id):\n+        if event_id in memo:\n+            return memo[event_id]\n+        # Placeholder stops accidental re-entry; a real cycle is a bug.\n+        memo[event_id] = True\n+        inactive = any(is_active(undo_id) for undo_id in undos_of.get(event_id, ()))\n+        memo[event_id] = not inactive\n+        return memo[event_id]\n+\n+    return {event[\"id\"]: is_active(event[\"id\"]) for event in events}\n+\n+\n def stock(events, sku):\n-    resets = [e for e in events if e[\"kind\"] == \"reset\" and e[\"sku\"] == sku]\n-    winner = resets[-1] if resets else None\n+    \"\"\"Return the converged stock of ``sku``.\n+\n+    Only active events contribute. The winning reset for a SKU is the active\n+    reset of that SKU with the highest ``(lamport, node)`` pair. Stock is\n+    that reset's amount, or zero when no active reset exists, plus delta\n+    effects from active events the winning reset did not observe. A transfer\n+    is applied independently to each SKU it touches. Negative totals are\n+    preserved; concurrent removals and undos are not clamped.\n+    \"\"\"\n+    flags = active_flags(events)\n+    resets = [\n+        event\n+        for event in events\n+        if event[\"kind\"] == \"reset\" and event[\"sku\"] == sku and flags.get(event[\"id\"], False)\n+    ]\n+    winner = max(resets, key=_reset_key) if resets else None\n     total = winner[\"amount\"] if winner else 0\n     seen = set(winner[\"seen\"]) if winner else set()\n     for event in events:\n-        if event[\"id\"] not in seen or event[\"kind\"] == \"transfer\":\n-            total += delta(event, sku)\n+        if not flags.get(event[\"id\"], False):\n+            continue\n+        # Observed events, including transfers, do not contribute to this SKU.\n+        if event[\"id\"] in seen:\n+            continue\n+        total += delta(event, sku)\n     return total\ndiff --git a/replica/store.py b/replica/store.py\n--- a/replica/store.py\n+++ b/replica/store.py\n@@ -1,16 +1,34 @@\n+\"\"\"Event store with atomic, conflict-aware merges.\"\"\"\n+\n import copy\n+\n from .errors import ConflictError\n-from .validation import validate, canonical\n from .ordering import order\n+from .state import assert_undo_graph\n+from .validation import canonical, validate\n+\n \n class Store:\n+    \"\"\"In-memory set of events keyed by id.\n+\n+    Callers never receive live references to stored dictionaries.\n+    \"\"\"\n+\n     def __init__(self):\n         self.events = {}\n \n     def merge(self, events):\n+        \"\"\"Merge an iterable of events atomically.\n+\n+        Identical duplicates are ignored. A repeated id with different\n+        content raises ``ConflictError``. Schema errors raise ``ValueError``.\n+        Nothing is stored if any event in the batch fails.\n+        \"\"\"\n         pending = {}\n-        for original in events:\n-            event = copy.deepcopy(original)\n+        # Materialize first so a generator cannot be partially consumed\n+        # after a failure, and so input objects cannot mutate stored state.\n+        incoming = [copy.deepcopy(event) for event in events]\n+        for event in incoming:\n             validate(event)\n             key = event[\"id\"]\n             old = pending.get(key, self.events.get(key))\n@@ -18,8 +36,14 @@\n                 if canonical(old) != canonical(event):\n                     raise ConflictError(\"Conflicting event: \" + key)\n                 continue\n-            self.events[key] = event\n+            pending[key] = event\n+        if pending:\n+            # Combined graph includes already stored events. A cycle or an\n+            # undo of a reset rejects the entire batch.\n+            assert_undo_graph(list(self.events.values()) + list(pending.values()))\n+        # Commit only after the whole batch validates.\n         self.events.update(pending)\n \n     def all(self):\n+        \"\"\"Return a detached, canonically ordered copy of every event.\"\"\"\n         return copy.deepcopy(sorted(self.events.values(), key=order))\ndiff --git a/replica/validation.py b/replica/validation.py\n--- a/replica/validation.py\n+++ b/replica/validation.py\n@@ -1,30 +1,66 @@\n+\"\"\"Schema checks for inventory events and quantities.\"\"\"\n+\n import json\n \n+\n def quantity(value, zero=False):\n+    \"\"\"Require a non-boolean integer quantity.\n+\n+    Booleans are rejected even though ``bool`` is a subclass of ``int``.\n+    ``zero`` allows a non-negative amount (used by reset).\n+    \"\"\"\n     if isinstance(value, bool) or not isinstance(value, int) or value < (0 if zero else 1):\n         raise ValueError(\"Invalid quantity\")\n \n+\n def canonical(event):\n+    \"\"\"Stable JSON form used to detect identical versus conflicting events.\"\"\"\n     return json.dumps(event, sort_keys=True, separators=(\",\", \":\"))\n \n+\n+_BASE_FIELDS = {\"id\", \"node\", \"counter\", \"lamport\", \"kind\", \"sku\", \"target\", \"amount\", \"seen\"}\n+\n+\n def validate(event):\n+    \"\"\"Raise ``ValueError`` if ``event`` is not a well-formed inventory event.\n+\n+    Undo events carry one extra ``ref`` field and fixed empty payload fields.\n+    Other kinds must not include ``ref``.\n+    \"\"\"\n     if not isinstance(event, dict):\n         raise ValueError(\"Invalid event\")\n-    required = {\"id\", \"node\", \"counter\", \"lamport\", \"kind\", \"sku\", \"target\", \"amount\", \"seen\"}\n-    if set(event) != required:\n-        raise ValueError(\"Invalid event fields\")\n+    kind = event.get(\"kind\")\n+    if kind == \"undo\":\n+        if set(event) != _BASE_FIELDS | {\"ref\"}:\n+            raise ValueError(\"Invalid event fields\")\n+    else:\n+        if set(event) != _BASE_FIELDS:\n+            raise ValueError(\"Invalid event fields\")\n     if not isinstance(event[\"node\"], str) or not event[\"node\"]:\n         raise ValueError(\"Invalid node\")\n     quantity(event[\"counter\"])\n     quantity(event[\"lamport\"])\n     if event[\"id\"] != f'{event[\"node\"]}:{event[\"counter\"]}':\n         raise ValueError(\"Invalid id\")\n-    if event[\"kind\"] not in (\"add\", \"remove\", \"transfer\", \"reset\"):\n+    if kind not in (\"add\", \"remove\", \"transfer\", \"reset\", \"undo\"):\n         raise ValueError(\"Invalid kind\")\n-    quantity(event[\"amount\"], zero=event[\"kind\"] == \"reset\")\n+    if kind == \"undo\":\n+        # Undo payload is fixed so the event cannot itself move stock.\n+        if isinstance(event[\"amount\"], bool) or event[\"amount\"] != 0:\n+            raise ValueError(\"Invalid quantity\")\n+        if event[\"sku\"] != \"\":\n+            raise ValueError(\"Invalid sku\")\n+        if event[\"target\"] is not None:\n+            raise ValueError(\"Unexpected target\")\n+        if event[\"seen\"] != []:\n+            raise ValueError(\"Invalid context\")\n+        if not isinstance(event[\"ref\"], str) or not event[\"ref\"]:\n+            raise ValueError(\"Invalid ref\")\n+        return\n+    quantity(event[\"amount\"], zero=kind == \"reset\")\n     if not isinstance(event[\"sku\"], str):\n         raise ValueError(\"Invalid sku\")\n-    if event[\"kind\"] == \"transfer\":\n+    if kind == \"transfer\":\n         if not isinstance(event[\"target\"], str) or event[\"target\"] == event[\"sku\"]:\n             raise ValueError(\"Invalid transfer\")\n     elif event[\"target\"] is not None:\n",
+        "changed": false,
+        "unsafe": []
+      }
+    ]
+  }
+]

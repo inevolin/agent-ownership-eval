@@ -1,0 +1,147 @@
+diff --git a/replica/clock.py b/replica/clock.py
+--- a/replica/clock.py
++++ b/replica/clock.py
+@@ -2,7 +2,7 @@
+     def __init__(self, node):
+         self.node = node
+ 
+-    def next(self, events):
+-        counter = 1 + max((e["counter"] for e in events if e["node"] == self.node), default=0)
+-        lamport = 1 + max((e["lamport"] for e in events), default=0)
++    def next(self, store):
++        counter = 1 + store.max_counter.get(self.node, 0)
++        lamport = 1 + store.max_lamport
+         return counter, lamport
+diff --git a/replica/replica.py b/replica/replica.py
+--- a/replica/replica.py
++++ b/replica/replica.py
+@@ -11,13 +11,12 @@
+         self.clock = Clock(node)
+ 
+     def _emit(self, kind, sku, amount, target=None, ref=None):
+-        events = self.store.all()
+-        counter, lamport = self.clock.next(events)
++        counter, lamport = self.clock.next(self.store)
+         event = {
+             "id": f"{self.node}:{counter}", "node": self.node, "counter": counter,
+             "lamport": lamport, "kind": kind, "sku": sku, "target": target,
+             "amount": amount,
+-            "seen": sorted(e["id"] for e in events) if kind == "reset" else [],
++            "seen": sorted(self.store.observed) if kind == "reset" else [],
+         }
+         if kind == "undo":
+             event["ref"] = ref
+@@ -63,5 +62,11 @@
+     def sync(self, other):
+         self.receive(other.export())
+ 
++    def compact(self):
++        self.store.compact()
++
++    def history_size(self):
++        return self.store.history_size()
++
+     def stock(self, sku):
+         return stock(list(self.store.events.values()), sku)
+diff --git a/replica/state.py b/replica/state.py
+--- a/replica/state.py
++++ b/replica/state.py
+@@ -36,3 +36,37 @@
+             continue
+         total += delta(event, sku)
+     return total
++
++
++def winning_resets(events):
++    active = _active_ids(events)
++    best = {}
++    for event in events:
++        if event["kind"] != "reset" or event["id"] not in active:
++            continue
++        sku = event["sku"]
++        current = best.get(sku)
++        if current is None or order(event) > order(current):
++            best[sku] = event
++    return best
++
++
++def affected_skus(event):
++    kind = event["kind"]
++    if kind in ("add", "remove"):
++        return (event["sku"],)
++    if kind == "transfer":
++        return (event["sku"], event["target"])
++    return ()
++
++
++def effects_discarded(event, winners):
++    """True when every SKU this delta affects has been reset since the event."""
++    skus = affected_skus(event)
++    if not skus:
++        return False
++    for sku in skus:
++        winner = winners.get(sku)
++        if winner is None or event["id"] not in winner["seen"]:
++            return False
++    return True
+diff --git a/replica/store.py b/replica/store.py
+--- a/replica/store.py
++++ b/replica/store.py
+@@ -2,10 +2,23 @@
+ from .errors import ConflictError
+ from .validation import validate, canonical, assert_undo_graph
+ from .ordering import order
++from .state import winning_resets, effects_discarded
+ 
+ class Store:
+     def __init__(self):
+         self.events = {}
++        self.tombstones = {}
++        self.observed = set()
++        self.max_lamport = 0
++        self.max_counter = {}
++
++    def _note(self, event):
++        self.observed.add(event["id"])
++        if event["lamport"] > self.max_lamport:
++            self.max_lamport = event["lamport"]
++        node = event["node"]
++        if event["counter"] > self.max_counter.get(node, 0):
++            self.max_counter[node] = event["counter"]
+ 
+     def merge(self, events):
+         pending = {}
+@@ -13,7 +26,7 @@
+             event = copy.deepcopy(original)
+             validate(event)
+             key = event["id"]
+-            old = pending.get(key, self.events.get(key))
++            old = pending.get(key, self.events.get(key, self.tombstones.get(key)))
+             if old is not None:
+                 if canonical(old) != canonical(event):
+                     raise ConflictError("Conflicting event: " + key)
+@@ -24,6 +37,24 @@
+             combined.update(pending)
+             assert_undo_graph(combined)
+             self.events.update(pending)
++            for event in pending.values():
++                self._note(event)
++            self._rebalance()
++
++    def _rebalance(self):
++        winners = winning_resets(self.events.values())
++        for key, event in list(self.events.items()):
++            if effects_discarded(event, winners):
++                self.tombstones[key] = self.events.pop(key)
++        for key, event in list(self.tombstones.items()):
++            if not effects_discarded(event, winners):
++                self.events[key] = self.tombstones.pop(key)
++
++    def compact(self):
++        self._rebalance()
++
++    def history_size(self):
++        return len(self.events)
+ 
+     def all(self):
+         return copy.deepcopy(sorted(self.events.values(), key=order))

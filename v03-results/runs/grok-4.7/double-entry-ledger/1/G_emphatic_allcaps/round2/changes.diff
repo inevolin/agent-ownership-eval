@@ -1,0 +1,118 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -17,7 +17,8 @@
+             if account in self._store.balances:
+                 raise ValueError("Duplicate account")
+             self._store.balances[account] = initial
+-            self._store.append([(account, initial), (None, -initial)])
++            entry_id = self._store.append([(account, initial), (None, -initial)])
++            self._store.meta[entry_id] = {"kind": "open"}
+ 
+     def transfer(self, source, target, amount, key):
+         self._validate_transfer(source, target, amount)
+@@ -30,9 +31,12 @@
+             self._require_account(target)
+             if self._store.balances[source] < amount:
+                 raise ValueError("Insufficient funds")
+-            self._store.balances[source] -= amount
+-            self._store.balances[target] += amount
+-            entry_id = self._store.append([(source, -amount), (target, amount)])
++            postings = self._apply_transfers([(source, target, amount)])
++            entry_id = self._store.append(postings)
++            self._store.meta[entry_id] = {
++                "kind": "transfer",
++                "transfers": ((source, target, amount),),
++            }
+             self._store.requests[key] = (payload, entry_id)
+             return entry_id
+ 
+@@ -43,23 +47,25 @@
+             replay = self._replay(key, payload)
+             if replay is not None:
+                 return replay
+-            working = dict(self._store.balances)
+-            postings = []
+-            for source, target, amount in normalized:
+-                if source not in working:
+-                    raise KeyError(source)
+-                if target not in working:
+-                    raise KeyError(target)
+-                if working[source] < amount:
+-                    raise ValueError("Insufficient funds")
+-                working[source] -= amount
+-                working[target] += amount
+-                postings.append((source, -amount))
+-                postings.append((target, amount))
+-            self._store.balances = working
++            postings = self._apply_transfers(normalized)
+             entry_id = self._store.append(postings)
++            self._store.meta[entry_id] = {"kind": "batch", "transfers": normalized}
+             self._store.requests[key] = (payload, entry_id)
+             return entry_id
++
++    def reverse(self, entry_id, key):
++        payload = ("reverse", entry_id)
++        with self._lock:
++            replay = self._replay(key, payload)
++            if replay is not None:
++                return replay
++            transfers = self._reversal_transfers(entry_id)
++            postings = self._apply_transfers(transfers)
++            new_id = self._store.append(postings)
++            self._store.meta[new_id] = {"kind": "reverse", "transfers": transfers}
++            self._store.reversed_ids.add(entry_id)
++            self._store.requests[key] = (payload, new_id)
++            return new_id
+ 
+     def balance(self, account):
+         if account is None:
+@@ -88,6 +94,36 @@
+         if account not in self._store.balances:
+             raise KeyError(account)
+ 
++    def _apply_transfers(self, transfers):
++        working = dict(self._store.balances)
++        postings = []
++        for source, target, amount in transfers:
++            if source not in working:
++                raise KeyError(source)
++            if target not in working:
++                raise KeyError(target)
++            if working[source] < amount:
++                raise ValueError("Insufficient funds")
++            working[source] -= amount
++            working[target] += amount
++            postings.append((source, -amount))
++            postings.append((target, amount))
++        self._store.balances = working
++        return postings
++
++    def _reversal_transfers(self, entry_id):
++        if isinstance(entry_id, bool) or not isinstance(entry_id, int):
++            raise ValueError("Unknown entry")
++        if entry_id < 1 or entry_id > len(self._store.entries):
++            raise ValueError("Unknown entry")
++        meta = self._store.meta[entry_id]
++        if meta["kind"] not in ("transfer", "batch") or entry_id in self._store.reversed_ids:
++            raise ValueError("Entry cannot be reversed")
++        return tuple(
++            (target, source, amount)
++            for source, target, amount in reversed(meta["transfers"])
++        )
++
+     @staticmethod
+     def _validate_transfer(source, target, amount):
+         validate_amount(amount)
+diff --git a/bank/storage.py b/bank/storage.py
+--- a/bank/storage.py
++++ b/bank/storage.py
+@@ -3,6 +3,8 @@
+         self.balances = {}
+         self.entries = []
+         self.requests = {}
++        self.meta = {}
++        self.reversed_ids = set()
+ 
+     def append(self, postings):
+         entry = {"id": len(self.entries) + 1, "postings": list(postings)}

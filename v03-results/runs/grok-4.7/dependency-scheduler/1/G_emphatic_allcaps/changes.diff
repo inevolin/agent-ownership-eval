@@ -1,0 +1,65 @@
+diff --git a/jobs/models.py b/jobs/models.py
+--- a/jobs/models.py
++++ b/jobs/models.py
+@@ -12,6 +12,11 @@
+     retries: int = 0
+     priority: int = 0
+ 
++    def __post_init__(self):
++        if type(self.retries) is not int or self.retries < 0:
++            raise ValueError("retries must be a nonnegative integer")
++        self.depends = tuple(self.depends)
++
+ @dataclass
+ class Result:
+     status: str
+diff --git a/jobs/scheduler.py b/jobs/scheduler.py
+--- a/jobs/scheduler.py
++++ b/jobs/scheduler.py
+@@ -1,9 +1,12 @@
+ import time
+-from .models import Result, RetryableError
++from .graph import validate
++from .models import Result
++from .retry import execute
+ 
+ class Scheduler:
+     def __init__(self, sleep=time.sleep, base_delay=1, max_delay=8):
+         self.jobs = {}
++        self.order = []
+         self.sleep = sleep
+         self.base_delay = base_delay
+         self.max_delay = max_delay
+@@ -12,15 +15,24 @@
+         if job.name in self.jobs:
+             raise ValueError("Duplicate job")
+         self.jobs[job.name] = job
++        self.order.append(job.name)
+ 
+     def run(self):
++        validate(self.jobs)
+         results = {}
+-        for name, job in self.jobs.items():
+-            for attempt in range(job.retries + 1):
+-                try:
+-                    results[name] = Result("success", attempt + 1, value=job.run())
+-                    break
+-                except Exception as exc:
+-                    results[name] = Result("failed", attempt + 1, error=str(exc))
+-                    self.sleep(self.base_delay)
++        finished = set()
++        pending = set(self.jobs)
++        while pending:
++            ready = [
++                name for name in self.order
++                if name in pending and all(dep in finished for dep in self.jobs[name].depends)
++            ]
++            name = max(ready, key=lambda n: self.jobs[n].priority)
++            pending.remove(name)
++            job = self.jobs[name]
++            if any(results[dep].status != "success" for dep in job.depends):
++                results[name] = Result("skipped")
++            else:
++                results[name] = execute(job, self.sleep, self.base_delay, self.max_delay)
++            finished.add(name)
+         return results

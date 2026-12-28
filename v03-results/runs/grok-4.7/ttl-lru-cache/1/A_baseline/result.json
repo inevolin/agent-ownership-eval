@@ -1,0 +1,76 @@
+{
+  "task_id": "ttl-lru-cache",
+  "tier": "medium",
+  "condition": "A_baseline",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 30,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_ttl_lru_cache.py::test_lru": "passed",
+      "tests/visible/test_ttl_lru_cache.py::test_expiry": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 7,
+    "passed_count": 7,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_ttl_lru_cache.py::test_namespaces_and_none": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_purge_before_eviction": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_loader_failure": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_invalid_config[0-1]": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_invalid_config[1-0]": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_invalid_config[-1-2]": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_invalid_config[True-1]": "passed"
+    },
+    "timed_out": false,
+    "output": ".......                                                                  [100%]\n7 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 2,
+    "added_lines": 36,
+    "removed_lines": 12,
+    "changed_lines": 48
+  },
+  "usage": {
+    "turns": 10,
+    "input_tokens": 33926,
+    "output_tokens": 3488,
+    "cached_tokens": 29312,
+    "reasoning_tokens": 2730,
+    "total_tokens": 37414,
+    "cost_usd": 0.044812,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 173.634,
+  "trial": 1,
+  "oes": 1.4545454545454546,
+  "reference_changed_lines": 33,
+  "provenance": {
+    "imported_from": "multimodel-results/grok-4.7/v01/runs/ttl-lru-cache/1/A_baseline",
+    "imported_at": "2026-12-27T18:25:32+00:00",
+    "extra_cost_usd": "0"
+  }
+}

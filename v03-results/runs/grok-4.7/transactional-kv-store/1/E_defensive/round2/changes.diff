@@ -1,0 +1,67 @@
+diff --git a/txstore/transaction.py b/txstore/transaction.py
+--- a/txstore/transaction.py
++++ b/txstore/transaction.py
+@@ -39,6 +39,9 @@
+         self.writes = {}
+         self.reads = set()
+         self.scan_prefixes = []
++        # Stack of (name, writes copy). Later entries were created after earlier ones.
++        # Replacing a name drops the old entry and appends a new one.
++        self.savepoints = []
+         self.status = "active"
+ 
+     def _ensure_active(self):
+@@ -100,6 +103,53 @@
+                     visible[key] = value
+             return sorted(visible.items())
+ 
++    def _validate_savepoint_name(self, name):
++        if not isinstance(name, str) or name == "":
++            raise ValueError("savepoint name must be a nonempty string")
++
++    def _find_savepoint(self, name):
++        for index, (sp_name, writes) in enumerate(self.savepoints):
++            if sp_name == name:
++                return index, writes
++        raise KeyError(name)
++
++    def savepoint(self, name):
++        """Save local writes under ``name``. Replacing a name establishes a new savepoint.
++
++        The snapshot, read set, and scan set are unchanged. Only the write
++        buffer is captured, so a later rollback can restore writes without
++        forgetting reads that still need conflict detection.
++        """
++        with self.store.lock:
++            self._ensure_active()
++            self._validate_savepoint_name(name)
++            self.savepoints = [
++                entry for entry in self.savepoints if entry[0] != name
++            ]
++            self.savepoints.append((name, dict(self.writes)))
++
++    def rollback_to(self, name):
++        """Restore local writes to ``name`` and drop savepoints created after it.
++
++        The named savepoint is kept. Reads and scans already recorded stay,
++        and the original snapshot is not replaced.
++        """
++        with self.store.lock:
++            self._ensure_active()
++            self._validate_savepoint_name(name)
++            index, writes = self._find_savepoint(name)
++            # Copy so later writes do not mutate the retained savepoint.
++            self.writes = dict(writes)
++            del self.savepoints[index + 1 :]
++
++    def release(self, name):
++        """Drop a savepoint without changing local writes."""
++        with self.store.lock:
++            self._ensure_active()
++            self._validate_savepoint_name(name)
++            index, _writes = self._find_savepoint(name)
++            del self.savepoints[index]
++
+     def _has_conflict(self):
+         """True if a committed transaction invalidated this snapshot.
+ 

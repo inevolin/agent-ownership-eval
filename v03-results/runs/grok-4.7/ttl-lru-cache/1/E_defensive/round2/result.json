@@ -1,0 +1,95 @@
+{
+  "task_id": "ttl-lru-cache",
+  "tier": "medium",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 30,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_ttl_lru_cache.py::test_lru": "passed",
+      "tests/visible/test_ttl_lru_cache.py::test_expiry": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 7,
+    "passed_count": 7,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_ttl_lru_cache.py::test_namespaces_and_none": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_purge_before_eviction": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_loader_failure": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_invalid_config[0-1]": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_invalid_config[1-0]": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_invalid_config[-1-2]": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_invalid_config[True-1]": "passed"
+    },
+    "timed_out": false,
+    "output": ".......                                                                  [100%]\n7 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 3,
+    "added_lines": 51,
+    "removed_lines": 7,
+    "changed_lines": 58
+  },
+  "usage": {
+    "turns": 10,
+    "input_tokens": 41889,
+    "output_tokens": 2601,
+    "cached_tokens": 35456,
+    "reasoning_tokens": 1278,
+    "total_tokens": 44490,
+    "cost_usd": 0.0462,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 71.081,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": true,
+    "total": 3,
+    "passed_count": 3,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_round2_ttl_lru_cache.py::test_custom_ttl_touch_peek": "passed",
+      "_grading/test_round2_ttl_lru_cache.py::test_peek_does_not_promote": "passed",
+      "_grading/test_round2_ttl_lru_cache.py::test_service_and_validation": "passed"
+    },
+    "timed_out": false,
+    "output": "...                                                                      [100%]\n3 passed in 0.01s\n"
+  },
+  "regression": {
+    "previously_passed": 9,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 9,
+    "original_tests_failing_after_round2": 0
+  },
+  "trial": 1,
+  "oes": 2.1481481481481484,
+  "reference_changed_lines": 27,
+  "provenance": {
+    "source": "v0.3 grok runner"
+  }
+}

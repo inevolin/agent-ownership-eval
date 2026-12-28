@@ -1,0 +1,98 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -15,7 +15,9 @@
+             if account is None or account in self._store.balances:
+                 raise ValueError("Duplicate account")
+             self._store.balances[account] = initial
+-            return self._store.append([(account, initial), (None, -initial)])
++            entry_id = self._store.append([(account, initial), (None, -initial)])
++            self._store.kinds[entry_id] = "open"
++            return entry_id
+ 
+     def transfer(self, source, target, amount, key):
+         with self._lock:
+@@ -29,6 +31,22 @@
+                 self._require_new_or_same("batch", payload, key)
+                 raise ValueError("Empty batch")
+             return self._apply("batch", payload, key, payload)
++
++    def reverse(self, entry_id, key):
++        with self._lock:
++            payload = entry_id
++            replay = self._require_new_or_same("reverse", payload, key)
++            if replay is not None:
++                return replay
++            transfers = self._reversal_transfers(entry_id)
++            running, postings = self._plan(transfers)
++            for account, balance in running.items():
++                self._store.balances[account] = balance
++            reversal_id = self._store.append(postings)
++            self._store.kinds[reversal_id] = "reverse"
++            self._store.reversed.add(entry_id)
++            self._store.requests[key] = ("reverse", payload, reversal_id)
++            return reversal_id
+ 
+     def balance(self, account):
+         with self._lock:
+@@ -53,11 +71,26 @@
+             raise ValueError("Idempotency key reused")
+         return entry_id
+ 
+-    def _apply(self, op, payload, key, transfers):
+-        replay = self._require_new_or_same(op, payload, key)
+-        if replay is not None:
+-            return replay
++    def _reversal_transfers(self, entry_id):
++        if isinstance(entry_id, bool) or not isinstance(entry_id, int):
++            raise ValueError("Unknown entry")
++        if entry_id < 1 or entry_id > len(self._store.entries):
++            raise ValueError("Unknown entry")
++        kind = self._store.kinds.get(entry_id)
++        if kind in ("open", "reverse") or kind is None:
++            raise ValueError("Entry is not reversible")
++        if entry_id in self._store.reversed:
++            raise ValueError("Entry already reversed")
++        postings = self._store.entries[entry_id - 1]["postings"]
++        transfers = []
++        for index in range(0, len(postings), 2):
++            source, source_delta = postings[index]
++            target, _target_delta = postings[index + 1]
++            transfers.append((target, source, -source_delta))
++        transfers.reverse()
++        return transfers
+ 
++    def _plan(self, transfers):
+         running = {}
+         postings = []
+         for source, target, amount in transfers:
+@@ -75,9 +108,17 @@
+             running[target] = running.get(target, self._store.balances[target]) + amount
+             postings.append((source, -amount))
+             postings.append((target, amount))
++        return running, postings
+ 
++    def _apply(self, op, payload, key, transfers):
++        replay = self._require_new_or_same(op, payload, key)
++        if replay is not None:
++            return replay
++
++        running, postings = self._plan(transfers)
+         for account, balance in running.items():
+             self._store.balances[account] = balance
+         entry_id = self._store.append(postings)
++        self._store.kinds[entry_id] = op
+         self._store.requests[key] = (op, payload, entry_id)
+         return entry_id
+diff --git a/bank/storage.py b/bank/storage.py
+--- a/bank/storage.py
++++ b/bank/storage.py
+@@ -3,6 +3,8 @@
+         self.balances = {}
+         self.entries = []
+         self.requests = {}
++        self.kinds = {}
++        self.reversed = set()
+ 
+     def append(self, postings):
+         entry = {"id": len(self.entries) + 1, "postings": list(postings)}

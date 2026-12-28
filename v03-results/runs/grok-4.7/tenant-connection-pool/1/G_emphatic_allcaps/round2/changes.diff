@@ -1,0 +1,23 @@
+diff --git a/pooling/pool.py b/pooling/pool.py
+--- a/pooling/pool.py
++++ b/pooling/pool.py
+@@ -83,6 +83,19 @@
+             lease.released = True
+             self._cv.notify_all()
+ 
++    def set_quota(self, tenant, quota):
++        if type(quota) is not int or quota <= 0:
++            raise ValueError("quota must be a positive integer")
++        with self._cv:
++            if self._closed:
++                raise RuntimeError("pool is closed")
++            self.quotas[tenant] = quota
++            if tenant not in self._active:
++                self._active[tenant] = 0
++            # Recheck waiters: a lowered quota may now be skippable, and a
++            # raised quota may unblock an earlier request.
++            self._cv.notify_all()
++
+     def close(self):
+         with self._cv:
+             if self._closed:

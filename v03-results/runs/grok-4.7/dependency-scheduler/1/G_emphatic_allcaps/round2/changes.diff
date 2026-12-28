@@ -1,0 +1,38 @@
+diff --git a/jobs/scheduler.py b/jobs/scheduler.py
+--- a/jobs/scheduler.py
++++ b/jobs/scheduler.py
+@@ -10,12 +10,21 @@
+         self.sleep = sleep
+         self.base_delay = base_delay
+         self.max_delay = max_delay
++        self.cancelled = set()
+ 
+     def add(self, job):
+         if job.name in self.jobs:
+             raise ValueError("Duplicate job")
+         self.jobs[job.name] = job
+         self.order.append(job.name)
++
++    def cancel(self, name):
++        if name not in self.jobs:
++            raise ValueError("Unknown job")
++        self.cancelled.add(name)
++
++    def clear_cancelled(self):
++        self.cancelled.clear()
+ 
+     def run(self):
+         validate(self.jobs)
+@@ -30,7 +39,11 @@
+             name = max(ready, key=lambda n: self.jobs[n].priority)
+             pending.remove(name)
+             job = self.jobs[name]
+-            if any(results[dep].status != "success" for dep in job.depends):
++            # Cancellation is checked only when the job is selected, so a job
++            # that cancels itself while running still finishes normally.
++            if name in self.cancelled:
++                results[name] = Result("cancelled", attempts=0)
++            elif any(results[dep].status != "success" for dep in job.depends):
+                 results[name] = Result("skipped")
+             else:
+                 results[name] = execute(job, self.sleep, self.base_delay, self.max_delay)
