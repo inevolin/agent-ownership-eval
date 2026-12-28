@@ -1,8 +1,8 @@
-# Can You Prompt an AI Agent to Care About Maintainability?
+# AI Coding Agent Prompts: Tested DOs and DON'Ts
 
 Can extra rules in your prompt make an AI coding agent write cleaner code for the next developer, or do those extra rules just get in the way?
 
-![Frontier prompt results for grok-4.7 and gpt-6.3-astra](figures/hero_ownership_eval.png)
+![AI coding agent prompts: tested DOs and DON'Ts](figures/hero_prompt_dos_and_donts.png)
 
 ## The short answer
 
@@ -14,7 +14,7 @@ We tested seven popular prompt styles on modern AI coding models (127 runs total
 
 ## How the test works
 
-![Two-round maintainability test](figures/protocol_round2.png)
+![How the two-step maintainability test works](figures/how_the_test_works.png)
 
 1. **Step 1 (Write the code):** An AI coding agent solves a real programming task using one of seven prompt styles, from a plain prompt to strict rules.
 2. **Step 2 (Change the code later):** We hand the finished code to a brand-new AI with a plain prompt and ask it to add a new feature.
@@ -47,6 +47,10 @@ Our results line up with several late-2026 findings on AI coding agents:
 - **One run per task:** Each prompt style ran once per task on `grok-4.7` (9 tasks) and `gpt-6.3-astra` (16 tasks, 4 styles). Treat this as strong early evidence, not a final law.
 - **Small exploratory checks:** We also ran tiny checks on older or smaller models (`grok-4.20`, `gpt-5.4-nano`, `gpt-5.4-mini`), but those sample sizes are too small for conclusions.
 - **Total API cost:** About USD 44 across all runs (USD 14.78 on xAI for v0.3 plus USD 28.96 for earlier runs).
+
+## A living benchmark for every new model
+
+With each new model release, we plan to re-run this same simple test suite. That way developers know what to keep, add, or delete from their prompts and `.md` context files (`AGENTS.md`, `CLAUDE.md`, and others).
 
 ## Bottom line
 
