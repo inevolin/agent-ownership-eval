@@ -26,13 +26,15 @@ def test_v03_verdicts():
         assert verdict[key] == "No difference"
 
 
-def test_partial_v04_is_not_published(tmp_path, monkeypatch):
-    rows, complete, _ = build_readme.collect()
-    if not complete:
-        for r in rows:
-            if r["key"] in build_readme.V04_ARMS:
-                assert r["verdict"] in ("Testing now", "Not tested yet")
-                assert r["delta"] is None
+def test_partial_v04_is_not_published():
+    rows, _, _ = build_readme.collect()
+    summary = build_readme.load("v04-results/summary.json") or {}
+    comparisons = summary.get("comparisons", summary.get("comparisons_vs_A_baseline", {}))
+    for r in rows:
+        key = r["key"]
+        if key in build_readme.V04_ARMS and comparisons.get(key, {}).get("pairs", 0) != build_readme.V04_TASKS:
+            assert r["verdict"] in ("Testing now", "Not tested yet")
+            assert r["delta"] is None
 
 
 def test_readme_style_rules():
@@ -40,3 +42,12 @@ def test_readme_style_rules():
     assert text.startswith("# AI Coding Agent Prompts: Tested DOs and DON'Ts\n")
     assert "\u2014" not in text
     assert "$" not in text
+
+
+def test_generated_summary_and_advice_are_current():
+    rows, _, _ = build_readme.collect()
+    assert build_readme.update_readme(build_readme.scorecard(rows), check=True, rows=rows)
+    text = (ROOT / "README.md").read_text()
+    summary, advice = build_readme.simple_text(rows)
+    assert summary in text
+    assert advice in text

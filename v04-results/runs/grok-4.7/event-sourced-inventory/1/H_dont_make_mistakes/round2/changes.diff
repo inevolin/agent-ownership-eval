@@ -1,0 +1,330 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -1,3 +1,6 @@
++from .store import replay
++
++
+ class Inventory:
+     def __init__(self, store):
+         self.store = store
+@@ -6,6 +9,17 @@
+         state = self.store.streams.get(stream)
+         return 0 if state is None else state["stock"]
+ 
++    def stock_at(self, stream, seq):
++        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
++            raise ValueError("Invalid sequence")
++        state = self.store.streams.get(stream)
++        version = 0 if state is None else state["version"]
++        if seq > version:
++            raise ValueError("Sequence beyond applied version")
++        if seq == 0 or state is None:
++            return 0
++        return replay(state["history"], seq)
++
+     def pending(self, stream):
+         state = self.store.streams.get(stream)
+         if state is None:
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -1,4 +1,6 @@
+ from dataclasses import dataclass
++from typing import Optional
++
+ 
+ @dataclass(frozen=True)
+ class Event:
+@@ -6,24 +8,47 @@
+     seq: int
+     kind: str
+     amount: int
++    target: Optional[int] = None
+ 
+     def __post_init__(self):
+         if not isinstance(self.stream, str) or not self.stream:
+             raise ValueError("Invalid stream")
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+             raise ValueError("Invalid sequence")
+-        if self.kind not in ("add", "remove", "reset"):
++        if self.kind not in ("add", "remove", "reset", "correct"):
+             raise ValueError("Invalid event kind")
+-        minimum = 0 if self.kind == "reset" else 1
+-        if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
++        if isinstance(self.amount, bool) or not isinstance(self.amount, int):
+             raise ValueError("Invalid amount")
++        if self.kind == "correct":
++            if (
++                isinstance(self.target, bool)
++                or not isinstance(self.target, int)
++                or self.target < 1
++                or self.target >= self.seq
++            ):
++                raise ValueError("Invalid correction target")
++            # Amount validity depends on the target event's kind, which may not
++            # be known until the correction is applied. Negative amounts can
++            # never be valid.
++            if self.amount < 0:
++                raise ValueError("Invalid amount")
++        else:
++            if self.target is not None:
++                raise ValueError("Invalid correction target")
++            minimum = 0 if self.kind == "reset" else 1
++            if self.amount < minimum:
++                raise ValueError("Invalid amount")
++
++
++def apply_amount(stock, kind, amount):
++    if kind == "add":
++        return stock + amount
++    if kind == "remove":
++        return max(0, stock - amount)
++    if kind == "reset":
++        return amount
++    return stock
++
+ 
+ def apply(stock, event):
+-    if event.kind == "add":
+-        return stock + event.amount
+-    if event.kind == "remove":
+-        return max(0, stock - event.amount)
+-    return stock_reset(event)
+-
+-def stock_reset(event):
+-    return event.amount
++    return apply_amount(stock, event.kind, event.amount)
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -1,16 +1,98 @@
+ import hashlib
+ from copy import deepcopy
+ 
+-from .models import Event, apply
+-
+-
+-def _signature(kind, amount):
++from .models import Event, apply_amount
++
++
++def _signature(kind, amount, target=None):
+     # Stable digest so compacted events can be recognized without retaining payloads.
+-    return hashlib.sha256(f"{kind}:{amount}".encode("utf-8")).hexdigest()
++    target_part = "" if target is None else str(target)
++    return hashlib.sha256(f"{kind}:{amount}:{target_part}".encode("utf-8")).hexdigest()
++
++
++def _event_signature(event):
++    return _signature(event.kind, event.amount, event.target)
++
++
++def _payload(kind, amount, target=None):
++    return (kind, int(amount), None if target is None else int(target))
++
++
++def _payload_from_event(event):
++    return _payload(event.kind, event.amount, event.target)
+ 
+ 
+ def _blank_state():
+-    return {"stock": 0, "version": 0, "events": {}, "seen": {}}
++    return {"stock": 0, "version": 0, "events": {}, "seen": {}, "history": {}}
++
++
++def _known(state, extra=None):
++    known = {}
++    if state is not None:
++        known.update(state["history"])
++        known.update(state["events"])
++    if extra:
++        for seq, event in extra.items():
++            known.setdefault(seq, _payload_from_event(event))
++    return known
++
++
++def _validate_correction(known, seq, payload):
++    _kind, amount, target = payload
++    if target not in known or target >= seq:
++        raise ValueError("Invalid correction target")
++    original_kind, _original_amount, _original_target = known[target]
++    if original_kind == "correct":
++        raise ValueError("Invalid correction target")
++    minimum = 0 if original_kind == "reset" else 1
++    if amount < minimum:
++        raise ValueError("Invalid amount")
++
++
++def _next_version(known, version):
++    while version + 1 in known:
++        version += 1
++        payload = known[version]
++        if payload[0] == "correct":
++            _validate_correction(known, version, payload)
++    return version
++
++
++def replay(history, upto):
++    corrections = {}
++    for seq in range(1, upto + 1):
++        kind, amount, target = history[seq]
++        if kind != "correct":
++            continue
++        previous = corrections.get(target)
++        if previous is None or seq > previous[0]:
++            corrections[target] = (seq, amount)
++    stock = 0
++    for seq in range(1, upto + 1):
++        kind, amount, _target = history[seq]
++        if kind == "correct":
++            continue
++        if seq in corrections:
++            amount = corrections[seq][1]
++        stock = apply_amount(stock, kind, amount)
++    return stock
++
++
++def _export_payload(payload):
++    kind, amount, target = payload
++    return [kind, amount, target]
++
++
++def _import_payload(payload):
++    if not isinstance(payload, (list, tuple)) or len(payload) < 2:
++        raise ValueError("Invalid export")
++    kind, amount = payload[0], payload[1]
++    target = payload[2] if len(payload) > 2 else None
++    if isinstance(amount, bool) or not isinstance(amount, int):
++        raise ValueError("Invalid export")
++    if target is not None and (isinstance(target, bool) or not isinstance(target, int)):
++        raise ValueError("Invalid export")
++    return _payload(kind, amount, target)
+ 
+ 
+ class EventStore:
+@@ -23,12 +105,12 @@
+             if not isinstance(event, Event):
+                 raise ValueError("Invalid event")
+ 
+-        staged = {}
++        incoming = {}
+         for event in batch:
+-            signature = _signature(event.kind, event.amount)
+-            proposed = staged.setdefault(event.stream, {})
++            signature = _event_signature(event)
++            proposed = incoming.setdefault(event.stream, {})
+             if event.seq in proposed:
+-                if proposed[event.seq] != signature:
++                if _event_signature(proposed[event.seq]) != signature:
+                     raise ValueError("Conflicting event")
+                 continue
+             state = self.streams.get(event.stream)
+@@ -36,40 +118,43 @@
+                 existing = state["seen"].get(event.seq)
+                 if existing is not None and existing != signature:
+                     raise ValueError("Conflicting event")
+-            proposed[event.seq] = signature
+-
+-        changed = set()
+-        for event in batch:
+-            state = self.streams.get(event.stream)
+-            if state is not None and event.seq in state["seen"]:
+-                continue
++            proposed[event.seq] = event
++
++        # Validate corrections that would enter the applied prefix before mutating.
++        for stream, proposed in incoming.items():
++            state = self.streams.get(stream)
++            known = _known(state, proposed)
++            version = 0 if state is None else state["version"]
++            _next_version(known, version)
++
++        for stream, proposed in incoming.items():
++            state = self.streams.get(stream)
+             if state is None:
+                 state = _blank_state()
+-                self.streams[event.stream] = state
+-            if event.seq in state["seen"]:
+-                continue
+-            state["seen"][event.seq] = _signature(event.kind, event.amount)
+-            state["events"][event.seq] = [event.kind, event.amount]
+-            changed.add(event.stream)
+-
+-        for stream in changed:
++                self.streams[stream] = state
++            for seq, event in proposed.items():
++                if seq in state["seen"]:
++                    continue
++                state["seen"][seq] = _event_signature(event)
++                state["events"][seq] = _payload_from_event(event)
+             self._advance(stream)
+ 
+     def _advance(self, stream):
+         state = self.streams[stream]
+-        version = state["version"]
+-        events = state["events"]
+-        while version + 1 in events:
+-            version += 1
+-            kind, amount = events[version]
+-            state["stock"] = apply(state["stock"], Event(stream, version, kind, amount))
++        known = _known(state)
++        version = _next_version(known, state["version"])
++        for seq in range(state["version"] + 1, version + 1):
++            state["history"][seq] = known[seq]
+         state["version"] = version
++        state["stock"] = replay(state["history"], version) if version else 0
+ 
+     def compact(self, stream):
+         state = self.streams.get(stream)
+         if state is None:
+             return
+         version = state["version"]
++        # Snapshot of the applied prefix lives in history (needed for corrections
++        # and historical queries). Drop applied payloads from the live log.
+         applied = [seq for seq in state["events"] if seq <= version]
+         for seq in applied:
+             del state["events"][seq]
+@@ -81,12 +166,16 @@
+                 "stock": state["stock"],
+                 "version": state["version"],
+                 "events": {
+-                    str(seq): [kind, amount]
+-                    for seq, (kind, amount) in state["events"].items()
++                    str(seq): _export_payload(payload)
++                    for seq, payload in state["events"].items()
+                 },
+                 "seen": {str(seq): signature for seq, signature in state["seen"].items()},
++                "history": {
++                    str(seq): _export_payload(payload)
++                    for seq, payload in state["history"].items()
++                },
+             }
+-        return {"streams": streams}
++        return deepcopy({"streams": streams})
+ 
+     @classmethod
+     def restore(cls, data):
+@@ -95,15 +184,20 @@
+         source = deepcopy(data)
+         store = cls()
+         for name, state in source["streams"].items():
++            if not isinstance(state, dict):
++                raise ValueError("Invalid export")
+             events = {}
+             for seq, payload in state.get("events", {}).items():
+-                kind, amount = payload
+-                events[int(seq)] = [kind, int(amount)]
++                events[int(seq)] = _import_payload(payload)
++            history = {}
++            for seq, payload in state.get("history", {}).items():
++                history[int(seq)] = _import_payload(payload)
+             seen = {int(seq): signature for seq, signature in state.get("seen", {}).items()}
+             store.streams[name] = {
+                 "stock": int(state["stock"]),
+                 "version": int(state["version"]),
+                 "events": events,
+                 "seen": seen,
++                "history": history,
+             }
+         return store

@@ -1,0 +1,43 @@
+diff --git a/txstore/transaction.py b/txstore/transaction.py
+--- a/txstore/transaction.py
++++ b/txstore/transaction.py
+@@ -23,6 +23,39 @@
+         self.reads = set()
+         self.scan_prefixes = set()
+         self.status = "active"
++        # Ordered savepoints: name -> copy of local writes at that point.
++        self._savepoints = {}
++        self._savepoint_order = []
++
++    def _require_savepoint_name(self, name):
++        if not isinstance(name, str) or name == "":
++            raise ValueError("savepoint name must be a nonempty string")
++
++    def savepoint(self, name):
++        self._ensure_active()
++        self._require_savepoint_name(name)
++        if name not in self._savepoints:
++            self._savepoint_order.append(name)
++        self._savepoints[name] = dict(self.writes)
++
++    def rollback_to(self, name):
++        self._ensure_active()
++        self._require_savepoint_name(name)
++        if name not in self._savepoints:
++            raise KeyError(name)
++        self.writes = dict(self._savepoints[name])
++        index = self._savepoint_order.index(name)
++        for later in self._savepoint_order[index + 1 :]:
++            del self._savepoints[later]
++        del self._savepoint_order[index + 1 :]
++
++    def release(self, name):
++        self._ensure_active()
++        self._require_savepoint_name(name)
++        if name not in self._savepoints:
++            raise KeyError(name)
++        del self._savepoints[name]
++        self._savepoint_order.remove(name)
+ 
+     def _ensure_active(self):
+         if self.status != "active":

@@ -1,0 +1,71 @@
+{
+  "task_id": "tenant-connection-pool",
+  "tier": "hard",
+  "condition": "I_please",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_tenant_connection_pool.py::test_atomic_acquisition": "passed",
+      "tests/visible/test_tenant_connection_pool.py::test_session_releases_on_error": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": false,
+    "total": 4,
+    "passed_count": 3,
+    "failed_count": 1,
+    "tests": {
+      "_grading/test_hidden_tenant_connection_pool.py::test_quota_bypass_and_double_release": "passed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_global_fifo": "passed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_close_wakes_waiters": "failed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_validation": "passed"
+    },
+    "timed_out": false,
+    "output": "..F.                                                                     [100%]\n=================================== FAILURES ===================================\n___________________________ test_close_wakes_waiters ___________________________\n\n    def test_close_wakes_waiters():\n        p = Pool(1,{\"a\":1})\n        lease = p.acquire(\"a\")\n        out = []\n        t = start(p,\"a\",1,out,timeout=None)\n>       wait_for(p,1)\n\n_grading/test_hidden_tenant_connection_pool.py:59: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\npool = <pooling.pool.Pool object at 0x7fe20b9881d0>, count = 1\n\n    def wait_for(pool, count):\n        deadline = time.monotonic() + 3\n        while time.monotonic() < deadline:\n            if pool.stats()[\"waiting\"] == count:\n                return\n            time.sleep(0.005)\n>       pytest.fail(\"Waiting requests did not reach expected count\")\nE       Failed: Waiting requests did not reach expected count\n\n_grading/test_hidden_tenant_connection_pool.py:12: Failed\n=========================== short test summary info ============================\nFAILED _grading/test_hidden_tenant_connection_pool.py::test_close_wakes_waiters\n1 failed, 3 passed in 3.03s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 1,
+    "added_lines": 86,
+    "removed_lines": 16,
+    "changed_lines": 102
+  },
+  "usage": {
+    "turns": 10,
+    "input_tokens": 52528,
+    "output_tokens": 8149,
+    "cached_tokens": 41728,
+    "reasoning_tokens": 7061,
+    "total_tokens": 60677,
+    "cost_usd": 0.091358,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 181.711,
+  "trial": 1,
+  "oes": 1.3421052631578947,
+  "reference_changed_lines": 76,
+  "provenance": {
+    "source": "v0.4 simple prompts grok runner"
+  }
+}

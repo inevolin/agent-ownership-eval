@@ -1,0 +1,76 @@
+diff --git a/billing/invoice.py b/billing/invoice.py
+--- a/billing/invoice.py
++++ b/billing/invoice.py
+@@ -2,8 +2,23 @@
+ from billing.models import check_int, percent
+ 
+ 
++def _tax_rates(tax_rates, skus):
++    if tax_rates is None:
++        return {}
++    try:
++        pairs = list(tax_rates.items())
++    except AttributeError:
++        raise ValueError("Invalid tax rates") from None
++    rates = {}
++    for sku, rate in pairs:
++        if sku not in skus:
++            raise ValueError("Unknown SKU")
++        rates[sku] = check_int(rate, 0, 100)
++    return rates
++
++
+ class Invoice:
+-    def __init__(self, items, order_discount=0, coupon=0):
++    def __init__(self, items, order_discount=0, coupon=0, tax_rates=None):
+         order_discount = check_int(order_discount, 0, 100)
+         coupon = check_int(coupon, 0)
+         items = list(items)
+@@ -12,6 +27,7 @@
+             if item.sku in seen:
+                 raise ValueError("Duplicate SKU")
+             seen.add(item.sku)
++        rates = _tax_rates(tax_rates, seen)
+         self.items = {item.sku: item for item in items}
+ 
+         subtotals = []
+@@ -31,7 +47,15 @@
+             for remaining, share in zip(after_order, allocate(coupon_amount, after_order))
+         ]
+         self.net = {item.sku: net for item, net in zip(items, nets)}
++        self.tax = {
++            item.sku: percent(net, rates.get(item.sku, 0))
++            for item, net in zip(items, nets)
++        }
+ 
+     @property
+     def total(self):
+         return sum(self.net.values())
++
++    @property
++    def grand_total(self):
++        return self.total + sum(self.tax.values())
+diff --git a/billing/refunds.py b/billing/refunds.py
+--- a/billing/refunds.py
++++ b/billing/refunds.py
+@@ -15,11 +15,16 @@
+         if already + quantity > item.quantity:
+             raise ValueError("Refund exceeds remaining units")
+         net = self.invoice.net[sku]
++        tax = self.invoice.tax[sku]
+         total_quantity = item.quantity
+ 
+-        def cumulative(units):
+-            return (net * units) // total_quantity
++        def cumulative(amount, units):
++            return (amount * units) // total_quantity
+ 
+-        amount = cumulative(already + quantity) - cumulative(already)
+-        self.refunded[sku] = already + quantity
++        end = already + quantity
++        amount = (
++            cumulative(net, end) - cumulative(net, already)
++            + cumulative(tax, end) - cumulative(tax, already)
++        )
++        self.refunded[sku] = end
+         return amount

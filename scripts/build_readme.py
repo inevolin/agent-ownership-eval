@@ -1,15 +1,15 @@
 """Build the README scorecard and the README figures from saved results.
 
-Reads v03-results/summary.json (grok-4.7 and gpt-6.3-astra) and, when it exists
-and is complete, v04-results/summary.json (five one-line prompt add-ons).
+Reads v03-results/summary.json (grok-4.7 and gpt-6.3-astra) and, when it exists,
+v04-results/summary.json (five one-line prompt add-ons).
 Then it:
   * rewrites the block between the SCORECARD markers in README.md,
   * writes figures/hero_prompt_dos_and_donts{,_dark}.{png,svg},
   * writes figures/how_the_test_works{,_dark}.{png,svg},
   * writes figures/social_preview{,_dark}.png (1280x640).
 
-A v0.4 prompt style is shown as "Testing now" until all 9 tasks are paired for
-all five styles. Partial v0.4 results are never shown.
+Each v0.4 prompt style is shown as "Testing now" until all 9 of its tasks are
+paired with the baseline. Partial v0.4 results are never shown.
 
 Usage:
   .venv/bin/python scripts/build_readme.py
@@ -104,19 +104,27 @@ def collect():
 
     v04 = load("v04-results/summary.json")
     v04_complete = False
+    published = set()
     if v04:
         m = v04.get("models", {}).get("xai/grok-4.7", v04)
-        c4 = m.get("comparisons_vs_A_baseline", {})
-        v04_complete = all(a in c4 and c4[a].get("pairs", 0) >= V04_TASKS for a in V04_ARMS)
-        if v04_complete:
-            comps.update(c4)
-            arms.update(m.get("arms", {}))
+        c4 = m.get("comparisons", m.get("comparisons_vs_A_baseline", {}))
+        missing_arms = {a for _, a in m.get("missing_cells", [])}
+        for a in V04_ARMS:
+            c = c4.get(a)
+            if (c and c.get("pairs", 0) == V04_TASKS and a not in missing_arms
+                    and c.get("classification") in ("DO", "DON'T", "INCONCLUSIVE")
+                    and m.get("arm_status", {}).get(a, "complete") == "complete"):
+                published.add(a)
+                comps[a] = c
+                if a in m.get("arms", {}):
+                    arms[a] = m["arms"][a]
+        v04_complete = len(published) == len(V04_ARMS)
 
     rows = []
     for key, label, example, chart in STYLES:
         row = dict(key=key, label=label, example=example, chart=chart, delta=None, note="")
         c = comps.get(key)
-        if key in V04_ARMS and not v04_complete:
+        if key in V04_ARMS and key not in published:
             row.update(verdict="Testing now", kind="testing", result="**Testing now**")
             rows.append(row)
             continue
@@ -128,7 +136,15 @@ def collect():
         d = c["round2_token_pct_delta"]["estimate"]
         row["delta"] = d * 100
         regr = arms.get(key, {}).get("round2_regressions", 0) or 0
-        if cls == "DO":
+        r2 = c.get("round2_pass_delta", {}).get("estimate")
+        reason = c.get("classification_reason", "")
+        if key in V04_ARMS and cls == "DO" and reason.startswith("Round 2 pass rate"):
+            row.update(verdict="Helped", kind="helped",
+                       result="**Helped**: the next AI passed more tasks")
+        elif key in V04_ARMS and cls == "DON'T" and reason.startswith("Round 2 pass rate"):
+            row.update(verdict="Hurt", kind="hurt",
+                       result="**Hurt**: the next AI passed fewer tasks")
+        elif cls == "DO":
             row.update(verdict="Helped", kind="helped",
                        result=f"**Helped**: the next AI needed {abs(d) * 100:.1f}% less work")
         elif cls == "DON'T":
@@ -143,15 +159,96 @@ def collect():
         else:
             note = ""
             if regr:
-                note = f". This was also the only style that broke an old test" if regr == 1 else \
-                    f". It broke {regr} old tests"
+                total_broken = sum(t.get("round2_regressions") or 0 for a, t in arms.items() if a in comps)
+                if regr == 1 and total_broken == 1:
+                    note = ". This was also the only style that broke an old test"
+                else:
+                    note = f". It broke {regr} old test" + ("s" if regr > 1 else "")
             row.update(verdict="No difference", kind="neutral", result=f"**No difference**{note}")
+        if key in V04_ARMS and cls == "INCONCLUSIVE" and r2 is not None and r2 < 0:
+            failed_t = round(arms[key]["round2_pass_rate"] * arms[key]["n"])
+            base_passed = round(arms["A_baseline"]["round2_pass_rate"] * arms["A_baseline"]["n"])
+            row["result"] += (f". The next AI passed {failed_t} of {V04_TASKS} tasks, "
+                              f"compared with {base_passed} of {V04_TASKS} "
+                              "with the plain prompt, but this difference was not statistically clear")
         if regr and cls != "INCONCLUSIVE":
             row["result"] += f". It broke {regr} old test" + ("s" if regr > 1 else "")
         rows.append(row)
     order = {"helped": 0, "hurt": 1, "neutral": 2, "baseline": 3, "testing": 4}
     rows.sort(key=lambda r: order[r["kind"]])
     return rows, v04_complete, g
+
+
+
+ADVICE_PREFIXES = (
+    "- **Also add simple lines:**",
+    "- **Also delete simple lines:**",
+    "- **Do not count on simple lines:**",
+)
+
+
+def join_names(names):
+    if len(names) <= 1:
+        return "".join(names)
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def simple_text(rows):
+    by_kind = {k: [] for k in ("helped", "hurt", "neutral", "testing")}
+    index = {r["key"]: r for r in rows}
+    styles = {key: example for key, _, example, _ in STYLES}
+    for key in V04_ARMS:
+        by_kind[index[key]["kind"]].append(styles[key])
+    summary = []
+    advice = []
+    for kind, sentence, recommendation in (
+        ("helped", "**helped**", "**Also add simple lines:**"),
+        ("hurt", "**hurt**", "**Also delete simple lines:**"),
+        ("neutral", "made **no clear difference**", "**Do not count on simple lines:**"),
+    ):
+        names = by_kind[kind]
+        if names:
+            joined = join_names(names)
+            summary.append(f"Adding {joined} {sentence}.")
+            if kind == "neutral":
+                advice.append(f"- {recommendation} We found no clear difference from a plain prompt when adding {joined}")
+            else:
+                advice.append(f"- {recommendation} {joined}. See the scorecard for the measured results.")
+    if by_kind["testing"]:
+        pending = {
+            "K_step_by_step": "thinking step by step",
+            "L_double_check": "double-checking the work",
+            "H_dont_make_mistakes": "avoiding mistakes",
+            "I_please": "saying please",
+            "J_thank_you": "saying thank you",
+        }
+        names = [pending[k] for k in V04_ARMS if index[k]["kind"] == "testing"]
+        summary.append(f"We are still testing the lines about {join_names(names)}.")
+    return " ".join(summary), NL.join(advice)
+
+
+def replace_simple_text(text, summary, advice):
+    prefix = 'Lines like "act like the owner" or ALL-CAPS rules made **no clear difference**. '
+    lines = []
+    in_advice = False
+    for line in text.split(NL):
+        if line.startswith("**What we found so far on grok-4.7:**") and prefix in line:
+            line = line[:line.index(prefix) + len(prefix)] + summary
+        if line.startswith("## "):
+            if in_advice:
+                # Insert before the blank line that ends the recommendations.
+                at = len(lines)
+                while at > 0 and lines[at - 1] == "":
+                    at -= 1
+                if advice:
+                    lines[at:at] = advice.split(NL)
+                in_advice = False
+            elif line == "## What to change in your AGENTS.md or CLAUDE.md":
+                in_advice = True
+        if in_advice and line.startswith(tuple(ADVICE_PREFIXES)):
+            continue
+        lines.append(line)
+    return NL.join(lines)
 
 
 def scorecard(rows):
@@ -166,7 +263,7 @@ def scorecard(rows):
     return NL.join(out)
 
 
-def update_readme(block, check=False):
+def update_readme(block, check=False, rows=None):
     path = ROOT / "README.md"
     text = path.read_text()
     if START not in text or END not in text:
@@ -174,6 +271,9 @@ def update_readme(block, check=False):
     a = text.index(START)
     b = text.index(END) + len(END)
     new = text[:a] + block + text[b:]
+    if rows is not None:
+        summary, advice = simple_text(rows)
+        new = replace_simple_text(new, summary, advice)
     if check:
         return new == text
     if new != text:
@@ -286,7 +386,10 @@ def hero(rows, theme):
         sp.set_visible(False)
     ax.grid(axis="x", color=T["faint"], lw=0.9, zorder=0)
     ax.set_axisbelow(True)
-    fig.text(0.05, 0.38 / H, "Less follow-up work is better. 127 frontier runs in total: 63 on grok-4.7 and 64 on gpt-6.3-astra.",
+    v04 = load("v04-results/summary.json") or {}
+    grok_runs = 63 + v04.get("completed_v04_cells", 0)
+    total_runs = grok_runs + 64
+    fig.text(0.05, 0.38 / H, f"Less follow-up work is better. Completed frontier runs: {total_runs} ({grok_runs} grok-4.7, 64 gpt-6.3-astra).",
              fontsize=12, color=T["muted"], va="center")
     fig.text(0.975, 0.38 / H, "nevolin.be", fontsize=12, color=T["muted"], va="center", ha="right")
     save(fig, "hero_prompt_dos_and_donts", theme)
@@ -356,7 +459,7 @@ def main():
     ap.add_argument("--no-figures", action="store_true")
     args = ap.parse_args()
     rows, v04_complete, _ = collect()
-    ok = update_readme(scorecard(rows), check=args.check)
+    ok = update_readme(scorecard(rows), check=args.check, rows=rows)
     if args.check:
         print("README scorecard is up to date" if ok else "README scorecard is stale")
         sys.exit(0 if ok else 1)

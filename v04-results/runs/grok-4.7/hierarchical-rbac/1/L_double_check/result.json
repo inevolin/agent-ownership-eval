@@ -1,0 +1,70 @@
+{
+  "task_id": "hierarchical-rbac",
+  "tier": "medium",
+  "condition": "L_double_check",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 30,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_hierarchical_rbac.py::test_inherited_deny": "passed",
+      "tests/visible/test_hierarchical_rbac.py::test_cycle": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 3,
+    "passed_count": 3,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_hierarchical_rbac.py::test_diamond_and_late_definition": "passed",
+      "_grading/test_hidden_hierarchical_rbac.py::test_wildcards_and_boundaries": "passed",
+      "_grading/test_hidden_hierarchical_rbac.py::test_duplicate_and_deep_chain": "passed"
+    },
+    "timed_out": false,
+    "output": "...                                                                      [100%]\n3 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 1,
+    "added_lines": 27,
+    "removed_lines": 10,
+    "changed_lines": 37
+  },
+  "usage": {
+    "turns": 10,
+    "input_tokens": 30880,
+    "output_tokens": 2876,
+    "cached_tokens": 24832,
+    "reasoning_tokens": 2336,
+    "total_tokens": 33756,
+    "cost_usd": 0.041768,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 85.59,
+  "trial": 1,
+  "oes": 1.15625,
+  "reference_changed_lines": 32,
+  "provenance": {
+    "source": "v0.4 simple prompts grok runner"
+  }
+}

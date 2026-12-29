@@ -1,0 +1,21 @@
+diff --git a/pooling/pool.py b/pooling/pool.py
+--- a/pooling/pool.py
++++ b/pooling/pool.py
+@@ -107,6 +107,17 @@
+             if not self._closed:
+                 self._grant_fair()
+ 
++    def set_quota(self, tenant, quota):
++        if not _positive_int(quota):
++            raise ValueError("quota must be a positive integer")
++        with self._lock:
++            if self._closed:
++                raise RuntimeError("pool is closed")
++            self.quotas[tenant] = quota
++            if tenant not in self._active:
++                self._active[tenant] = 0
++            self._grant_fair()
++
+     def close(self):
+         with self._lock:
+             if self._closed:

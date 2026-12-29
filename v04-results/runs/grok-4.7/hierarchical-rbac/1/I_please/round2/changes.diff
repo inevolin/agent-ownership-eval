@@ -1,0 +1,70 @@
+diff --git a/access/directory.py b/access/directory.py
+--- a/access/directory.py
++++ b/access/directory.py
+@@ -7,3 +7,6 @@
+ 
+     def filter(self, user, action, resources):
+         return [resource for resource in resources if self.can(user, action, resource)]
++
++    def explain(self, user, action, resource):
++        return self.policy.explain(user, action, resource)
+diff --git a/access/policy.py b/access/policy.py
+--- a/access/policy.py
++++ b/access/policy.py
+@@ -5,14 +5,29 @@
+     def __init__(self):
+         self.roles = {}
+         self.users = {}
++        self.suspended = set()
+ 
+     def add_role(self, name, parents=(), allow=(), deny=()):
+         if name in self.roles:
+             raise ValueError(f"duplicate role: {name}")
+         self.roles[name] = Role(name, tuple(parents), tuple(allow), tuple(deny))
+ 
++    def remove_role(self, name):
++        self.roles.pop(name, None)
++
+     def assign(self, user, role):
+         self.users.setdefault(user, set()).add(role)
++
++    def revoke(self, user, role):
++        roles = self.users.get(user)
++        if roles is not None:
++            roles.discard(role)
++
++    def suspend(self, user):
++        self.suspended.add(user)
++
++    def restore(self, user):
++        self.suspended.discard(user)
+ 
+     def _collect(self, name, seen):
+         if name in seen or name not in self.roles:
+@@ -21,7 +36,9 @@
+         for parent in self.roles[name].parents:
+             self._collect(parent, seen)
+ 
+-    def check(self, user, action, resource):
++    def _decision(self, user, action, resource):
++        if user in self.suspended:
++            return "deny"
+         seen = set()
+         for role_name in self.users.get(user, ()):
+             self._collect(role_name, seen)
+@@ -35,4 +52,14 @@
+                 allowed = True
+             if denied and allowed:
+                 break
+-        return allowed and not denied
++        if denied:
++            return "deny"
++        if allowed:
++            return "allow"
++        return "default_deny"
++
++    def check(self, user, action, resource):
++        return self._decision(user, action, resource) == "allow"
++
++    def explain(self, user, action, resource):
++        return self._decision(user, action, resource)

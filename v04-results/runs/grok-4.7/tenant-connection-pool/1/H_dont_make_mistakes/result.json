@@ -1,0 +1,71 @@
+{
+  "task_id": "tenant-connection-pool",
+  "tier": "hard",
+  "condition": "H_dont_make_mistakes",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_tenant_connection_pool.py::test_atomic_acquisition": "passed",
+      "tests/visible/test_tenant_connection_pool.py::test_session_releases_on_error": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 4,
+    "passed_count": 4,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_tenant_connection_pool.py::test_quota_bypass_and_double_release": "passed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_global_fifo": "passed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_close_wakes_waiters": "passed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_validation": "passed"
+    },
+    "timed_out": false,
+    "output": "....                                                                     [100%]\n4 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 1,
+    "added_lines": 105,
+    "removed_lines": 13,
+    "changed_lines": 118
+  },
+  "usage": {
+    "turns": 10,
+    "input_tokens": 53491,
+    "output_tokens": 8587,
+    "cached_tokens": 38144,
+    "reasoning_tokens": 7361,
+    "total_tokens": 62078,
+    "cost_usd": 0.101288,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 210.172,
+  "trial": 1,
+  "oes": 1.5526315789473684,
+  "reference_changed_lines": 76,
+  "provenance": {
+    "source": "v0.4 simple prompts grok runner"
+  }
+}

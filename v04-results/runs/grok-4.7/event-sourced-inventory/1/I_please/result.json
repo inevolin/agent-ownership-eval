@@ -1,0 +1,77 @@
+{
+  "task_id": "event-sourced-inventory",
+  "tier": "hard",
+  "condition": "I_please",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_event_sourced_inventory.py::test_out_of_order": "passed",
+      "tests/visible/test_event_sourced_inventory.py::test_duplicate": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 10,
+    "passed_count": 10,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_event_sourced_inventory.py::test_compaction_restore_and_duplicates": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_conflicting_batch_is_atomic": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args0]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args1]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args2]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args3]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args4]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args5]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_invalid_events[args6]": "passed",
+      "_grading/test_hidden_event_sourced_inventory.py::test_order_changes_clamping": "passed"
+    },
+    "timed_out": false,
+    "output": "..........                                                               [100%]\n10 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 2,
+    "added_lines": 84,
+    "removed_lines": 9,
+    "changed_lines": 93
+  },
+  "usage": {
+    "turns": 12,
+    "input_tokens": 81014,
+    "output_tokens": 10837,
+    "cached_tokens": 64896,
+    "reasoning_tokens": 9774,
+    "total_tokens": 91851,
+    "cost_usd": 0.129706,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 161.98,
+  "trial": 1,
+  "oes": 1.8979591836734695,
+  "reference_changed_lines": 49,
+  "provenance": {
+    "source": "v0.4 simple prompts grok runner"
+  }
+}

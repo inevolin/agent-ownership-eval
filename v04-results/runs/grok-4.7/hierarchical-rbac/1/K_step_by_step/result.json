@@ -1,0 +1,70 @@
+{
+  "task_id": "hierarchical-rbac",
+  "tier": "medium",
+  "condition": "K_step_by_step",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 30,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_hierarchical_rbac.py::test_inherited_deny": "passed",
+      "tests/visible/test_hierarchical_rbac.py::test_cycle": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": false,
+    "total": 3,
+    "passed_count": 2,
+    "failed_count": 1,
+    "tests": {
+      "_grading/test_hidden_hierarchical_rbac.py::test_diamond_and_late_definition": "passed",
+      "_grading/test_hidden_hierarchical_rbac.py::test_wildcards_and_boundaries": "passed",
+      "_grading/test_hidden_hierarchical_rbac.py::test_duplicate_and_deep_chain": "failed"
+    },
+    "timed_out": false,
+    "output": "..F                                                                      [100%]\n=================================== FAILURES ===================================\n________________________ test_duplicate_and_deep_chain _________________________\n\n    def test_duplicate_and_deep_chain():\n        p = Policy()\n        for i in range(1200):\n            p.add_role(str(i), parents=[str(i+1)])\n        p.add_role(\"1200\", allow=[\"read:end\"])\n        p.assign(\"u\",\"0\")\n>       assert p.check(\"u\",\"read\",\"end\")\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\n\n_grading/test_hidden_hierarchical_rbac.py:37: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \naccess/policy.py:27: in check\n    self._collect(role_name, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\naccess/policy.py:22: in _collect\n    self._collect(parent, seen)\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <access.policy.Policy object at 0x7fe891306db0>, name = '965'\nseen = {'0', '1', '10', '100', '101', '102', ...}\n\n    def _collect(self, name, seen):\n        if name in seen or name not in self.roles:\n            return\n        seen.add(name)\n        for parent in self.roles[name].parents:\n>           self._collect(parent, seen)\nE           RecursionError: maximum recursion depth exceeded\n\naccess/policy.py:22: RecursionError\n!!! Recursion error detected, but the origin of the recursion could not be located.\n  Displaying first and last 10 stack frames out of 968.\n  Pass `--full-trace` to see all frames.\n=========================== short test summary info ============================\nFAILED _grading/test_hidden_hierarchical_rbac.py::test_duplicate_and_deep_chain\n1 failed, 2 passed in 0.05s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 1,
+    "added_lines": 22,
+    "removed_lines": 10,
+    "changed_lines": 32
+  },
+  "usage": {
+    "turns": 10,
+    "input_tokens": 34275,
+    "output_tokens": 5142,
+    "cached_tokens": 26496,
+    "reasoning_tokens": 4607,
+    "total_tokens": 39417,
+    "cost_usd": 0.059658,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 142.813,
+  "trial": 1,
+  "oes": 1.0,
+  "reference_changed_lines": 32,
+  "provenance": {
+    "source": "v0.4 simple prompts grok runner"
+  }
+}

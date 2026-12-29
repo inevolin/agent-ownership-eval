@@ -1,0 +1,95 @@
+diff --git a/cachekit/cache.py b/cachekit/cache.py
+--- a/cachekit/cache.py
++++ b/cachekit/cache.py
+@@ -1,31 +1,61 @@
+-from .storage import Storage, Entry
++from .storage import Entry, Storage
+ 
+-MISSING = object()
+ 
+ class Cache:
+     def __init__(self, capacity, ttl, clock):
++        if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity <= 0:
++            raise ValueError("capacity must be a positive integer")
++        if isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or ttl <= 0:
++            raise ValueError("ttl must be a positive number")
+         self.capacity = capacity
+         self.ttl = ttl
+         self.clock = clock
+         self.storage = Storage()
+ 
+     def get(self, namespace, key, default=None):
+-        entry = self.storage.entries.get((namespace, key))
+-        if entry is None or self.clock() > entry.expires:
++        ident = (namespace, key)
++        entry = self.storage.entries.get(ident)
++        if entry is None or self._is_expired(entry):
+             return default
++        self.storage.entries.move_to_end(ident)
+         return entry.value
+ 
+     def set(self, namespace, key, value):
++        self._purge_expired()
+         entries = self.storage.entries
+-        if len(entries) >= self.capacity and (namespace, key) not in entries:
++        ident = (namespace, key)
++        if ident not in entries and len(entries) >= self.capacity:
+             entries.popitem(last=False)
+-        entries[(namespace, key)] = Entry(value, self.clock() + self.ttl)
++        entries[ident] = Entry(value, self.clock() + self.ttl)
++        entries.move_to_end(ident)
+ 
+     def invalidate(self, namespace):
+-        keys = [k for k in self.storage.entries if k[0].startswith(namespace)]
+-        for key in keys:
+-            del self.storage.entries[key]
+-        return len(keys)
++        now = self.clock()
++        entries = self.storage.entries
++        removed = 0
++        keys = [ident for ident in entries if self._in_namespace(ident[0], namespace)]
++        for ident in keys:
++            entry = entries.pop(ident)
++            if now < entry.expires:
++                removed += 1
++        return removed
+ 
+     def __len__(self):
+-        return len(self.storage.entries)
++        now = self.clock()
++        return sum(1 for entry in self.storage.entries.values() if now < entry.expires)
++
++    def _is_expired(self, entry, now=None):
++        if now is None:
++            now = self.clock()
++        return now >= entry.expires
++
++    def _purge_expired(self):
++        now = self.clock()
++        entries = self.storage.entries
++        expired = [ident for ident, entry in entries.items() if now >= entry.expires]
++        for ident in expired:
++            del entries[ident]
++
++    @staticmethod
++    def _in_namespace(entry_namespace, namespace):
++        return entry_namespace == namespace or entry_namespace.startswith(namespace + "/")
+diff --git a/cachekit/service.py b/cachekit/service.py
+--- a/cachekit/service.py
++++ b/cachekit/service.py
+@@ -1,10 +1,13 @@
++_MISSING = object()
++
++
+ class CacheService:
+     def __init__(self, cache):
+         self.cache = cache
+ 
+     def get_or_load(self, namespace, key, loader):
+-        value = self.cache.get(namespace, key)
+-        if not value:
++        value = self.cache.get(namespace, key, _MISSING)
++        if value is _MISSING:
+             value = loader()
+             self.cache.set(namespace, key, value)
+         return value

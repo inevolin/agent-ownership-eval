@@ -4,7 +4,7 @@
 
 Many people add these lines to their prompts, or to files like `AGENTS.md` and `CLAUDE.md`. We tested what they really do. One AI writes the code. Then a fresh AI gets that code and adds a new feature. If the first AI left messy or bloated code, the fresh AI needs more work, or breaks old tests.
 
-**What we found so far on grok-4.7:** telling the AI to make only the smallest change **helped**. Telling it to add extra checks and safety code **hurt**. Lines like "act like the owner" or ALL-CAPS rules made **no clear difference**. Simple lines like "please" and "thank you" are **testing now**.
+**What we found so far on grok-4.7:** telling the AI to make only the smallest change **helped**. Telling it to add extra checks and safety code **hurt**. Lines like "act like the owner" or ALL-CAPS rules made **no clear difference**. Adding "Please don't make mistakes.", "Please solve this task." and "Thank you!" made **no clear difference**. We are still testing the lines about thinking step by step and double-checking the work.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="figures/hero_prompt_dos_and_donts_dark.png">
@@ -26,9 +26,9 @@ Each style is the same plain prompt plus one extra instruction. Results are from
 | Stop and rethink when stuck | "Stop repeating the current approach. Re-read the requirements ..." (sent only when stuck) | **No difference** |
 | Owner plus rethink when stuck | The owner line and the rethink line together | **No difference** |
 | Strict rules in ALL CAPS | "CRITICAL: You MUST follow these rules. ALWAYS ... NEVER ..." | **No difference**. This was also the only style that broke an old test |
-| Ask the AI to avoid mistakes | "Please don't make mistakes." | **Testing now** |
-| Say please | "Please solve this task." | **Testing now** |
-| Say thank you | "Thank you!" | **Testing now** |
+| Ask the AI to avoid mistakes | "Please don't make mistakes." | **No difference** |
+| Say please | "Please solve this task." | **No difference**. The next AI passed 8 of 9 tasks, compared with 9 of 9 with the plain prompt, but this difference was not statistically clear |
+| Say thank you | "Thank you!" | **No difference** |
 | Ask the AI to think step by step | "Take a deep breath and think step by step." | **Testing now** |
 | Ask the AI to check its work | "Double-check your work before you finish." | **Testing now** |
 
@@ -39,6 +39,7 @@ Each style is the same plain prompt plus one extra instruction. Results are from
 - **Add:** "Make the minimal change needed. Do not add tests, docs, or refactoring unless asked." The next AI needed 24.8% less work, and every follow-up test passed.
 - **Delete:** blanket rules like "validate all inputs, guard every edge case, add docstrings and comments". Code changes were about 3 times bigger, and the next AI needed 28.1% more work, with no better test score.
 - **Do not count on:** "act like the owner", "step back and rethink", or ALL-CAPS CRITICAL / ALWAYS / NEVER rules. None beat a plain prompt. ALL CAPS caused the only broken old test.
+- **Do not count on simple lines:** We found no clear difference from a plain prompt when adding "Please don't make mistakes.", "Please solve this task." and "Thank you!"
 
 ## One task up close
 
@@ -66,6 +67,7 @@ All three passed both rounds. The defensive version changed about 5 times as man
 ## Honest limits
 
 - One run per prompt style per task, and only 9 tasks on grok-4.7. This is early evidence, not a law.
+- The five short, simple lines were tested later, with the same settings. We compared them with the same 9 earlier plain-prompt runs. They add more prompt styles, not more runs per style.
 - gpt-6.3-astra ran 4 of the styles (64 runs). None beat the plain prompt there either.
 - **No difference** means we found no clear difference. It does not prove a line never matters.
 - Small checks on older or smaller models were too small for conclusions. See the reports.
@@ -84,6 +86,7 @@ pytest
 These commands run the local tests and call no AI model. To refresh this scorecard and the charts after new results:
 
 ```bash
+python scripts/report_v04.py
 python scripts/build_readme.py
 ```
 
@@ -92,7 +95,7 @@ Want to add a prompt style or a model? See [CONTRIBUTING.md](CONTRIBUTING.md).
 <details>
 <summary>Full data and related research</summary>
 
-- [Latest results (v0.3)](v03-results/report.md), [earlier results (v0.2)](v02-results/report.md), [first trial (v0.1)](pilot-results/report.md)
+- [Latest results (v0.4)](v04-results/report.md), [earlier frontier results (v0.3)](v03-results/report.md), [earlier results (v0.2)](v02-results/report.md), [first trial (v0.1)](pilot-results/report.md)
 - [Experiment plan](PREREGISTRATION.md)
 - [Related research](docs/background.md): Amazon, Anthropic, ETH Zurich, and NC State findings on prompt and instruction-file bloat
 

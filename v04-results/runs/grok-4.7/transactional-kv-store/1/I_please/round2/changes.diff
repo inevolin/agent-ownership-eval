@@ -1,0 +1,56 @@
+diff --git a/txstore/transaction.py b/txstore/transaction.py
+--- a/txstore/transaction.py
++++ b/txstore/transaction.py
+@@ -18,7 +18,18 @@
+         self.writes = {}
+         self.read_set = set()
+         self.scan_prefixes = set()
++        self.savepoints = []
+         self.status = "active"
++
++    def _validate_savepoint_name(self, name):
++        if not isinstance(name, str) or name == "":
++            raise ValueError("savepoint name must be a nonempty string")
++
++    def _find_savepoint(self, name):
++        for index, (existing, writes) in enumerate(self.savepoints):
++            if existing == name:
++                return index, writes
++        return None, None
+ 
+     def _require_active(self):
+         if self.status != "active":
+@@ -56,6 +67,33 @@
+             else:
+                 visible[key] = value
+         return sorted(visible.items())
++
++    def savepoint(self, name):
++        self._require_active()
++        self._validate_savepoint_name(name)
++        snapshot = dict(self.writes)
++        index, _writes = self._find_savepoint(name)
++        if index is None:
++            self.savepoints.append((name, snapshot))
++        else:
++            self.savepoints[index] = (name, snapshot)
++
++    def rollback_to(self, name):
++        self._require_active()
++        self._validate_savepoint_name(name)
++        index, writes = self._find_savepoint(name)
++        if index is None:
++            raise KeyError(name)
++        self.writes = dict(writes)
++        del self.savepoints[index + 1 :]
++
++    def release(self, name):
++        self._require_active()
++        self._validate_savepoint_name(name)
++        index, _writes = self._find_savepoint(name)
++        if index is None:
++            raise KeyError(name)
++        del self.savepoints[index]
+ 
+     def commit(self):
+         with self.store.lock:

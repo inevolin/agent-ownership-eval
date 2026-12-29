@@ -1,0 +1,52 @@
+diff --git a/access/policy.py b/access/policy.py
+--- a/access/policy.py
++++ b/access/policy.py
+@@ -1,4 +1,5 @@
+-from .roles import Role
++from .roles import Role, matches
++
+ 
+ class Policy:
+     def __init__(self):
+@@ -6,19 +7,32 @@
+         self.users = {}
+ 
+     def add_role(self, name, parents=(), allow=(), deny=()):
++        if name in self.roles:
++            raise ValueError(f"duplicate role: {name}")
+         self.roles[name] = Role(name, tuple(parents), tuple(allow), tuple(deny))
+ 
+     def assign(self, user, role):
+         self.users.setdefault(user, set()).add(role)
+ 
+-    def _role_check(self, name, action, resource):
+-        role = self.roles.get(name)
+-        if role is None:
+-            return False
+-        requested = action + ":" + resource
+-        if requested in role.allow or "*:*" in role.allow:
+-            return True
+-        return any(self._role_check(parent, action, resource) for parent in role.parents)
++    def _collect(self, name, seen):
++        if name in seen or name not in self.roles:
++            return
++        seen.add(name)
++        for parent in self.roles[name].parents:
++            self._collect(parent, seen)
++
++    def _roles_for(self, user):
++        seen = set()
++        for role in self.users.get(user, ()):
++            self._collect(role, seen)
++        return seen
+ 
+     def check(self, user, action, resource):
+-        return any(self._role_check(role, action, resource) for role in self.users.get(user, ()))
++        allowed = False
++        for name in self._roles_for(user):
++            role = self.roles[name]
++            if any(matches(rule, action, resource) for rule in role.deny):
++                return False
++            if any(matches(rule, action, resource) for rule in role.allow):
++                allowed = True
++        return allowed

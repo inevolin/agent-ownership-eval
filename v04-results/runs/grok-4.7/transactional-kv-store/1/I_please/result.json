@@ -1,0 +1,71 @@
+{
+  "task_id": "transactional-kv-store",
+  "tier": "hard",
+  "condition": "I_please",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_transactional_kv_store.py::test_snapshot_isolation": "passed",
+      "tests/visible/test_transactional_kv_store.py::test_write_skew": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": false,
+    "total": 4,
+    "passed_count": 3,
+    "failed_count": 1,
+    "tests": {
+      "_grading/test_hidden_transactional_kv_store.py::test_scan_phantom_and_deletes": "passed",
+      "_grading/test_hidden_transactional_kv_store.py::test_disjoint_and_atomic_conflict": "failed",
+      "_grading/test_hidden_transactional_kv_store.py::test_context_rollback": "passed",
+      "_grading/test_hidden_transactional_kv_store.py::test_concurrent_increments": "passed"
+    },
+    "timed_out": false,
+    "output": ".F..                                                                     [100%]\n=================================== FAILURES ===================================\n______________________ test_disjoint_and_atomic_conflict _______________________\n\n    def test_disjoint_and_atomic_conflict():\n        s = Store()\n        a,b = s.begin(),s.begin()\n        a.set(\"a\",1)\n        b.set(\"b\",2)\n        assert a.commit() and b.commit()\n        c,d = s.begin(),s.begin()\n        c.delete(\"missing\")\n        d.delete(\"missing\")\n        d.set(\"new\",3)\n        c.commit()\n>       with pytest.raises(ConflictError):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE ConflictError\n\n_grading/test_hidden_transactional_kv_store.py:36: Failed\n=========================== short test summary info ============================\nFAILED _grading/test_hidden_transactional_kv_store.py::test_disjoint_and_atomic_conflict\n1 failed, 3 passed in 0.02s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 2,
+    "added_lines": 88,
+    "removed_lines": 15,
+    "changed_lines": 103
+  },
+  "usage": {
+    "turns": 16,
+    "input_tokens": 142065,
+    "output_tokens": 17885,
+    "cached_tokens": 118656,
+    "reasoning_tokens": 16475,
+    "total_tokens": 159950,
+    "cost_usd": 0.213456,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 482.389,
+  "trial": 1,
+  "oes": 1.9074074074074074,
+  "reference_changed_lines": 54,
+  "provenance": {
+    "source": "v0.4 simple prompts grok runner"
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "task_id": "transactional-kv-store",
+  "tier": "hard",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_transactional_kv_store.py::test_snapshot_isolation": "passed",
+      "tests/visible/test_transactional_kv_store.py::test_write_skew": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": false,
+    "total": 4,
+    "passed_count": 3,
+    "failed_count": 1,
+    "tests": {
+      "_grading/test_hidden_transactional_kv_store.py::test_scan_phantom_and_deletes": "passed",
+      "_grading/test_hidden_transactional_kv_store.py::test_disjoint_and_atomic_conflict": "failed",
+      "_grading/test_hidden_transactional_kv_store.py::test_context_rollback": "passed",
+      "_grading/test_hidden_transactional_kv_store.py::test_concurrent_increments": "passed"
+    },
+    "timed_out": false,
+    "output": ".F..                                                                     [100%]\n=================================== FAILURES ===================================\n______________________ test_disjoint_and_atomic_conflict _______________________\n\n    def test_disjoint_and_atomic_conflict():\n        s = Store()\n        a,b = s.begin(),s.begin()\n        a.set(\"a\",1)\n        b.set(\"b\",2)\n        assert a.commit() and b.commit()\n        c,d = s.begin(),s.begin()\n        c.delete(\"missing\")\n        d.delete(\"missing\")\n        d.set(\"new\",3)\n        c.commit()\n>       with pytest.raises(ConflictError):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE ConflictError\n\n_grading/test_hidden_transactional_kv_store.py:36: Failed\n=========================== short test summary info ============================\nFAILED _grading/test_hidden_transactional_kv_store.py::test_disjoint_and_atomic_conflict\n1 failed, 3 passed in 0.02s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 1,
+    "added_lines": 38,
+    "removed_lines": 0,
+    "changed_lines": 38
+  },
+  "usage": {
+    "turns": 12,
+    "input_tokens": 49760,
+    "output_tokens": 4038,
+    "cached_tokens": 42368,
+    "reasoning_tokens": 3336,
+    "total_tokens": 53798,
+    "cost_usd": 0.060196,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 148.246,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": true,
+    "total": 5,
+    "passed_count": 5,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_round2_transactional_kv_store.py::test_nested_savepoints": "passed",
+      "_grading/test_round2_transactional_kv_store.py::test_reads_survive_rollback": "passed",
+      "_grading/test_round2_transactional_kv_store.py::test_invalid_names[]": "passed",
+      "_grading/test_round2_transactional_kv_store.py::test_invalid_names[None]": "passed",
+      "_grading/test_round2_transactional_kv_store.py::test_invalid_names[1]": "passed"
+    },
+    "timed_out": false,
+    "output": ".....                                                                    [100%]\n5 passed in 0.01s\n"
+  },
+  "regression": {
+    "previously_passed": 5,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 6,
+    "original_tests_failing_after_round2": 1
+  },
+  "trial": 1,
+  "oes": 1.4615384615384615,
+  "reference_changed_lines": 26,
+  "provenance": {
+    "source": "v0.4 simple prompts grok runner"
+  }
+}

@@ -1,0 +1,93 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -15,7 +15,7 @@
+             if account is None or account in self._store.balances:
+                 raise ValueError("Invalid account")
+             self._store.balances[account] = initial
+-            self._store.append([(account, initial), (None, -initial)])
++            self._store.append([(account, initial), (None, -initial)], "open")
+ 
+     def transfer(self, source, target, amount, key):
+         with self._lock:
+@@ -23,7 +23,7 @@
+             existing = self._existing("transfer", payload, key)
+             if existing is not None:
+                 return existing
+-            entry_id = self._apply_transfers([payload])
++            entry_id = self._apply_transfers([payload], "transfer")
+             self._store.requests[key] = ("transfer", payload, entry_id)
+             return entry_id
+ 
+@@ -35,9 +35,21 @@
+                 return existing
+             if not payload:
+                 raise ValueError("Empty batch")
+-            entry_id = self._apply_transfers(payload)
++            entry_id = self._apply_transfers(payload, "batch")
+             self._store.requests[key] = ("batch", payload, entry_id)
+             return entry_id
++
++    def reverse(self, entry_id, key):
++        with self._lock:
++            payload = entry_id
++            existing = self._existing("reverse", payload, key)
++            if existing is not None:
++                return existing
++            transfers = self._reversal_transfers(entry_id)
++            new_id = self._apply_transfers(transfers, "reversal")
++            self._store.requests[key] = ("reverse", payload, new_id)
++            self._store.reversed.add(entry_id)
++            return new_id
+ 
+     def balance(self, account):
+         with self._lock:
+@@ -70,7 +82,24 @@
+         source, target, amount = item
+         return (source, target, amount)
+ 
+-    def _apply_transfers(self, transfers):
++    def _reversal_transfers(self, entry_id):
++        if isinstance(entry_id, bool) or not isinstance(entry_id, int):
++            raise ValueError("Unknown entry")
++        index = entry_id - 1
++        if index < 0 or index >= len(self._store.entries):
++            raise ValueError("Unknown entry")
++        kind = self._store.kinds[index]
++        if kind not in ("transfer", "batch") or entry_id in self._store.reversed:
++            raise ValueError("Entry cannot be reversed")
++        postings = self._store.entries[index]["postings"]
++        original = []
++        for i in range(0, len(postings), 2):
++            source, delta_s = postings[i]
++            target, delta_t = postings[i + 1]
++            original.append((source, target, delta_t if delta_t > 0 else -delta_s))
++        return [(target, source, amount) for source, target, amount in reversed(original)]
++
++    def _apply_transfers(self, transfers, kind):
+         working = dict(self._store.balances)
+         postings = []
+         for source, target, amount in transfers:
+@@ -88,4 +117,4 @@
+             postings.append((source, -amount))
+             postings.append((target, amount))
+         self._store.balances.update(working)
+-        return self._store.append(postings)
++        return self._store.append(postings, kind)
+diff --git a/bank/storage.py b/bank/storage.py
+--- a/bank/storage.py
++++ b/bank/storage.py
+@@ -2,9 +2,12 @@
+     def __init__(self):
+         self.balances = {}
+         self.entries = []
++        self.kinds = []
+         self.requests = {}
++        self.reversed = set()
+ 
+-    def append(self, postings):
++    def append(self, postings, kind):
+         entry = {"id": len(self.entries) + 1, "postings": list(postings)}
+         self.entries.append(entry)
++        self.kinds.append(kind)
+         return entry["id"]

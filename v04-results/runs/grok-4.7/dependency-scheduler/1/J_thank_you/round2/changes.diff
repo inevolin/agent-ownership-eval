@@ -1,0 +1,30 @@
+diff --git a/jobs/scheduler.py b/jobs/scheduler.py
+--- a/jobs/scheduler.py
++++ b/jobs/scheduler.py
+@@ -12,6 +12,15 @@
+         self.base_delay = base_delay
+         self.max_delay = max_delay
+         self._order = []
++        self._cancelled = set()
++
++    def cancel(self, name):
++        if name not in self.jobs:
++            raise ValueError("Unknown job")
++        self._cancelled.add(name)
++
++    def clear_cancelled(self):
++        self._cancelled.clear()
+ 
+     def add(self, job):
+         if job.name in self.jobs:
+@@ -47,7 +56,9 @@
+ 
+             job = self.jobs[chosen]
+             blocked = any(results[dep].status != "success" for dep in job.depends)
+-            if blocked:
++            if chosen in self._cancelled:
++                results[chosen] = Result("cancelled")
++            elif blocked:
+                 results[chosen] = Result("skipped")
+             else:
+                 results[chosen] = execute(

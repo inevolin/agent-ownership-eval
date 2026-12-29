@@ -1,0 +1,23 @@
+diff --git a/pooling/pool.py b/pooling/pool.py
+--- a/pooling/pool.py
++++ b/pooling/pool.py
+@@ -100,6 +100,19 @@
+                 return
+             self._grant_waiters()
+ 
++    def set_quota(self, tenant, quota):
++        if isinstance(quota, bool) or not isinstance(quota, int) or quota <= 0:
++            raise ValueError("quota must be a positive integer")
++        with self._cv:
++            if self._closed:
++                raise RuntimeError("pool is closed")
++            if tenant not in self._active:
++                self._active[tenant] = 0
++            self.quotas[tenant] = quota
++            # Lowered quotas do not cancel waiters; grant logic treats
++            # requests that no longer fit as tenant-quota blocked.
++            self._grant_waiters()
++
+     def close(self):
+         with self._cv:
+             if self._closed:

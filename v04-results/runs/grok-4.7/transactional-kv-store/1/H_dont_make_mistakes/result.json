@@ -1,0 +1,71 @@
+{
+  "task_id": "transactional-kv-store",
+  "tier": "hard",
+  "condition": "H_dont_make_mistakes",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_transactional_kv_store.py::test_snapshot_isolation": "passed",
+      "tests/visible/test_transactional_kv_store.py::test_write_skew": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 4,
+    "passed_count": 4,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_transactional_kv_store.py::test_scan_phantom_and_deletes": "passed",
+      "_grading/test_hidden_transactional_kv_store.py::test_disjoint_and_atomic_conflict": "passed",
+      "_grading/test_hidden_transactional_kv_store.py::test_context_rollback": "passed",
+      "_grading/test_hidden_transactional_kv_store.py::test_concurrent_increments": "passed"
+    },
+    "timed_out": false,
+    "output": "....                                                                     [100%]\n4 passed in 0.02s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 2,
+    "added_lines": 99,
+    "removed_lines": 16,
+    "changed_lines": 115
+  },
+  "usage": {
+    "turns": 14,
+    "input_tokens": 91038,
+    "output_tokens": 11839,
+    "cached_tokens": 65280,
+    "reasoning_tokens": 10530,
+    "total_tokens": 102877,
+    "cost_usd": 0.15519,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 345.469,
+  "trial": 1,
+  "oes": 2.1296296296296298,
+  "reference_changed_lines": 54,
+  "provenance": {
+    "source": "v0.4 simple prompts grok runner"
+  }
+}

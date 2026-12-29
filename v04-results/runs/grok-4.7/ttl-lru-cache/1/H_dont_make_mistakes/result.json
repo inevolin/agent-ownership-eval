@@ -1,0 +1,74 @@
+{
+  "task_id": "ttl-lru-cache",
+  "tier": "medium",
+  "condition": "H_dont_make_mistakes",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 30,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_ttl_lru_cache.py::test_lru": "passed",
+      "tests/visible/test_ttl_lru_cache.py::test_expiry": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 7,
+    "passed_count": 7,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_ttl_lru_cache.py::test_namespaces_and_none": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_purge_before_eviction": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_loader_failure": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_invalid_config[0-1]": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_invalid_config[1-0]": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_invalid_config[-1-2]": "passed",
+      "_grading/test_hidden_ttl_lru_cache.py::test_invalid_config[True-1]": "passed"
+    },
+    "timed_out": false,
+    "output": ".......                                                                  [100%]\n7 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 2,
+    "added_lines": 57,
+    "removed_lines": 12,
+    "changed_lines": 69
+  },
+  "usage": {
+    "turns": 10,
+    "input_tokens": 38389,
+    "output_tokens": 4085,
+    "cached_tokens": 25216,
+    "reasoning_tokens": 3135,
+    "total_tokens": 42474,
+    "cost_usd": 0.063464,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 102.387,
+  "trial": 1,
+  "oes": 2.090909090909091,
+  "reference_changed_lines": 33,
+  "provenance": {
+    "source": "v0.4 simple prompts grok runner"
+  }
+}

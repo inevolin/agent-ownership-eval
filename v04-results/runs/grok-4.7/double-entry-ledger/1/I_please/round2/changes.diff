@@ -1,0 +1,103 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -17,7 +17,7 @@
+             if account in self._store.balances:
+                 raise ValueError("Duplicate account")
+             self._store.balances[account] = initial
+-            self._store.append([(account, initial), (None, -initial)])
++            self._store.append([(account, initial), (None, -initial)], "open")
+ 
+     def transfer(self, source, target, amount, key):
+         payload = (source, target, amount)
+@@ -30,6 +30,16 @@
+             raise ValueError("Empty batch")
+         with self._lock:
+             return self._apply("batch", payload, payload, key)
++
++    def reverse(self, entry_id, key):
++        with self._lock:
++            replay = self._lookup_key("reverse", entry_id, key)
++            if replay is not None:
++                return replay
++            transfers = self._reversal_transfers(entry_id)
++            new_id = self._apply("reverse", entry_id, transfers, key)
++            self._store.reversed_ids.add(entry_id)
++            return new_id
+ 
+     def balance(self, account):
+         with self._lock:
+@@ -45,13 +55,43 @@
+         with self._lock:
+             return [copy_entry(entry) for entry in self._store.entries]
+ 
++    def _lookup_key(self, operation, payload, key):
++        existing = self._store.requests.get(key)
++        if existing is None:
++            return None
++        prev_operation, prev_payload, entry_id = existing
++        if prev_operation == operation and prev_payload == payload:
++            return entry_id
++        raise ValueError("Idempotency key reused")
++
++    def _reversal_transfers(self, entry_id):
++        if isinstance(entry_id, bool) or not isinstance(entry_id, int):
++            raise ValueError("Unknown entry")
++        if entry_id < 1 or entry_id > len(self._store.entries):
++            raise ValueError("Unknown entry")
++        kind = self._store.kinds[entry_id - 1]
++        if kind not in ("transfer", "batch"):
++            raise ValueError("Entry cannot be reversed")
++        if entry_id in self._store.reversed_ids:
++            raise ValueError("Entry already reversed")
++
++        postings = self._store.entries[entry_id - 1]["postings"]
++        transfers = []
++        for index in range(len(postings) - 2, -1, -2):
++            source, source_delta = postings[index]
++            target, target_delta = postings[index + 1]
++            amount = -source_delta
++            if amount != target_delta or amount < 1:
++                raise ValueError("Entry cannot be reversed")
++            transfers.append((target, source, amount))
++        if not transfers:
++            raise ValueError("Entry cannot be reversed")
++        return transfers
++
+     def _apply(self, operation, payload, transfers, key):
+-        existing = self._store.requests.get(key)
++        existing = self._lookup_key(operation, payload, key)
+         if existing is not None:
+-            prev_operation, prev_payload, entry_id = existing
+-            if prev_operation == operation and prev_payload == payload:
+-                return entry_id
+-            raise ValueError("Idempotency key reused")
++            return existing
+ 
+         working = dict(self._store.balances)
+         postings = []
+@@ -70,6 +110,6 @@
+             postings.append((target, amount))
+ 
+         self._store.balances = working
+-        entry_id = self._store.append(postings)
++        entry_id = self._store.append(postings, operation)
+         self._store.requests[key] = (operation, payload, entry_id)
+         return entry_id
+diff --git a/bank/storage.py b/bank/storage.py
+--- a/bank/storage.py
++++ b/bank/storage.py
+@@ -2,9 +2,12 @@
+     def __init__(self):
+         self.balances = {}
+         self.entries = []
++        self.kinds = []
++        self.reversed_ids = set()
+         self.requests = {}
+ 
+-    def append(self, postings):
++    def append(self, postings, kind):
+         entry = {"id": len(self.entries) + 1, "postings": list(postings)}
+         self.entries.append(entry)
++        self.kinds.append(kind)
+         return entry["id"]

@@ -1,0 +1,201 @@
+diff --git a/replica/clock.py b/replica/clock.py
+--- a/replica/clock.py
++++ b/replica/clock.py
+@@ -4,5 +4,5 @@
+ 
+     def next(self, events):
+         counter = 1 + max((e["counter"] for e in events if e["node"] == self.node), default=0)
+-        lamport = 1 + max((e["lamport"] for e in events if e["node"] == self.node), default=0)
++        lamport = 1 + max((e["lamport"] for e in events), default=0)
+         return counter, lamport
+diff --git a/replica/replica.py b/replica/replica.py
+--- a/replica/replica.py
++++ b/replica/replica.py
+@@ -10,8 +10,8 @@
+         self.store = Store()
+         self.clock = Clock(node)
+ 
+-    def _emit(self, kind, sku, amount, target=None):
+-        events = self.store.all()
++    def _emit(self, kind, sku, amount, target=None, ref=None):
++        events = list(self.store.events.values())
+         counter, lamport = self.clock.next(events)
+         event = {
+             "id": f"{self.node}:{counter}", "node": self.node, "counter": counter,
+@@ -19,8 +19,10 @@
+             "amount": amount,
+             "seen": sorted(e["id"] for e in events) if kind == "reset" else [],
+         }
++        if kind == "undo":
++            event["ref"] = ref
+         self.store.merge([event])
+-        return event
++        return copy.deepcopy(event)
+ 
+     def add(self, sku, amount):
+         quantity(amount)
+@@ -44,6 +46,14 @@
+         quantity(amount, zero=True)
+         return self._emit("reset", sku, amount)
+ 
++    def undo(self, event_id):
++        event = self.store.events.get(event_id)
++        if event is None or event["node"] != self.node:
++            raise KeyError(event_id)
++        if event["kind"] == "reset":
++            raise ValueError("Cannot undo reset")
++        return self._emit("undo", "", 0, ref=event_id)
++
+     def receive(self, events):
+         self.store.merge(events)
+ 
+diff --git a/replica/state.py b/replica/state.py
+--- a/replica/state.py
++++ b/replica/state.py
+@@ -1,11 +1,76 @@
+ from .effects import delta
+ 
++
++def _reset_key(event):
++    return (event["lamport"], event["node"])
++
++
++def _referrers(events):
++    refs = {}
++    for event in events:
++        if event["kind"] == "undo":
++            refs.setdefault(event["ref"], []).append(event["id"])
++    return refs
++
++
++def active_ids(events):
++    by_id = {event["id"]: event for event in events}
++    refs = _referrers(events)
++    memo = {}
++    stack = set()
++
++    def active(event_id):
++        if event_id in memo:
++            return memo[event_id]
++        if event_id in stack:
++            return False
++        stack.add(event_id)
++        result = not any(active(undo_id) for undo_id in refs.get(event_id, []))
++        stack.remove(event_id)
++        memo[event_id] = result
++        return result
++
++    return {event_id for event_id in by_id if active(event_id)}
++
++
++def ensure_undo_graph(events_by_id):
++    for event in events_by_id.values():
++        if event["kind"] != "undo":
++            continue
++        target = events_by_id.get(event["ref"])
++        if target is not None and target["kind"] == "reset":
++            raise ValueError("Cannot undo reset")
++
++    color = {}
++
++    def visit(event_id):
++        color[event_id] = 1
++        event = events_by_id.get(event_id)
++        if event is not None and event["kind"] == "undo":
++            nxt = event["ref"]
++            state = color.get(nxt, 0)
++            if state == 1:
++                raise ValueError("Undo cycle")
++            if state == 0:
++                visit(nxt)
++        color[event_id] = 2
++
++    for event_id in events_by_id:
++        if color.get(event_id, 0) == 0:
++            visit(event_id)
++
++
+ def stock(events, sku):
++    allowed = active_ids(events)
++    events = [event for event in events if event["id"] in allowed]
+     resets = [e for e in events if e["kind"] == "reset" and e["sku"] == sku]
+-    winner = resets[-1] if resets else None
++    winner = max(resets, key=_reset_key) if resets else None
+     total = winner["amount"] if winner else 0
+     seen = set(winner["seen"]) if winner else set()
++    if winner is not None:
++        seen.add(winner["id"])
+     for event in events:
+-        if event["id"] not in seen or event["kind"] == "transfer":
+-            total += delta(event, sku)
++        if event["id"] in seen:
++            continue
++        total += delta(event, sku)
+     return total
+diff --git a/replica/store.py b/replica/store.py
+--- a/replica/store.py
++++ b/replica/store.py
+@@ -2,6 +2,7 @@
+ from .errors import ConflictError
+ from .validation import validate, canonical
+ from .ordering import order
++from .state import ensure_undo_graph
+ 
+ class Store:
+     def __init__(self):
+@@ -18,7 +19,11 @@
+                 if canonical(old) != canonical(event):
+                     raise ConflictError("Conflicting event: " + key)
+                 continue
+-            self.events[key] = event
++            pending[key] = event
++        if pending:
++            combined = dict(self.events)
++            combined.update(pending)
++            ensure_undo_graph(combined)
+         self.events.update(pending)
+ 
+     def all(self):
+diff --git a/replica/validation.py b/replica/validation.py
+--- a/replica/validation.py
++++ b/replica/validation.py
+@@ -10,7 +10,10 @@
+ def validate(event):
+     if not isinstance(event, dict):
+         raise ValueError("Invalid event")
++    kind = event.get("kind")
+     required = {"id", "node", "counter", "lamport", "kind", "sku", "target", "amount", "seen"}
++    if kind == "undo":
++        required = required | {"ref"}
+     if set(event) != required:
+         raise ValueError("Invalid event fields")
+     if not isinstance(event["node"], str) or not event["node"]:
+@@ -19,15 +22,23 @@
+     quantity(event["lamport"])
+     if event["id"] != f'{event["node"]}:{event["counter"]}':
+         raise ValueError("Invalid id")
+-    if event["kind"] not in ("add", "remove", "transfer", "reset"):
++    if kind not in ("add", "remove", "transfer", "reset", "undo"):
+         raise ValueError("Invalid kind")
+-    quantity(event["amount"], zero=event["kind"] == "reset")
+     if not isinstance(event["sku"], str):
+         raise ValueError("Invalid sku")
+-    if event["kind"] == "transfer":
++    if not isinstance(event["seen"], list) or any(not isinstance(x, str) for x in event["seen"]):
++        raise ValueError("Invalid context")
++    if kind == "undo":
++        if event["sku"] != "" or event["target"] is not None or event["seen"] != []:
++            raise ValueError("Invalid undo")
++        if isinstance(event["amount"], bool) or event["amount"] != 0:
++            raise ValueError("Invalid undo")
++        if not isinstance(event["ref"], str) or not event["ref"]:
++            raise ValueError("Invalid undo")
++        return
++    quantity(event["amount"], zero=kind == "reset")
++    if kind == "transfer":
+         if not isinstance(event["target"], str) or event["target"] == event["sku"]:
+             raise ValueError("Invalid transfer")
+     elif event["target"] is not None:
+         raise ValueError("Unexpected target")
+-    if not isinstance(event["seen"], list) or any(not isinstance(x, str) for x in event["seen"]):
+-        raise ValueError("Invalid context")

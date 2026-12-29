@@ -1,0 +1,60 @@
+diff --git a/billing/invoice.py b/billing/invoice.py
+--- a/billing/invoice.py
++++ b/billing/invoice.py
+@@ -3,7 +3,7 @@
+ 
+ 
+ class Invoice:
+-    def __init__(self, items, order_discount=0, coupon=0):
++    def __init__(self, items, order_discount=0, coupon=0, tax_rates=None):
+         order_discount = check_int(order_discount, 0, 100)
+         coupon = check_int(coupon)
+         items = list(items)
+@@ -12,6 +12,13 @@
+             if item.sku in seen:
+                 raise ValueError("Duplicate SKU")
+             seen.add(item.sku)
++        if tax_rates is None:
++            tax_rates = {}
++        else:
++            for sku, rate in tax_rates.items():
++                if sku not in seen:
++                    raise ValueError("Unknown SKU")
++                check_int(rate, 0, 100)
+         self.items = {item.sku: item for item in items}
+ 
+         subtotals = []
+@@ -25,7 +32,15 @@
+         coupon_amount = min(coupon, sum(after_order))
+         nets = [rem - disc for rem, disc in zip(after_order, allocate(coupon_amount, after_order))]
+         self.net = {item.sku: net for item, net in zip(items, nets)}
++        self.tax = {
++            item.sku: percent(self.net[item.sku], tax_rates.get(item.sku, 0))
++            for item in items
++        }
+ 
+     @property
+     def total(self):
+         return sum(self.net.values())
++
++    @property
++    def grand_total(self):
++        return self.total + sum(self.tax.values())
+diff --git a/billing/refunds.py b/billing/refunds.py
+--- a/billing/refunds.py
++++ b/billing/refunds.py
+@@ -15,8 +15,11 @@
+         if already + quantity > item.quantity:
+             raise ValueError("Refund exceeds remaining units")
+         net = self.invoice.net[sku]
++        tax = self.invoice.tax.get(sku, 0)
+         quantity_total = item.quantity
+-        before = net * already // quantity_total
+-        after = net * (already + quantity) // quantity_total
++        before_net = net * already // quantity_total
++        after_net = net * (already + quantity) // quantity_total
++        before_tax = tax * already // quantity_total
++        after_tax = tax * (already + quantity) // quantity_total
+         self.refunded[sku] = already + quantity
+-        return after - before
++        return (after_net - before_net) + (after_tax - before_tax)

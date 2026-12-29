@@ -1,0 +1,26 @@
+diff --git a/pooling/pool.py b/pooling/pool.py
+--- a/pooling/pool.py
++++ b/pooling/pool.py
+@@ -100,6 +100,22 @@
+             self._active[lease.tenant] -= len(lease.connections)
+             self._grant_ready()
+ 
++    def set_quota(self, tenant, quota):
++        if isinstance(quota, bool) or not isinstance(quota, int) or quota <= 0:
++            raise ValueError("quota must be a positive integer")
++        with self._cv:
++            if self._closed:
++                raise RuntimeError("pool is closed")
++            # Register the tenant before publishing the quota so concurrent
++            # acquire calls never observe a quota without an active counter.
++            if tenant not in self._active:
++                self._active[tenant] = 0
++            self.quotas[tenant] = quota
++            # Lowered quotas do not cancel waiters whose count no longer fits;
++            # _grant_ready treats them as quota-blocked and may serve others.
++            self._grant_ready()
++            self._cv.notify_all()
++
+     def close(self):
+         with self._cv:
+             self._closed = True

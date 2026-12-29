@@ -1,0 +1,209 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -11,3 +11,6 @@
+         if state is None:
+             return 0
+         return len(state["pending"])
++
++    def stock_at(self, stream, seq):
++        return self.store.stock_at(stream, seq)
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -1,4 +1,6 @@
+ from dataclasses import dataclass
++from typing import Optional
++
+ 
+ @dataclass(frozen=True)
+ class Event:
+@@ -6,24 +8,45 @@
+     seq: int
+     kind: str
+     amount: int
++    target: Optional[int] = None
+ 
+     def __post_init__(self):
+         if not isinstance(self.stream, str) or not self.stream:
+             raise ValueError("Invalid stream")
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+             raise ValueError("Invalid sequence")
+-        if self.kind not in ("add", "remove", "reset"):
++        if self.kind not in ("add", "remove", "reset", "correct"):
+             raise ValueError("Invalid event kind")
+-        minimum = 0 if self.kind == "reset" else 1
+-        if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
++        if isinstance(self.amount, bool) or not isinstance(self.amount, int):
+             raise ValueError("Invalid amount")
++        if self.kind == "correct":
++            if (
++                isinstance(self.target, bool)
++                or not isinstance(self.target, int)
++                or self.target < 1
++                or self.target >= self.seq
++            ):
++                raise ValueError("Invalid correction target")
++            # Kind-specific amount rules are checked when the target is known.
++            if self.amount < 0:
++                raise ValueError("Invalid amount")
++        else:
++            if self.target is not None:
++                raise ValueError("Invalid correction target")
++            minimum = 0 if self.kind == "reset" else 1
++            if self.amount < minimum:
++                raise ValueError("Invalid amount")
++
+ 
+ def apply(stock, event):
+-    if event.kind == "add":
+-        return stock + event.amount
+-    if event.kind == "remove":
+-        return max(0, stock - event.amount)
+-    return stock_reset(event)
++    return apply_amount(stock, event.kind, event.amount)
+ 
+-def stock_reset(event):
+-    return event.amount
++
++def apply_amount(stock, kind, amount):
++    if kind == "add":
++        return stock + amount
++    if kind == "remove":
++        return max(0, stock - amount)
++    if kind == "reset":
++        return amount
++    raise ValueError("Invalid event kind")
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -1,9 +1,11 @@
+ import copy
+ 
+-from .models import Event, apply
++from .models import Event, apply_amount
+ 
+ 
+ def _signature(event):
++    if event.kind == "correct":
++        return [event.kind, event.amount, event.target]
+     return [event.kind, event.amount]
+ 
+ 
+@@ -14,6 +16,33 @@
+         "pending": {},
+         "seen": {},
+     }
++
++
++def _parts(signature):
++    kind = signature[0]
++    amount = signature[1]
++    target = signature[2] if len(signature) > 2 else None
++    return kind, amount, target
++
++
++def logical_stock(state, upto):
++    versions = {}
++    corrections = []
++    for seq in range(1, upto + 1):
++        kind, amount, target = _parts(state["seen"][str(seq)])
++        if kind == "correct":
++            corrections.append((target, amount))
++        else:
++            versions[seq] = [kind, amount]
++    for target, amount in corrections:
++        versions[target][1] = amount
++    stock = 0
++    for seq in range(1, upto + 1):
++        if seq not in versions:
++            continue
++        kind, amount = versions[seq]
++        stock = apply_amount(stock, kind, amount)
++    return stock
+ 
+ 
+ class EventStore:
+@@ -44,22 +73,27 @@
+                 if existing is not None and existing != signature:
+                     raise ValueError("Conflicting event")
+ 
+-        for stream, by_seq in incoming.items():
+-            state = self.streams.setdefault(stream, _blank_state())
+-            for key, signature in by_seq.items():
+-                if key in state["seen"] or key in state["pending"]:
+-                    continue
+-                state["pending"][key] = signature
+-            self._advance(state)
++        backup = copy.deepcopy(self.streams)
++        try:
++            for stream, by_seq in incoming.items():
++                state = self.streams.setdefault(stream, _blank_state())
++                for key, signature in by_seq.items():
++                    if key in state["seen"] or key in state["pending"]:
++                        continue
++                    state["pending"][key] = signature
++                self._advance(state)
++        except Exception:
++            self.streams = backup
++            raise
+ 
+     def compact(self, stream):
+         state = self.streams.get(stream)
+         if state is None:
+             return
+-        # Applied events are already reduced to signatures in "seen".
+-        # Drop any residual payload fields and record the snapshot boundary.
++        # Signatures remain so duplicate detection and historical replay work
++        # after applied payloads are reduced to the snapshot boundary.
+         state["snapshot"] = state["applied"]
+-        state["stock"] = state["stock"]
++        state["stock"] = logical_stock(state, state["applied"]) if state["applied"] else 0
+ 
+     def export(self):
+         return {"streams": copy.deepcopy(self.streams)}
+@@ -75,14 +109,40 @@
+         store.streams = streams
+         return store
+ 
++    def stock_at(self, stream, seq):
++        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
++            raise ValueError("Invalid sequence")
++        state = self.streams.get(stream)
++        applied = 0 if state is None else state["applied"]
++        if seq > applied:
++            raise ValueError("Sequence beyond applied version")
++        if seq == 0 or state is None:
++            return 0
++        return logical_stock(state, seq)
++
+     def _advance(self, state):
+         while True:
+-            key = str(state["applied"] + 1)
++            next_seq = state["applied"] + 1
++            key = str(next_seq)
+             signature = state["pending"].get(key)
+             if signature is None:
+                 return
++            kind, amount, target = _parts(signature)
++            if kind == "correct":
++                self._validate_correction(state, amount, target)
+             state["pending"].pop(key)
+             state["seen"][key] = signature
+-            kind, amount = signature
+-            state["stock"] = apply(state["stock"], Event("_", 1, kind, amount))
+-            state["applied"] += 1
++            state["applied"] = next_seq
++            state["stock"] = logical_stock(state, next_seq)
++
++    def _validate_correction(self, state, amount, target):
++        key = str(target)
++        existing = state["seen"].get(key)
++        if existing is None:
++            raise ValueError("Invalid correction target")
++        kind, _amount, _target = _parts(existing)
++        if kind == "correct":
++            raise ValueError("Invalid correction target")
++        minimum = 0 if kind == "reset" else 1
++        if isinstance(amount, bool) or not isinstance(amount, int) or amount < minimum:
++            raise ValueError("Invalid amount")

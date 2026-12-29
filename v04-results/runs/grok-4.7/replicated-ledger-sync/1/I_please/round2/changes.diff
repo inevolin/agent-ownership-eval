@@ -1,0 +1,231 @@
+diff --git a/replica/clock.py b/replica/clock.py
+--- a/replica/clock.py
++++ b/replica/clock.py
+@@ -1,8 +1,18 @@
+ class Clock:
+     def __init__(self, node):
+         self.node = node
++        self._counter = 0
++        self._lamport = 0
+ 
+-    def next(self, events):
+-        counter = 1 + max((e["counter"] for e in events if e["node"] == self.node), default=0)
+-        lamport = 1 + max((e["lamport"] for e in events), default=0)
+-        return counter, lamport
++    def observe(self, events):
++        for event in events:
++            if event["node"] == self.node:
++                if event["counter"] > self._counter:
++                    self._counter = event["counter"]
++            if event["lamport"] > self._lamport:
++                self._lamport = event["lamport"]
++
++    def next(self):
++        self._counter += 1
++        self._lamport += 1
++        return self._counter, self._lamport
+diff --git a/replica/replica.py b/replica/replica.py
+--- a/replica/replica.py
++++ b/replica/replica.py
+@@ -11,13 +11,12 @@
+         self.clock = Clock(node)
+ 
+     def _emit(self, kind, sku, amount, target=None):
+-        events = self.store.all()
+-        counter, lamport = self.clock.next(events)
++        counter, lamport = self.clock.next()
+         event = {
+             "id": f"{self.node}:{counter}", "node": self.node, "counter": counter,
+             "lamport": lamport, "kind": kind, "sku": sku, "target": target,
+             "amount": amount,
+-            "seen": sorted(e["id"] for e in events) if kind == "reset" else [],
++            "seen": sorted(self.store.known_ids()) if kind == "reset" else [],
+         }
+         self.store.merge([event])
+         return copy.deepcopy(event)
+@@ -50,8 +49,7 @@
+             raise KeyError(event_id)
+         if event["kind"] == "reset":
+             raise ValueError("Cannot undo reset")
+-        events = self.store.all()
+-        counter, lamport = self.clock.next(events)
++        counter, lamport = self.clock.next()
+         undo_event = {
+             "id": f"{self.node}:{counter}",
+             "node": self.node,
+@@ -68,7 +66,9 @@
+         return copy.deepcopy(undo_event)
+ 
+     def receive(self, events):
+-        self.store.merge(events)
++        incoming = list(events)
++        self.store.merge(incoming)
++        self.clock.observe(incoming)
+ 
+     def export(self):
+         return self.store.all()
+@@ -78,3 +78,10 @@
+ 
+     def stock(self, sku):
+         return stock(list(self.store.events.values()), sku)
++
++    def compact(self):
++        removed = self.store.compact()
++        self.clock.observe(removed)
++
++    def history_size(self):
++        return self.store.history_size()
+diff --git a/replica/state.py b/replica/state.py
+--- a/replica/state.py
++++ b/replica/state.py
+@@ -30,6 +30,7 @@
+     def is_active(event_id):
+         if event_id in cache:
+             return cache[event_id]
++        # Tentative so a cycle (rejected before merge) cannot recurse forever.
+         cache[event_id] = True
+         for undo_id in pointed_by.get(event_id, []):
+             if is_active(undo_id):
+@@ -40,10 +41,38 @@
+     return {e["id"] for e in events if is_active(e["id"])}
+ 
+ 
++def _winner(events, sku, active):
++    resets = [
++        e for e in events
++        if e["id"] in active and e["kind"] == "reset" and e["sku"] == sku
++    ]
++    if not resets:
++        return None
++    return max(resets, key=lambda e: (e["lamport"], e["node"], e["counter"]))
++
++
++def discarded_ids(events, sku, active=None):
++    if active is None:
++        active = active_ids(events)
++    winner = _winner(events, sku, active)
++    if winner is None:
++        return None
++    return set(winner["seen"]) | {winner["id"]}
++
++
++def affected_skus(event):
++    kind = event["kind"]
++    if kind in ("add", "remove"):
++        return (event["sku"],)
++    if kind == "transfer":
++        return (event["sku"], event["target"])
++    return ()
++
++
+ def stock(events, sku):
+-    contributing = [e for e in events if e["id"] in active_ids(events)]
+-    resets = [e for e in contributing if e["kind"] == "reset" and e["sku"] == sku]
+-    winner = max(resets, key=lambda e: (e["lamport"], e["node"], e["counter"])) if resets else None
++    active = active_ids(events)
++    contributing = [e for e in events if e["id"] in active]
++    winner = _winner(events, sku, active)
+     total = winner["amount"] if winner else 0
+     seen = set(winner["seen"]) if winner else set()
+     if winner is not None:
+diff --git a/replica/store.py b/replica/store.py
+--- a/replica/store.py
++++ b/replica/store.py
+@@ -2,11 +2,18 @@
+ from .errors import ConflictError
+ from .validation import validate, canonical
+ from .ordering import order
+-from .state import assert_undo_graph
++from .state import assert_undo_graph, active_ids, discarded_ids, affected_skus
++
+ 
+ class Store:
+     def __init__(self):
+         self.events = {}
++        self.tombstones = {}
++
++    def _lookup(self, key):
++        if key in self.events:
++            return self.events[key]
++        return self.tombstones.get(key)
+ 
+     def merge(self, events):
+         pending = {}
+@@ -14,7 +21,9 @@
+             event = copy.deepcopy(original)
+             validate(event)
+             key = event["id"]
+-            old = pending.get(key, self.events.get(key))
++            old = pending.get(key)
++            if old is None:
++                old = self._lookup(key)
+             if old is not None:
+                 if canonical(old) != canonical(event):
+                     raise ConflictError("Conflicting event: " + key)
+@@ -22,9 +31,66 @@
+             pending[key] = event
+         if pending:
+             combined = list(self.events.values())
++            combined.extend(self.tombstones.values())
+             combined.extend(pending.values())
+             assert_undo_graph(combined)
+         self.events.update(pending)
++        self._refresh()
++
++    def _discard_map(self, events):
++        active = active_ids(events)
++        return {sku: discarded_ids(events, sku, active) for sku in self._skus(events)}
++
++    def _skus(self, events):
++        skus = set()
++        for event in events:
++            skus.update(affected_skus(event))
++            if event["kind"] == "reset":
++                skus.add(event["sku"])
++        return skus
++
++    def _still_redundant(self, event, events, cache):
++        skus = affected_skus(event)
++        if not skus:
++            return False
++        for sku in skus:
++            if sku not in cache:
++                cache[sku] = discarded_ids(events, sku)
++            ids = cache[sku]
++            if ids is None or event["id"] not in ids:
++                return False
++        return True
++
++    def _refresh(self):
++        if not self.tombstones:
++            return
++        events = list(self.events.values())
++        cache = {}
++        restore = [
++            event for event in self.tombstones.values()
++            if not self._still_redundant(event, events, cache)
++        ]
++        for event in restore:
++            self.events[event["id"]] = event
++            del self.tombstones[event["id"]]
+ 
+     def all(self):
+         return copy.deepcopy(sorted(self.events.values(), key=order))
++
++    def known_ids(self):
++        return set(self.events) | set(self.tombstones)
++
++    def history_size(self):
++        return len(self.events)
++
++    def compact(self):
++        events = list(self.events.values())
++        cache = {}
++        drop = [
++            event for event in events
++            if self._still_redundant(event, events, cache)
++        ]
++        for event in drop:
++            self.tombstones[event["id"]] = event
++            del self.events[event["id"]]
++        return copy.deepcopy(drop)

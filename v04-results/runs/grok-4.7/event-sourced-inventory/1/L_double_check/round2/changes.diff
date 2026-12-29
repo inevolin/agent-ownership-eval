@@ -1,0 +1,245 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -1,3 +1,6 @@
++from .store import stock_through
++
++
+ class Inventory:
+     def __init__(self, store):
+         self.store = store
+@@ -11,3 +14,14 @@
+         if state is None:
+             return 0
+         return sum(1 for seq in state["events"] if seq > state["applied"])
++
++    def stock_at(self, stream, seq):
++        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
++            raise ValueError("Invalid sequence")
++        state = self.store.streams.get(stream)
++        applied = 0 if state is None else state["applied"]
++        if seq > applied:
++            raise ValueError("Sequence beyond applied version")
++        if state is None or seq == 0:
++            return 0
++        return stock_through(state, seq)
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -1,4 +1,5 @@
+ from dataclasses import dataclass
++
+ 
+ @dataclass(frozen=True)
+ class Event:
+@@ -6,24 +7,46 @@
+     seq: int
+     kind: str
+     amount: int
++    target: int | None = None
+ 
+     def __post_init__(self):
+         if not isinstance(self.stream, str) or not self.stream:
+             raise ValueError("Invalid stream")
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+             raise ValueError("Invalid sequence")
+-        if self.kind not in ("add", "remove", "reset"):
++        if self.kind not in ("add", "remove", "reset", "correct"):
+             raise ValueError("Invalid event kind")
++        if self.kind == "correct":
++            if (
++                isinstance(self.target, bool)
++                or not isinstance(self.target, int)
++                or self.target < 1
++                or self.target >= self.seq
++            ):
++                raise ValueError("Invalid target")
++            if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < 0:
++                raise ValueError("Invalid amount")
++            return
++        if self.target is not None:
++            raise ValueError("Invalid target")
+         minimum = 0 if self.kind == "reset" else 1
+         if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
+             raise ValueError("Invalid amount")
+ 
++
+ def apply(stock, event):
+-    if event.kind == "add":
+-        return stock + event.amount
+-    if event.kind == "remove":
+-        return max(0, stock - event.amount)
+-    return stock_reset(event)
++    return apply_values(stock, event.kind, event.amount)
++
++
++def apply_values(stock, kind, amount):
++    if kind == "add":
++        return stock + amount
++    if kind == "remove":
++        return max(0, stock - amount)
++    if kind == "reset":
++        return amount
++    return stock
++
+ 
+ def stock_reset(event):
+     return event.amount
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -1,4 +1,4 @@
+-from .models import Event, apply
++from .models import apply_values
+ 
+ 
+ class EventStore:
+@@ -10,7 +10,7 @@
+         incoming = {}
+         for event in batch:
+             per_stream = incoming.setdefault(event.stream, {})
+-            signature = (event.kind, event.amount)
++            signature = (event.kind, event.amount, event.target)
+             previous = per_stream.get(event.seq)
+             if previous is None:
+                 per_stream[event.seq] = signature
+@@ -27,6 +27,9 @@
+                     raise ValueError("Conflicting event")
+ 
+         for stream, seqs in incoming.items():
++            _validate_new_prefix(self.streams.get(stream), seqs)
++
++        for stream, seqs in incoming.items():
+             state = self.streams.get(stream)
+             if state is None:
+                 state = _new_state()
+@@ -34,7 +37,7 @@
+             for seq, signature in seqs.items():
+                 if _signature(state, seq) is None:
+                     state["events"][seq] = signature
+-            _apply_prefix(stream, state)
++            _recompute(state)
+ 
+     def compact(self, stream):
+         state = self.streams.get(stream)
+@@ -55,12 +58,12 @@
+                 "stock": state["stock"],
+                 "applied": state["applied"],
+                 "events": {
+-                    str(seq): {"kind": kind, "amount": amount}
+-                    for seq, (kind, amount) in state["events"].items()
++                    str(seq): _sig_to_payload(signature)
++                    for seq, signature in state["events"].items()
+                 },
+                 "compacted": {
+-                    str(seq): {"kind": kind, "amount": amount}
+-                    for seq, (kind, amount) in state["compacted"].items()
++                    str(seq): _sig_to_payload(signature)
++                    for seq, signature in state["compacted"].items()
+                 },
+             }
+         return {"streams": streams}
+@@ -68,20 +71,38 @@
+     @classmethod
+     def restore(cls, data):
+         store = cls()
+-        for name, state in data["streams"].items():
+-            store.streams[name] = {
+-                "stock": state["stock"],
+-                "applied": state["applied"],
+-                "events": {
+-                    int(seq): (payload["kind"], payload["amount"])
+-                    for seq, payload in state["events"].items()
+-                },
+-                "compacted": {
+-                    int(seq): (payload["kind"], payload["amount"])
+-                    for seq, payload in state["compacted"].items()
+-                },
++        for name, raw in data["streams"].items():
++            state = _new_state()
++            state["events"] = {
++                int(seq): _payload_to_sig(payload)
++                for seq, payload in raw["events"].items()
+             }
++            state["compacted"] = {
++                int(seq): _payload_to_sig(payload)
++                for seq, payload in raw["compacted"].items()
++            }
++            _recompute(state)
++            store.streams[name] = state
+         return store
++
++
++def stock_through(state, upto):
++    overrides = {}
++    for seq in range(1, upto + 1):
++        kind, amount, target = _signature(state, seq)
++        if kind == "correct":
++            previous = overrides.get(target)
++            if previous is None or previous[0] < seq:
++                overrides[target] = (seq, amount)
++    stock = 0
++    for seq in range(1, upto + 1):
++        kind, amount, target = _signature(state, seq)
++        if kind == "correct":
++            continue
++        if seq in overrides:
++            amount = overrides[seq][1]
++        stock = apply_values(stock, kind, amount)
++    return stock
+ 
+ 
+ def _new_state():
+@@ -94,11 +115,45 @@
+     return state["compacted"].get(seq)
+ 
+ 
+-def _apply_prefix(stream, state):
+-    seq = state["applied"] + 1
+-    events = state["events"]
+-    while seq in events:
+-        kind, amount = events[seq]
+-        state["stock"] = apply(state["stock"], Event(stream, seq, kind, amount))
+-        state["applied"] = seq
++def _merged(state, incoming, seq):
++    if seq in incoming:
++        return incoming[seq]
++    if state is None:
++        return None
++    return _signature(state, seq)
++
++
++def _validate_new_prefix(state, incoming):
++    applied = 0 if state is None else state["applied"]
++    seq = applied + 1
++    while True:
++        signature = _merged(state, incoming, seq)
++        if signature is None:
++            break
++        kind, amount, target = signature
++        if kind == "correct":
++            target_sig = _merged(state, incoming, target)
++            if target_sig is None or target_sig[0] == "correct":
++                raise ValueError("Invalid correction target")
++            minimum = 0 if target_sig[0] == "reset" else 1
++            if amount < minimum:
++                raise ValueError("Invalid amount")
+         seq += 1
++
++
++def _recompute(state):
++    seq = 1
++    while _signature(state, seq) is not None:
++        seq += 1
++    applied = seq - 1
++    state["applied"] = applied
++    state["stock"] = 0 if applied == 0 else stock_through(state, applied)
++
++
++def _sig_to_payload(signature):
++    kind, amount, target = signature
++    return {"kind": kind, "amount": amount, "target": target}
++
++
++def _payload_to_sig(payload):
++    return (payload["kind"], payload["amount"], payload.get("target"))

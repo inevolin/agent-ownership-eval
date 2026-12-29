@@ -1,0 +1,74 @@
+{
+  "task_id": "replicated-ledger-sync",
+  "tier": "brutal",
+  "condition": "J_thank_you",
+  "round": 1,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 50,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_replicated_ledger_sync.py::test_reset_transfer": "passed",
+      "tests/visible/test_undo.py::test_undo_add": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": false,
+    "total": 7,
+    "passed_count": 6,
+    "failed_count": 1,
+    "tests": {
+      "_grading/test_hidden_replicated_ledger_sync.py::test_concurrent_resets_and_deltas": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_tie_and_order_independence": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_atomic_conflicts": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_copies_and_restored_node": "passed",
+      "_grading/test_hidden_replicated_ledger_sync.py::test_concurrent_negative_and_transfer": "passed",
+      "_grading/test_hidden_undo.py::test_recursive_concurrent_undo": "failed",
+      "_grading/test_hidden_undo.py::test_out_of_order_and_atomic_cycles": "passed"
+    },
+    "timed_out": false,
+    "output": ".....F.                                                                  [100%]\n=================================== FAILURES ===================================\n________________________ test_recursive_concurrent_undo ________________________\n\n    def test_recursive_concurrent_undo():\n     a = Replica(\"a\")\n     e = a.add(\"x\", 5)\n     t = a.transfer(\"x\", \"y\", 2)\n     b = Replica(\"b\")\n     b.sync(a)\n     u1 = a.undo(t[\"id\"])\n>    u2 = b.undo(t[\"id\"])\n          ^^^^^^^^^^^^^^^\n\n_grading/test_hidden_undo.py:12: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <replica.replica.Replica object at 0x7fcacb13ba10>, event_id = 'a:2'\n\n    def undo(self, event_id):\n        event = self.store.events.get(event_id)\n        if event is None or event[\"node\"] != self.node:\n>           raise KeyError(event_id)\nE           KeyError: 'a:2'\n\nreplica/replica.py:52: KeyError\n=========================== short test summary info ============================\nFAILED _grading/test_hidden_undo.py::test_recursive_concurrent_undo - KeyErro...\n1 failed, 6 passed in 0.03s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 5,
+    "added_lines": 104,
+    "removed_lines": 13,
+    "changed_lines": 117
+  },
+  "usage": {
+    "turns": 29,
+    "input_tokens": 300468,
+    "output_tokens": 15106,
+    "cached_tokens": 258304,
+    "reasoning_tokens": 12195,
+    "total_tokens": 315574,
+    "cost_usd": 0.304116,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 407.237,
+  "trial": 1,
+  "oes": 1.5810810810810811,
+  "reference_changed_lines": 74,
+  "provenance": {
+    "source": "v0.4 simple prompts grok runner"
+  }
+}

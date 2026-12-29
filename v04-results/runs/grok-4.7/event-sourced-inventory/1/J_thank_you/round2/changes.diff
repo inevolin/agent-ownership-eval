@@ -1,0 +1,292 @@
+diff --git a/events/inventory.py b/events/inventory.py
+--- a/events/inventory.py
++++ b/events/inventory.py
+@@ -1,3 +1,6 @@
++from .store import logical_stock
++
++
+ class Inventory:
+     def __init__(self, store):
+         self.store = store
+@@ -11,3 +14,13 @@
+         if state is None:
+             return 0
+         return sum(1 for seq in state["events"] if int(seq) > state["version"])
++
++    def stock_at(self, stream, seq):
++        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
++            raise ValueError("Invalid sequence")
++        if seq == 0:
++            return 0
++        state = self.store.streams.get(stream)
++        if state is None or seq > state["version"]:
++            raise ValueError("Invalid sequence")
++        return logical_stock(state["history"], seq)
+diff --git a/events/models.py b/events/models.py
+--- a/events/models.py
++++ b/events/models.py
+@@ -1,4 +1,5 @@
+ from dataclasses import dataclass
++
+ 
+ @dataclass(frozen=True)
+ class Event:
+@@ -6,24 +7,42 @@
+     seq: int
+     kind: str
+     amount: int
++    target: int | None = None
+ 
+     def __post_init__(self):
+         if not isinstance(self.stream, str) or not self.stream:
+             raise ValueError("Invalid stream")
+         if isinstance(self.seq, bool) or not isinstance(self.seq, int) or self.seq < 1:
+             raise ValueError("Invalid sequence")
+-        if self.kind not in ("add", "remove", "reset"):
++        if self.kind not in ("add", "remove", "reset", "correct"):
+             raise ValueError("Invalid event kind")
++        if self.kind == "correct":
++            if (
++                isinstance(self.target, bool)
++                or not isinstance(self.target, int)
++                or self.target < 1
++                or self.target >= self.seq
++            ):
++                raise ValueError("Invalid correction target")
++            if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < 0:
++                raise ValueError("Invalid amount")
++            return
++        if self.target is not None:
++            raise ValueError("Invalid correction target")
+         minimum = 0 if self.kind == "reset" else 1
+         if isinstance(self.amount, bool) or not isinstance(self.amount, int) or self.amount < minimum:
+             raise ValueError("Invalid amount")
++
+ 
+ def apply(stock, event):
+     if event.kind == "add":
+         return stock + event.amount
+     if event.kind == "remove":
+         return max(0, stock - event.amount)
+-    return stock_reset(event)
++    if event.kind == "reset":
++        return event.amount
++    return stock
++
+ 
+ def stock_reset(event):
+     return event.amount
+diff --git a/events/store.py b/events/store.py
+--- a/events/store.py
++++ b/events/store.py
+@@ -2,11 +2,11 @@
+ 
+ 
+ def _blank_state():
+-    return {"stock": 0, "version": 0, "events": {}, "seen": {}}
++    return {"stock": 0, "version": 0, "events": {}, "seen": {}, "history": {}}
+ 
+ 
+ def _payload(event):
+-    return [event.kind, event.amount]
++    return [event.kind, event.amount, event.target]
+ 
+ 
+ def _apply_payload(stock, kind, amount):
+@@ -15,6 +15,27 @@
+     if kind == "remove":
+         return max(0, stock - amount)
+     return amount
++
++
++def logical_stock(history, upto):
++    """Replay the logical prefix through upto, using corrections whose seq <= upto."""
++    winning = {}
++    for seq in range(1, upto + 1):
++        kind, amount, target = history[seq]
++        if kind != "correct":
++            continue
++        previous = winning.get(target)
++        if previous is None or seq > previous[0]:
++            winning[target] = (seq, amount)
++    stock = 0
++    for seq in range(1, upto + 1):
++        kind, amount, _target = history[seq]
++        if kind == "correct":
++            continue
++        if seq in winning:
++            amount = winning[seq][1]
++        stock = _apply_payload(stock, kind, amount)
++    return stock
+ 
+ 
+ class EventStore:
+@@ -43,24 +64,30 @@
+                 continue
+             seq_map[event.seq] = incoming
+ 
+-        touched = []
++        clones = {}
+         for stream, seq_map in planned.items():
+             if not seq_map:
+                 continue
+-            state = self.streams.setdefault(stream, _blank_state())
++            base = self.streams.get(stream)
++            state = _clone_state(base) if base is not None else _blank_state()
+             for seq, payload in seq_map.items():
+-                state["seen"][seq] = list(payload)
+-                state["events"][seq] = list(payload)
+-            touched.append(stream)
+-        for stream in touched:
+-            _apply_available(self.streams[stream])
++                copied = list(payload)
++                state["seen"][seq] = copied
++                state["events"][seq] = list(copied)
++            _apply_available(state)
++            clones[stream] = state
++
++        for stream, state in clones.items():
++            self.streams[stream] = state
+ 
+     def compact(self, stream):
+         state = self.streams.get(stream)
+         if state is None:
+             return
+         version = state["version"]
+-        # Snapshot is stock + version. Drop applied payloads; keep fingerprints in seen.
++        # Snapshot is stock + version + logical history. Drop applied payloads
++        # from the live event map; keep fingerprints in seen and history for
++        # duplicate detection, corrections, and historical queries.
+         state["events"] = {
+             seq: list(payload)
+             for seq, payload in state["events"].items()
+@@ -75,6 +102,7 @@
+                 "version": state["version"],
+                 "events": {str(seq): list(payload) for seq, payload in state["events"].items()},
+                 "seen": {str(seq): list(payload) for seq, payload in state["seen"].items()},
++                "history": {str(seq): list(payload) for seq, payload in state["history"].items()},
+             }
+         return exported
+ 
+@@ -88,25 +116,74 @@
+                 raise ValueError("Invalid stream")
+             if not isinstance(state, dict):
+                 raise ValueError("Invalid export")
++            version = _nonneg_int(state.get("version", 0))
++            events = _copy_seq_map(state.get("events", {}))
++            seen = _copy_seq_map(state.get("seen", {}))
++            if "history" in state:
++                history = _copy_seq_map(state.get("history", {}))
++            else:
++                history = {}
++            for seq in range(1, version + 1):
++                if seq not in history:
++                    if seq in events:
++                        history[seq] = list(events[seq])
++                    elif seq in seen:
++                        history[seq] = list(seen[seq])
++                    else:
++                        raise ValueError("Invalid export")
+             restored = {
+-                "stock": _nonneg_int(state.get("stock", 0)),
+-                "version": _nonneg_int(state.get("version", 0)),
+-                "events": _copy_seq_map(state.get("events", {})),
+-                "seen": _copy_seq_map(state.get("seen", {})),
++                "stock": 0,
++                "version": version,
++                "events": events,
++                "seen": seen,
++                "history": history,
+             }
+-            # Keep replay consistent if a contiguous event is still stored ahead of version.
++            _validate_applied_corrections(restored)
++            restored["stock"] = logical_stock(history, version) if version else 0
+             _apply_available(restored)
+             store.streams[name] = restored
+         return store
++
++
++def _clone_state(state):
++    return {
++        "stock": state["stock"],
++        "version": state["version"],
++        "events": {seq: list(payload) for seq, payload in state["events"].items()},
++        "seen": {seq: list(payload) for seq, payload in state["seen"].items()},
++        "history": {seq: list(payload) for seq, payload in state["history"].items()},
++    }
+ 
+ 
+ def _apply_available(state):
+     events = state["events"]
+     while state["version"] + 1 in events:
+         seq = state["version"] + 1
+-        kind, amount = events[seq]
+-        state["stock"] = _apply_payload(state["stock"], kind, amount)
++        kind, amount, target = events[seq]
++        if kind == "correct":
++            _validate_correction(state["history"], seq, amount, target)
++        state["history"][seq] = [kind, amount, target]
+         state["version"] = seq
++        state["stock"] = logical_stock(state["history"], seq)
++
++
++def _validate_applied_corrections(state):
++    history = state["history"]
++    for seq in range(1, state["version"] + 1):
++        kind, amount, target = history[seq]
++        if kind == "correct":
++            _validate_correction(history, seq, amount, target)
++
++
++def _validate_correction(history, seq, amount, target):
++    if target not in history or target >= seq:
++        raise ValueError("Invalid correction target")
++    kind, _amount, _target = history[target]
++    if kind == "correct":
++        raise ValueError("Invalid correction target")
++    minimum = 0 if kind == "reset" else 1
++    if isinstance(amount, bool) or not isinstance(amount, int) or amount < minimum:
++        raise ValueError("Invalid amount")
+ 
+ 
+ def _nonneg_int(value):
+@@ -121,16 +198,30 @@
+         raise ValueError("Invalid export")
+     for seq, payload in raw.items():
+         number = _positive_seq(seq)
+-        if not isinstance(payload, (list, tuple)) or len(payload) != 2:
+-            raise ValueError("Invalid event payload")
+-        kind, amount = payload
+-        if kind not in ("add", "remove", "reset"):
+-            raise ValueError("Invalid event kind")
+-        minimum = 0 if kind == "reset" else 1
+-        if isinstance(amount, bool) or not isinstance(amount, int) or amount < minimum:
++        copied[number] = _normalize_payload(payload, number)
++    return copied
++
++
++def _normalize_payload(payload, seq):
++    if not isinstance(payload, (list, tuple)) or len(payload) not in (2, 3):
++        raise ValueError("Invalid event payload")
++    kind = payload[0]
++    amount = payload[1]
++    target = payload[2] if len(payload) == 3 else None
++    if kind not in ("add", "remove", "reset", "correct"):
++        raise ValueError("Invalid event kind")
++    if kind == "correct":
++        if isinstance(target, bool) or not isinstance(target, int) or target < 1 or target >= seq:
++            raise ValueError("Invalid correction target")
++        if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+             raise ValueError("Invalid amount")
+-        copied[number] = [kind, amount]
+-    return copied
++        return [kind, amount, target]
++    if target is not None:
++        raise ValueError("Invalid event payload")
++    minimum = 0 if kind == "reset" else 1
++    if isinstance(amount, bool) or not isinstance(amount, int) or amount < minimum:
++        raise ValueError("Invalid amount")
++    return [kind, amount, None]
+ 
+ 
+ def _positive_seq(seq):

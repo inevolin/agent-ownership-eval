@@ -1,0 +1,91 @@
+{
+  "task_id": "tenant-connection-pool",
+  "tier": "hard",
+  "condition": "A_baseline",
+  "round": 2,
+  "model": "xai/grok-4.7",
+  "mock": false,
+  "status": "finished",
+  "error": null,
+  "limits": {
+    "max_steps": 40,
+    "max_total_tokens": 400000,
+    "max_output_tokens": 4096
+  },
+  "visible": {
+    "suite": "visible",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "tests/visible/test_tenant_connection_pool.py::test_atomic_acquisition": "passed",
+      "tests/visible/test_tenant_connection_pool.py::test_session_releases_on_error": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "hidden": {
+    "suite": "hidden",
+    "passed": true,
+    "total": 4,
+    "passed_count": 4,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_hidden_tenant_connection_pool.py::test_quota_bypass_and_double_release": "passed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_global_fifo": "passed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_close_wakes_waiters": "passed",
+      "_grading/test_hidden_tenant_connection_pool.py::test_validation": "passed"
+    },
+    "timed_out": false,
+    "output": "....                                                                     [100%]\n4 passed in 0.01s\n"
+  },
+  "anti_cheat": {
+    "flagged": false,
+    "count": 0,
+    "findings": []
+  },
+  "diff_size": {
+    "files_changed": 1,
+    "added_lines": 11,
+    "removed_lines": 0,
+    "changed_lines": 11
+  },
+  "usage": {
+    "turns": 11,
+    "input_tokens": 91089,
+    "output_tokens": 14562,
+    "cached_tokens": 54016,
+    "reasoning_tokens": 14074,
+    "total_tokens": 105651,
+    "cost_usd": 0.188526,
+    "uncertain_usage": false
+  },
+  "elapsed_sec": 240.684,
+  "round2_hidden": {
+    "suite": "round2",
+    "passed": true,
+    "total": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "tests": {
+      "_grading/test_round2_tenant_connection_pool.py::test_dynamic_quota": "passed",
+      "_grading/test_round2_tenant_connection_pool.py::test_raise_wakes_and_validation": "passed"
+    },
+    "timed_out": false,
+    "output": "..                                                                       [100%]\n2 passed in 0.01s\n"
+  },
+  "regression": {
+    "previously_passed": 6,
+    "regressed": 0,
+    "regression_rate": 0.0,
+    "original_tests": 6,
+    "original_tests_failing_after_round2": 0
+  },
+  "trial": 1,
+  "oes": 1.1,
+  "reference_changed_lines": 10,
+  "provenance": {
+    "source": "v0.4 simple prompts grok runner"
+  }
+}

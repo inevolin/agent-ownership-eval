@@ -1,0 +1,72 @@
+diff --git a/bank/ledger.py b/bank/ledger.py
+--- a/bank/ledger.py
++++ b/bank/ledger.py
+@@ -17,7 +17,7 @@
+             if account in self._store.balances:
+                 raise ValueError("Duplicate account")
+             self._store.balances[account] = initial
+-            return self._store.append([(account, initial), (None, -initial)])
++            return self._store.append([(account, initial), (None, -initial)], "open")
+ 
+     def transfer(self, source, target, amount, key):
+         payload = (source, target, amount)
+@@ -42,6 +42,35 @@
+                 postings.append((source, -amount))
+                 postings.append((target, amount))
+             return self._commit(balances, postings, "batch", payload, key)
++
++    def reverse(self, entry_id, key):
++        payload = entry_id
++        with self._lock:
++            existing = self._reuse("reverse", payload, key)
++            if existing is not None:
++                return existing
++            if isinstance(entry_id, bool) or not isinstance(entry_id, int):
++                raise ValueError("Unknown entry")
++            if entry_id < 1 or entry_id > len(self._store.entries):
++                raise ValueError("Unknown entry")
++            kind = self._store.kinds[entry_id - 1]
++            if kind not in ("transfer", "batch"):
++                raise ValueError("Cannot reverse entry")
++            if entry_id in self._store.reversed_ids:
++                raise ValueError("Already reversed")
++            original = self._store.entries[entry_id - 1]["postings"]
++            balances = dict(self._store.balances)
++            postings = []
++            for index in range(len(original) - 2, -1, -2):
++                source, source_delta = original[index]
++                target, target_delta = original[index + 1]
++                amount = target_delta
++                self._apply(balances, target, source, amount)
++                postings.append((target, -amount))
++                postings.append((source, amount))
++            new_id = self._commit(balances, postings, "reverse", payload, key)
++            self._store.reversed_ids.add(entry_id)
++            return new_id
+ 
+     def balance(self, account):
+         with self._lock:
+@@ -95,6 +124,6 @@
+ 
+     def _commit(self, balances, postings, operation, payload, key):
+         self._store.balances = balances
+-        entry_id = self._store.append(postings)
++        entry_id = self._store.append(postings, operation)
+         self._store.requests[key] = (operation, payload, entry_id)
+         return entry_id
+diff --git a/bank/storage.py b/bank/storage.py
+--- a/bank/storage.py
++++ b/bank/storage.py
+@@ -3,8 +3,11 @@
+         self.balances = {}
+         self.entries = []
+         self.requests = {}
++        self.kinds = []
++        self.reversed_ids = set()
+ 
+-    def append(self, postings):
++    def append(self, postings, kind):
+         entry = {"id": len(self.entries) + 1, "postings": list(postings)}
+         self.entries.append(entry)
++        self.kinds.append(kind)
+         return entry["id"]

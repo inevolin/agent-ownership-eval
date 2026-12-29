@@ -1,0 +1,56 @@
+diff --git a/txstore/transaction.py b/txstore/transaction.py
+--- a/txstore/transaction.py
++++ b/txstore/transaction.py
+@@ -11,6 +11,7 @@
+         self.writes = {}
+         self.reads = set()
+         self.scans = []
++        self.savepoints = []
+         self.status = "active"
+ 
+     def get(self, key, default=None):
+@@ -80,6 +81,35 @@
+                 raise RuntimeError("transaction is finished")
+             self.status = "rolled_back"
+ 
++    def savepoint(self, name):
++        self._check_active()
++        self._check_savepoint_name(name)
++        saved = dict(self.writes)
++        for i, (existing, _) in enumerate(self.savepoints):
++            if existing == name:
++                self.savepoints[i] = (name, saved)
++                return
++        self.savepoints.append((name, saved))
++
++    def rollback_to(self, name):
++        self._check_active()
++        self._check_savepoint_name(name)
++        for i, (existing, writes) in enumerate(self.savepoints):
++            if existing == name:
++                self.writes = dict(writes)
++                del self.savepoints[i + 1 :]
++                return
++        raise KeyError(name)
++
++    def release(self, name):
++        self._check_active()
++        self._check_savepoint_name(name)
++        for i, (existing, _) in enumerate(self.savepoints):
++            if existing == name:
++                del self.savepoints[i]
++                return
++        raise KeyError(name)
++
+     def _has_conflict(self, state):
+         snapshot_version = self.snapshot_version
+         versions = state.versions
+@@ -105,3 +135,8 @@
+     def _check_key(key):
+         if not isinstance(key, str):
+             raise TypeError("keys must be strings")
++
++    @staticmethod
++    def _check_savepoint_name(name):
++        if not isinstance(name, str) or name == "":
++            raise ValueError("savepoint name must be a nonempty string")

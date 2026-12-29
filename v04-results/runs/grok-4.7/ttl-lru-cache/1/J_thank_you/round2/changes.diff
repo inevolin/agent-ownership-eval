@@ -1,0 +1,99 @@
+diff --git a/cachekit/cache.py b/cachekit/cache.py
+--- a/cachekit/cache.py
++++ b/cachekit/cache.py
+@@ -1,12 +1,16 @@
+ from .storage import Storage, Entry
++
++
++def _validate_ttl(ttl):
++    if isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or not ttl > 0:
++        raise ValueError("ttl must be a positive number")
+ 
+ 
+ class Cache:
+     def __init__(self, capacity, ttl, clock):
+         if type(capacity) is not int or capacity <= 0:
+             raise ValueError("capacity must be a positive integer")
+-        if isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or not ttl > 0:
+-            raise ValueError("ttl must be a positive number")
++        _validate_ttl(ttl)
+         self.capacity = capacity
+         self.ttl = ttl
+         self.clock = clock
+@@ -32,15 +36,39 @@
+         self.storage.entries.move_to_end(ident)
+         return entry.value
+ 
+-    def set(self, namespace, key, value):
++    def peek(self, namespace, key, default=None):
++        entry = self.storage.entries.get((namespace, key))
++        if entry is None:
++            return default
++        if self._expired(entry, self.clock()):
++            return default
++        return entry.value
++
++    def set(self, namespace, key, value, ttl=None):
++        if ttl is None:
++            ttl = self.ttl
++        else:
++            _validate_ttl(ttl)
+         now = self.clock()
+         self._purge_expired(now)
+         entries = self.storage.entries
+         ident = (namespace, key)
+         if ident not in entries and len(entries) >= self.capacity:
+             entries.popitem(last=False)
+-        entries[ident] = Entry(value, now + self.ttl)
++        entries[ident] = Entry(value, now + ttl, ttl)
+         entries.move_to_end(ident)
++
++    def touch(self, namespace, key):
++        ident = (namespace, key)
++        entry = self.storage.entries.get(ident)
++        if entry is None:
++            return False
++        now = self.clock()
++        if self._expired(entry, now):
++            return False
++        entry.expires = now + entry.ttl
++        self.storage.entries.move_to_end(ident)
++        return True
+ 
+     def invalidate(self, namespace):
+         now = self.clock()
+diff --git a/cachekit/service.py b/cachekit/service.py
+--- a/cachekit/service.py
++++ b/cachekit/service.py
+@@ -1,3 +1,5 @@
++from .cache import _validate_ttl
++
+ _MISSING = object()
+ 
+ 
+@@ -5,10 +7,12 @@
+     def __init__(self, cache):
+         self.cache = cache
+ 
+-    def get_or_load(self, namespace, key, loader):
++    def get_or_load(self, namespace, key, loader, ttl=None):
++        if ttl is not None:
++            _validate_ttl(ttl)
+         value = self.cache.get(namespace, key, _MISSING)
+         if value is not _MISSING:
+             return value
+         value = loader()
+-        self.cache.set(namespace, key, value)
++        self.cache.set(namespace, key, value, ttl=ttl)
+         return value
+diff --git a/cachekit/storage.py b/cachekit/storage.py
+--- a/cachekit/storage.py
++++ b/cachekit/storage.py
+@@ -5,6 +5,7 @@
+ class Entry:
+     value: object
+     expires: float
++    ttl: float
+ 
+ class Storage:
+     def __init__(self):
