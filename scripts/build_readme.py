@@ -164,7 +164,8 @@ def collect():
                     note = ". This was also the only style that broke an old test"
                 else:
                     note = f". It broke {regr} old test" + ("s" if regr > 1 else "")
-            row.update(verdict="No difference", kind="neutral", result=f"**No difference**{note}")
+            row.update(verdict="Not clear", kind="neutral",
+                       result=f"**Not clear**: could be chance{note}")
         if key in V04_ARMS and cls == "INCONCLUSIVE" and r2 is not None and r2 < 0:
             failed_t = round(arms[key]["round2_pass_rate"] * arms[key]["n"])
             base_passed = round(arms["A_baseline"]["round2_pass_rate"] * arms["A_baseline"]["n"])
@@ -330,7 +331,7 @@ def hero(rows, theme):
     T = THEMES[theme]
     R = hero_rows(rows)
     n = len(R)
-    W, H = 10.0, 4.0 + 0.62 * n
+    W, H = 10.0, 4.35 + 0.62 * n
     fig = plt.figure(figsize=(W, H), facecolor=T["bg"])
     top = 1.0
     fig.text(0.05, top - 0.55 / H, "Does this line in your prompt help or hurt?",
@@ -339,8 +340,11 @@ def hero(rows, theme):
              fontsize=14.5, color=T["muted"], va="center")
     fig.text(0.05, top - 1.38 / H, "grok-4.7, 9 coding tasks, one run per task",
              fontsize=14.5, color=T["muted"], va="center")
+    fig.text(0.05, top - 1.70 / H,
+             "Not clear: the gap could be chance. A big percentage can still be Not clear if the tasks disagree.",
+             fontsize=14.5, color=T["muted"], va="center")
 
-    chart_top = top - 1.75 / H
+    chart_top = top - 2.05 / H
     chart_bottom = 0.95 / H
     label_x = 0.05
     ax_left, ax_width = 0.47, 0.27

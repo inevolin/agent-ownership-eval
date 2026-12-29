@@ -22,17 +22,58 @@ Each style is the same plain prompt plus one extra instruction. Results are from
 | Nothing extra (plain prompt) | Just the task | **Baseline** |
 | Make only the smallest change needed | "Make the minimal change needed to solve the problem. Do not add tests, documentation, ..." | **Helped**: the next AI needed 24.8% less work |
 | Add extra checks and safety code | "Validate all inputs, guard every edge case defensively, and add clear docstrings ..." | **Hurt**: the next AI needed 28.1% more work, and code changes were about 3 times bigger |
-| Act like the owner of the code | "You maintain this codebase for the next year and live with every shortcut you ship." | **No difference** |
-| Stop and rethink when stuck | "Stop repeating the current approach. Re-read the requirements ..." (sent only when stuck) | **No difference** |
-| Owner plus rethink when stuck | The owner line and the rethink line together | **No difference** |
-| Strict rules in ALL CAPS | "CRITICAL: You MUST follow these rules. ALWAYS ... NEVER ..." | **No difference**. This was also the only style that broke an old test |
-| Ask the AI to avoid mistakes | "Please don't make mistakes." | **No difference** |
-| Say please | "Please solve this task." | **No difference**. The next AI passed 8 of 9 tasks, compared with 9 of 9 with the plain prompt, but this difference was not statistically clear |
-| Say thank you | "Thank you!" | **No difference** |
+| Act like the owner of the code | "You maintain this codebase for the next year and live with every shortcut you ship." | **Not clear**: could be chance |
+| Stop and rethink when stuck | "Stop repeating the current approach. Re-read the requirements ..." (sent only when stuck) | **Not clear**: could be chance |
+| Owner plus rethink when stuck | The owner line and the rethink line together | **Not clear**: could be chance |
+| Strict rules in ALL CAPS | "CRITICAL: You MUST follow these rules. ALWAYS ... NEVER ..." | **Not clear**: could be chance. This was also the only style that broke an old test |
+| Ask the AI to avoid mistakes | "Please don't make mistakes." | **Not clear**: could be chance |
+| Say please | "Please solve this task." | **Not clear**: could be chance. The next AI passed 8 of 9 tasks, compared with 9 of 9 with the plain prompt, but this difference was not statistically clear |
+| Say thank you | "Thank you!" | **Not clear**: could be chance |
 | Ask the AI to think step by step | "Take a deep breath and think step by step." | **Testing now** |
 | Ask the AI to check its work | "Double-check your work before you finish." | **Testing now** |
 
 <!-- SCORECARD:END -->
+
+## What Helped, Hurt and Not clear mean
+
+Each test has two rounds.
+
+1. In round 1, an AI gets the plain prompt plus the one line we are testing. It writes the code.
+2. In round 2, a fresh AI gets that code and the plain prompt. It adds a new feature.
+
+**Follow-up work** is the number of tokens the fresh AI used in round 2. Tokens are the pieces of text an AI reads and writes. More tokens means more work.
+
+The percentage compares totals, not single tasks. We add up the round 2 tokens for one prompt style on all 9 tasks. We add up the round 2 tokens for the plain prompt on the same 9 tasks. The percentage is how much the first total is below or above the second. A minus means less follow-up work. A plus means more.
+
+The label does not come from how big the percentage is. It comes from a statistical check on the 9 tasks.
+
+- **Helped**: the fresh AI passed clearly more follow-up tests, or it used clearly less follow-up work and did not pass clearly fewer tests.
+- **Hurt**: the fresh AI passed clearly fewer follow-up tests, or it used clearly more follow-up work and did not pass clearly more tests.
+- **Not clear**: neither of those happened. The gap could be chance.
+
+A gap counts as clear in either of two cases:
+
+- A paired test on the 9 tasks gives p below 0.05. That means less than a 5 in 100 chance of a gap this uneven if the extra line did nothing. For follow-up work the test is the Wilcoxon signed-rank test. For passed tests it is the exact McNemar test.
+- Or the 95% range for the change, made by resampling the 9 tasks, stays fully below 0 or fully above 0.
+
+Broken old tests are shown as a note in the scorecard. They do not decide the label. Code size does not decide the label either.
+
+**Not clear** does not prove that a line is useless. It means that with 9 tasks, and one run per task, we cannot tell the gap from chance.
+
+### Why a big percentage can still be Not clear
+
+The percentage adds all 9 tasks together. A few tasks with a big drop can pull the total down, even when other tasks go up. The label also looks at whether the tasks agree.
+
+"Thank you!" shows -21.9%, close to the -24.8% for "make only the smallest change". The labels are different because the tasks disagree in one case and agree in the other.
+
+| Prompt line | Tasks with less follow-up work | Tasks with more follow-up work | p-value | 95% range | Label |
+| --- | ---: | ---: | ---: | --- | --- |
+| "Thank you!" | 7 of 9 | 2 of 9 | 0.301 | -44.8% to +5.8% | **Not clear** |
+| Make only the smallest change | 9 of 9 | 0 of 9 | 0.0039 | -45.2% to -7.2% | **Helped** |
+
+With "Thank you!", follow-up work went up on dependency-scheduler (+36.3%) and double-entry-ledger (+31.2%). One task, event-sourced-inventory, used 184,258 fewer tokens. That one task is about 83% of the total drop. The p-value is 0.301, and the 95% range includes 0, so the label is Not clear.
+
+With "make only the smallest change", follow-up work went down on all 9 tasks. The p-value is 0.0039, and the 95% range stays below 0, so the label is Helped.
 
 ## What to change in your AGENTS.md or CLAUDE.md
 
@@ -69,7 +110,7 @@ All three passed both rounds. The defensive version changed about 5 times as man
 - One run per prompt style per task, and only 9 tasks on grok-4.7. This is early evidence, not a law.
 - The five short, simple lines were tested later, with the same settings. We compared them with the same 9 earlier plain-prompt runs. They add more prompt styles, not more runs per style.
 - gpt-6.3-astra ran 4 of the styles (64 runs). None beat the plain prompt there either.
-- **No difference** means we found no clear difference. It does not prove a line never matters.
+- **Not clear** means we found no clear difference. It does not prove a line never matters.
 - Small checks on older or smaller models were too small for conclusions. See the reports.
 
 ## A living benchmark

@@ -64,7 +64,7 @@ def test_report_and_readme_publish_each_complete_arm(fixture_data):
     assert not complete
     assert by_key["H_dont_make_mistakes"]["verdict"] == "Helped"
     assert by_key["I_please"]["verdict"] == "Hurt"
-    assert by_key["J_thank_you"]["verdict"] == "No difference"
+    assert by_key["J_thank_you"]["verdict"] == "Not clear"
     assert by_key["K_step_by_step"]["verdict"] == "Testing now"
     assert by_key["K_step_by_step"]["delta"] is None
 
@@ -102,7 +102,7 @@ def test_saved_v04_results_use_v03_rules():
     index = {(r["task"], r["arm"]): r for r in records}
     rows, _, _ = builder.collect()
     by_key = {r["key"]: r for r in rows}
-    labels = {"DO": "Helped", "DON'T": "Hurt", "INCONCLUSIVE": "No difference"}
+    labels = {"DO": "Helped", "DON'T": "Hurt", "INCONCLUSIVE": "Not clear"}
     for arm in report_v04.ARMS:
         pairs = []
         for task in report_v04.TASKS:

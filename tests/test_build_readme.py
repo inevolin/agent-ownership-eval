@@ -23,7 +23,7 @@ def test_v03_verdicts():
     assert verdict["F_minimal_diff"] == "Helped"
     assert verdict["E_defensive"] == "Hurt"
     for key in ("B_ownership", "C_affective", "D_combined", "G_emphatic_allcaps"):
-        assert verdict[key] == "No difference"
+        assert verdict[key] == "Not clear"
 
 
 def test_partial_v04_is_not_published():
