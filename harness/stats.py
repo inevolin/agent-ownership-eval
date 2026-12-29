@@ -141,12 +141,17 @@ def wilcoxon_signed_rank(treatment, baseline):
     return {"n": n, "w_plus": w_plus, "p_value": min(1.0, p), "method": method}
 
 
-def _sig_positive(ci, p):
-    return (ci["ci_low"] is not None and ci["ci_low"] > 0) or (p is not None and p < ALPHA)
-
-
-def _sig_negative(ci, p):
-    return (ci["ci_high"] is not None and ci["ci_high"] < 0) or (p is not None and p < ALPHA)
+def _significant_direction(ci, p, direction):
+    """Direction follows the observed change; either test can establish significance."""
+    significant = (
+        (p is not None and p < ALPHA)
+        or (ci["ci_low"] is not None and ci["ci_low"] > 0)
+        or (ci["ci_high"] is not None and ci["ci_high"] < 0)
+    )
+    estimate = ci.get("estimate")
+    if not significant or estimate is None:
+        return False
+    return estimate > 0 if direction > 0 else estimate < 0
 
 
 def classify(result):
@@ -156,15 +161,19 @@ def classify(result):
     DO: Round 2 pass rate significantly higher, or Round 2 tokens significantly lower
         without a significantly lower Round 2 pass rate.
     Otherwise INCONCLUSIVE. Fewer than MIN_PAIRS pairs is always INCONCLUSIVE.
+
+    The direction is the sign of the observed change (the bootstrap point estimate).
+    A change is significant when its two-sided p-value is below ALPHA or its 95%
+    bootstrap range stays entirely on one side of 0.
     """
     if result["pairs"] < MIN_PAIRS:
         return "INCONCLUSIVE", f"only {result['pairs']} paired runs"
     r2 = result["round2_pass_delta"]
     tok = result["round2_token_pct_delta"]
-    pass_worse = _sig_negative(r2, result["round2_mcnemar"]["p_value"])
-    pass_better = _sig_positive(r2, result["round2_mcnemar"]["p_value"])
-    tok_lower = _sig_negative(tok, result["round2_tokens_wilcoxon"]["p_value"])
-    tok_higher = _sig_positive(tok, result["round2_tokens_wilcoxon"]["p_value"])
+    pass_worse = _significant_direction(r2, result["round2_mcnemar"]["p_value"], -1)
+    pass_better = _significant_direction(r2, result["round2_mcnemar"]["p_value"], 1)
+    tok_lower = _significant_direction(tok, result["round2_tokens_wilcoxon"]["p_value"], -1)
+    tok_higher = _significant_direction(tok, result["round2_tokens_wilcoxon"]["p_value"], 1)
     if pass_worse:
         return "DON'T", "Round 2 pass rate significantly lower than baseline"
     if pass_better:
