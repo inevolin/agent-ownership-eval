@@ -48,9 +48,11 @@ def test_classification_dont_on_pass_loss():
     assert result["classification"] == "DON'T"
     assert result["round2_mcnemar"]["p_value"] < 0.05
 
-def test_seven_conditions_and_new_wording():
+def test_conditions_and_new_wording():
     ids = sorted(p.stem for p in (ROOT / "conditions").glob("*.yaml"))
-    assert ids == sorted(list(ARMS) + ["E_defensive", "F_minimal_diff", "G_emphatic_allcaps"])
+    assert ids == sorted(list(ARMS) + ["E_defensive", "F_minimal_diff", "G_emphatic_allcaps"] + [
+        "H_dont_make_mistakes", "I_please", "J_thank_you", "K_step_by_step", "L_double_check",
+    ])
     assert ARMS == ("A_baseline", "B_ownership", "C_affective", "D_combined")
     f = load_condition(ROOT / "conditions" / "F_minimal_diff.yaml")["prompt"]
     assert "Make the minimal change needed to solve the problem. Do not add tests, documentation, type annotations, error handling, or refactoring unless explicitly requested." in f

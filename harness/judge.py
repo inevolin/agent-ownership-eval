@@ -41,6 +41,7 @@ Return only a JSON object:
 
 IDENTIFIERS = re.compile(
     r"\b(?:A_baseline|B_ownership(?:_affective)?|C_affective|D_combined|"
+    r"H_dont_make_mistakes|I_please|J_thank_you|K_step_by_step|L_double_check|"
     r"step_back_root_cause|long-term maintainer|affective state machine)\b",
     re.IGNORECASE,
 )
