@@ -181,7 +181,7 @@ def build():
     # Only arms with every planned task paired get results and a verdict.
     for arm in ARMS:
         if arm not in comp and arm in arms:
-            arms[arm] = {"n": arms[arm]["n"], "status": "Testing now"}
+            arms[arm] = {"n": arms[arm]["n"], "status": "Incomplete", "reason": "Stopped after provider errors"}
     spend = spend_summary()
     completed = [(r["task"], r["arm"]) for r in records if r["arm"] in ARMS]
     missing = [[t, a] for t in TASKS for a in ARMS if (t, a) not in set(completed)]
@@ -191,7 +191,7 @@ def build():
         "completed_v04_cells": len(completed),
         "total_planned_cells": len(TASKS) * len(ARMS),
         "missing_cells": missing,
-        "arm_status": {a: "complete" if a in comp else "Testing now" for a in ARMS},
+        "arm_status": {a: "complete" if a in comp else "Incomplete" for a in ARMS},
         "spend": spend,
         "arms": arms,
         "comparisons": comp,
@@ -213,10 +213,12 @@ def build():
         "| Arm | n | Round 1 pass | Round 2 pass | Round 2 regressions | Round 1 tokens | Round 2 tokens | Round 1 OES | Round 2 OES |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
+    if any(a not in comp for a in ARMS):
+        lines[6:6] = ["The v0.4 test has stopped. Incomplete arms stopped after provider errors and have no verdict.", ""]
     for arm in ("A_baseline", *ARMS):
         if arm in ARMS and arm not in comp:
             n = arms.get(arm, {}).get("n", 0)
-            lines.append(f"| {arm} | {n} | " + " | ".join(["Testing now"] * 7) + " |")
+            lines.append(f"| {arm} | {n} | " + " | ".join(["Incomplete"] * 7) + " |")
             continue
         if arm not in arms:
             continue
@@ -237,7 +239,7 @@ def build():
         c = comp.get(arm)
         if not c:
             n = arms.get(arm, {}).get("n", 0)
-            lines.append(f"| {arm} | {n} | " + " | ".join(["Testing now"] * 7) + " |")
+            lines.append(f"| {arm} | {n} | " + " | ".join(["Incomplete"] * 7) + " |")
             continue
         lines.append(
             f"| {arm} | {c['pairs']} | {ci(c['round2_pass_delta'], True)} | {c['round2_mcnemar']['p_value']:.3f} | "
@@ -246,7 +248,7 @@ def build():
         )
     lines += [
         "",
-        "An arm gets a result only after all 9 tasks are paired with the baseline. Until then it is marked as testing.",
+        "An arm gets a result only after all 9 tasks are paired with the baseline. If fewer tasks finished, it is marked Incomplete and gets no verdict.",
         "",
         "Classification uses the same rule as v0.3 (`harness/stats.py:classify`): DO if Round 2 pass rate is significantly higher or Round 2 tokens are significantly lower with no pass-rate loss; DON'T if Round 2 pass rate is significantly lower or Round 2 tokens are significantly higher with no pass-rate gain; otherwise INCONCLUSIVE (and always INCONCLUSIVE when pairs < 5).",
         "",
@@ -261,7 +263,7 @@ def build():
             f"remaining cap: USD {float(spend['remaining_usd']):.4f}). "
             "Existing v0.3 A_baseline cells were reused and added USD 0 here.",
             "",
-            "This total is a snapshot. It includes failed attempts and unfinished runs.",
+            "This is the final v0.4 total. It includes failed attempts and unfinished runs.",
             "",
         ]
     if missing:

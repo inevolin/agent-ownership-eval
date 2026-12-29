@@ -33,7 +33,7 @@ def test_partial_v04_is_not_published():
     for r in rows:
         key = r["key"]
         if key in build_readme.V04_ARMS and comparisons.get(key, {}).get("pairs", 0) != build_readme.V04_TASKS:
-            assert r["verdict"] in ("Testing now", "Not tested yet")
+            assert r["verdict"] in ("Incomplete", "Not tested yet")
             assert r["delta"] is None
 
 

@@ -4,7 +4,7 @@
 
 Many people add these lines to their prompts, or to files like `AGENTS.md` and `CLAUDE.md`. We tested what they really do. One AI writes the code. Then a fresh AI gets that code and adds a new feature. If the first AI left messy or bloated code, the fresh AI needs more work, or breaks old tests.
 
-**What we found so far on grok-4.7:** telling the AI to make only the smallest change **helped**. Telling it to add extra checks and safety code **hurt**. Lines like "act like the owner" or ALL-CAPS rules made **no clear difference**. Adding "Please don't make mistakes.", "Please solve this task." and "Thank you!" made **no clear difference**. We are still testing the lines about thinking step by step and double-checking the work.
+**What we found on grok-4.7:** telling the AI to make only the smallest change **helped**. Telling it to add extra checks and safety code **hurt**. Lines like "act like the owner" or ALL-CAPS rules made **no clear difference**. Adding "Please don't make mistakes.", "Please solve this task." and "Thank you!" made **no clear difference**. The tests about thinking step by step and double-checking the work are incomplete because they stopped after provider errors. Incomplete tests have no verdict.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="figures/hero_prompt_dos_and_donts_dark.png">
@@ -29,8 +29,8 @@ Each style is the same plain prompt plus one extra instruction. Results are from
 | Ask the AI to avoid mistakes | "Please don't make mistakes." | **Not clear**: could be chance |
 | Say please | "Please solve this task." | **Not clear**: could be chance. The next AI passed 8 of 9 tasks, compared with 9 of 9 with the plain prompt, but this difference was not statistically clear |
 | Say thank you | "Thank you!" | **Not clear**: could be chance |
-| Ask the AI to think step by step | "Take a deep breath and think step by step." | **Testing now** |
-| Ask the AI to check its work | "Double-check your work before you finish." | **Testing now** |
+| Ask the AI to think step by step | "Take a deep breath and think step by step." | **Incomplete**: 8 of 9 tasks done, stopped after provider errors |
+| Ask the AI to check its work | "Double-check your work before you finish." | **Incomplete**: 8 of 9 tasks done, stopped after provider errors |
 
 <!-- SCORECARD:END -->
 

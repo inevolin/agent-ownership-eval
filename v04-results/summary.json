@@ -17,17 +17,17 @@
     "H_dont_make_mistakes": "complete",
     "I_please": "complete",
     "J_thank_you": "complete",
-    "K_step_by_step": "Testing now",
-    "L_double_check": "Testing now"
+    "K_step_by_step": "Incomplete",
+    "L_double_check": "Incomplete"
   },
   "spend": {
-    "spent_usd": "10.537814",
+    "spent_usd": "12.071736",
     "cap_usd": "15.00",
-    "remaining_usd": "4.462186",
-    "exact_usd": "9.681140",
-    "estimated_usd": "0.856674",
-    "exact_calls": 1165,
-    "estimated_calls": 12,
+    "remaining_usd": "2.928264",
+    "exact_usd": "10.329702",
+    "estimated_usd": "1.742034",
+    "exact_calls": 1225,
+    "estimated_calls": 24,
     "halted": false
   },
   "arms": {
@@ -73,11 +73,13 @@
     },
     "K_step_by_step": {
       "n": 8,
-      "status": "Testing now"
+      "status": "Incomplete",
+      "reason": "Stopped after provider errors"
     },
     "L_double_check": {
       "n": 8,
-      "status": "Testing now"
+      "status": "Incomplete",
+      "reason": "Stopped after provider errors"
     }
   },
   "comparisons": {

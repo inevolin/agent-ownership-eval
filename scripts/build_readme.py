@@ -8,7 +8,7 @@ Then it:
   * writes figures/how_the_test_works{,_dark}.{png,svg},
   * writes figures/social_preview{,_dark}.png (1280x640).
 
-Each v0.4 prompt style is shown as "Testing now" until all 9 of its tasks are
+Each v0.4 prompt style is shown as "Incomplete" unless all 9 of its tasks are
 paired with the baseline. Partial v0.4 results are never shown.
 
 Usage:
@@ -125,7 +125,14 @@ def collect():
         row = dict(key=key, label=label, example=example, chart=chart, delta=None, note="")
         c = comps.get(key)
         if key in V04_ARMS and key not in published:
-            row.update(verdict="Testing now", kind="testing", result="**Testing now**")
+            n = 0
+            if v04:
+                m = v04.get("models", {}).get("xai/grok-4.7", v04)
+                n = m.get("arms", {}).get(key, {}).get("n", 0)
+                if "missing_cells" in m:
+                    n = V04_TASKS - sum(1 for _, a in m["missing_cells"] if a == key)
+            row.update(verdict="Incomplete", kind="testing", completed=n,
+                       result=f"**Incomplete**: {n} of {V04_TASKS} tasks done, stopped after provider errors")
             rows.append(row)
             continue
         if c is None:
@@ -224,7 +231,13 @@ def simple_text(rows):
             "J_thank_you": "saying thank you",
         }
         names = [pending[k] for k in V04_ARMS if index[k]["kind"] == "testing"]
-        summary.append(f"We are still testing the lines about {join_names(names)}.")
+        if len(names) > 1:
+            intro = f"The tests about {join_names(names)} are"
+        else:
+            intro = f"The test about {join_names(names)} is"
+        summary.append(f"{intro} incomplete because they stopped after provider errors." if len(names) > 1
+                       else f"{intro} incomplete because it stopped after provider errors.")
+        summary.append("Incomplete tests have no verdict.")
     return " ".join(summary), NL.join(advice)
 
 
@@ -233,8 +246,9 @@ def replace_simple_text(text, summary, advice):
     lines = []
     in_advice = False
     for line in text.split(NL):
-        if line.startswith("**What we found so far on grok-4.7:**") and prefix in line:
+        if line.startswith(("**What we found so far on grok-4.7:**", "**What we found on grok-4.7:**")) and prefix in line:
             line = line[:line.index(prefix) + len(prefix)] + summary
+            line = line.replace("**What we found so far on grok-4.7:**", "**What we found on grok-4.7:**", 1)
         if line.startswith("## "):
             if in_advice:
                 # Insert before the blank line that ends the recommendations.
@@ -359,7 +373,11 @@ def hero(rows, theme):
     for y, r in zip(ys, R):
         col = T[KIND_COLOR[r["kind"]]]
         if r["kind"] == "testing":
-            pass
+            if r["verdict"] == "Incomplete":
+                col = T["gray"]
+                ax.text(lo + 2, y, f"{r['completed']} of {V04_TASKS} tasks done, stopped after provider errors",
+                        va="center", ha="left", fontsize=12, color=T["muted"], zorder=4,
+                        bbox=dict(facecolor=T["bg"], edgecolor="none", pad=2))
         elif r["kind"] == "baseline":
             ax.plot([0], [y], marker="o", ms=10, color=T["muted"], zorder=4)
         else:
@@ -379,7 +397,8 @@ def hero(rows, theme):
         fig.text(label_x, yc, r["chart"], fontsize=16, va="center", ha="left",
                  color=T["ink"] if r["kind"] != "testing" else T["muted"],
                  weight="bold" if strong else "normal")
-        pill(fig, 0.975, yc, r["verdict"], col, T[KIND_COLOR[r["kind"]] + "_bg"],
+        bg_color = T["gray_bg"] if r["verdict"] == "Incomplete" else T[KIND_COLOR[r["kind"]] + "_bg"]
+        pill(fig, 0.975, yc, r["verdict"], col, bg_color,
              fontsize=13.5, pad_x=0.013, height=0.40 / H, ha="right")
     ax.axvline(0, color=T["muted"], lw=1.0, zorder=2, alpha=0.7)
     ax.set_yticks([])

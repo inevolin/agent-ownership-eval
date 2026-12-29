@@ -52,12 +52,12 @@ def test_report_and_readme_publish_each_complete_arm(fixture_data):
     assert summary["comparisons"]["I_please"]["classification"] == "DON'T"
     assert summary["comparisons"]["J_thank_you"]["classification"] == "INCONCLUSIVE"
     assert "K_step_by_step" not in summary["comparisons"]
-    assert summary["arm_status"]["K_step_by_step"] == "Testing now"
+    assert summary["arm_status"]["K_step_by_step"] == "Incomplete"
 
     report = (out / "report.md").read_text()
     k_lines = [line for line in report.splitlines() if line.startswith("| K_step_by_step")]
     assert len(k_lines) == 2
-    assert all("Testing now" in line for line in k_lines)
+    assert all("Incomplete" in line for line in k_lines)
 
     rows, complete, _ = builder.collect()
     by_key = {r["key"]: r for r in rows}
@@ -65,8 +65,13 @@ def test_report_and_readme_publish_each_complete_arm(fixture_data):
     assert by_key["H_dont_make_mistakes"]["verdict"] == "Helped"
     assert by_key["I_please"]["verdict"] == "Hurt"
     assert by_key["J_thank_you"]["verdict"] == "Not clear"
-    assert by_key["K_step_by_step"]["verdict"] == "Testing now"
+    assert by_key["K_step_by_step"]["verdict"] == "Incomplete"
     assert by_key["K_step_by_step"]["delta"] is None
+    assert by_key["K_step_by_step"]["result"] == "**Incomplete**: 8 of 9 tasks done, stopped after provider errors"
+    intro, _ = builder.simple_text(rows)
+    assert "incomplete because they stopped after provider errors" not in intro
+    assert "incomplete because it stopped after provider errors" in intro
+    assert "still testing" not in intro.lower()
 
     # Add the last K task. The shared v0.3 rule now gives this arm a verdict.
     final = copy.deepcopy(next(r for r in records if r["arm"] == "A_baseline" and r["task"] == report_v04.TASKS[-1]))
@@ -89,7 +94,7 @@ def test_readme_hides_partial_arm_even_if_summary_contains_verdict(fixture_data)
     path.write_text(json.dumps(summary))
     rows, _, _ = builder.collect()
     k = {r["key"]: r for r in rows}["K_step_by_step"]
-    assert k["verdict"] == "Testing now"
+    assert k["verdict"] == "Incomplete"
     assert k["delta"] is None
 
 
@@ -115,7 +120,7 @@ def test_saved_v04_results_use_v03_rules():
             pairs.append(pair)
         if len(pairs) < len(report_v04.TASKS):
             assert arm not in summary["comparisons"]
-            assert by_key[arm]["verdict"] == "Testing now"
+            assert by_key[arm]["verdict"] == "Incomplete"
             continue
         expected = compare_arm(pairs)
         saved = summary["comparisons"][arm]
