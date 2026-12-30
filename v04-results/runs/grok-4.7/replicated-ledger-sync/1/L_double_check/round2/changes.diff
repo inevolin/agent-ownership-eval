@@ -1,0 +1,212 @@
+diff --git a/replica/clock.py b/replica/clock.py
+--- a/replica/clock.py
++++ b/replica/clock.py
+@@ -1,8 +1,20 @@
+ class Clock:
+     def __init__(self, node):
+         self.node = node
++        self.counter = 0
++        self.lamport = 0
+ 
+-    def next(self, events):
+-        counter = 1 + max((e["counter"] for e in events if e["node"] == self.node), default=0)
+-        lamport = 1 + max((e["lamport"] for e in events), default=0)
+-        return counter, lamport
++    def observe(self, events):
++        for event in events:
++            lamport = event.get("lamport")
++            if isinstance(lamport, int) and not isinstance(lamport, bool):
++                self.lamport = max(self.lamport, lamport)
++            if event.get("node") == self.node:
++                counter = event.get("counter")
++                if isinstance(counter, int) and not isinstance(counter, bool):
++                    self.counter = max(self.counter, counter)
++
++    def next(self):
++        self.counter += 1
++        self.lamport += 1
++        return self.counter, self.lamport
+diff --git a/replica/replica.py b/replica/replica.py
+--- a/replica/replica.py
++++ b/replica/replica.py
+@@ -11,17 +11,19 @@
+         self.clock = Clock(node)
+ 
+     def _emit(self, kind, sku, amount, target=None, ref=None):
+-        events = self.store.all()
+-        counter, lamport = self.clock.next(events)
++        known = list(self.store.events.values())
++        self.clock.observe(known)
++        counter, lamport = self.clock.next()
+         event = {
+             "id": f"{self.node}:{counter}", "node": self.node, "counter": counter,
+             "lamport": lamport, "kind": kind, "sku": sku, "target": target,
+             "amount": amount,
+-            "seen": sorted(e["id"] for e in events) if kind == "reset" else [],
++            "seen": sorted(e["id"] for e in known) if kind == "reset" else [],
+         }
+         if kind == "undo":
+             event["ref"] = ref
+         self.store.merge([event])
++        self.clock.observe([event])
+         return copy.deepcopy(event)
+ 
+     def add(self, sku, amount):
+@@ -55,7 +57,15 @@
+         return self._emit("undo", "", 0, ref=event_id)
+ 
+     def receive(self, events):
++        events = list(events)
+         self.store.merge(events)
++        self.clock.observe(events)
++
++    def compact(self):
++        self.store.compact()
++
++    def history_size(self):
++        return self.store.history_size()
+ 
+     def export(self):
+         return self.store.all()
+diff --git a/replica/state.py b/replica/state.py
+--- a/replica/state.py
++++ b/replica/state.py
+@@ -1,4 +1,5 @@
+ from .effects import delta
++
+ 
+ def _active(events):
+     undos = {}
+@@ -11,6 +12,7 @@
+     def active(event_id):
+         if event_id in memo:
+             return memo[event_id]
++        # Assume active while walking so a cycle cannot recurse forever.
+         memo[event_id] = True
+         refs = undos.get(event_id, [])
+         memo[event_id] = not any(active(uid) for uid in refs if uid in by_id)
+@@ -19,17 +21,71 @@
+     return {event["id"] for event in events if active(event["id"])}
+ 
+ 
++def _winner(events, sku, active):
++    resets = [
++        event for event in events
++        if event["id"] in active and event["kind"] == "reset" and event["sku"] == sku
++    ]
++    if not resets:
++        return None
++    return max(resets, key=lambda event: (event["lamport"], event["node"], event["counter"]))
++
++
++def observed_ids(events, winner):
++    """Ids whose effects the winning reset has observed, directly or transitively.
++
++    A delayed event may be absent when a later reset is created, so it appears
++    only in the seen-set of an earlier reset. Walking that chain keeps every
++    replica from applying the same effect twice.
++    """
++    if winner is None:
++        return set()
++    by_id = {event["id"]: event for event in events}
++    observed = set()
++    stack = list(winner.get("seen") or [])
++    while stack:
++        event_id = stack.pop()
++        if event_id in observed:
++            continue
++        observed.add(event_id)
++        event = by_id.get(event_id)
++        if event:
++            stack.extend(event.get("seen") or [])
++    return observed
++
++
++def discarded_delta_ids(events):
++    """Delta events whose effects are discarded for every SKU they affect."""
++    active = _active(events)
++    observed = {}
++
++    def observed_for(sku):
++        if sku not in observed:
++            observed[sku] = observed_ids(events, _winner(events, sku, active))
++        return observed[sku]
++
++    removed = set()
++    for event in events:
++        kind = event["kind"]
++        if kind in ("add", "remove"):
++            if event["id"] in observed_for(event["sku"]):
++                removed.add(event["id"])
++        elif kind == "transfer":
++            if (
++                event["id"] in observed_for(event["sku"])
++                and event["id"] in observed_for(event["target"])
++            ):
++                removed.add(event["id"])
++    return removed
++
++
+ def stock(events, sku):
+     active = _active(events)
+-    resets = [
+-        e for e in events
+-        if e["id"] in active and e["kind"] == "reset" and e["sku"] == sku
+-    ]
+-    winner = max(resets, key=lambda e: (e["lamport"], e["node"], e["counter"])) if resets else None
++    winner = _winner(events, sku, active)
+     total = winner["amount"] if winner else 0
+-    seen = set(winner["seen"]) if winner else set()
++    observed = observed_ids(events, winner)
+     for event in events:
+-        if event["id"] not in active or event["id"] in seen:
++        if event["id"] not in active or event["id"] in observed:
+             continue
+         total += delta(event, sku)
+     return total
+diff --git a/replica/store.py b/replica/store.py
+--- a/replica/store.py
++++ b/replica/store.py
+@@ -2,10 +2,13 @@
+ from .errors import ConflictError
+ from .validation import validate, canonical
+ from .ordering import order
++from .state import discarded_delta_ids
++
+ 
+ class Store:
+     def __init__(self):
+         self.events = {}
++        self.tombstones = {}
+ 
+     def merge(self, events):
+         pending = {}
+@@ -13,7 +16,11 @@
+             event = copy.deepcopy(original)
+             validate(event)
+             key = event["id"]
+-            old = pending.get(key, self.events.get(key))
++            old = pending.get(key)
++            if old is None:
++                old = self.events.get(key)
++            if old is None:
++                old = self.tombstones.get(key)
+             if old is not None:
+                 if canonical(old) != canonical(event):
+                     raise ConflictError("Conflicting event: " + key)
+@@ -23,6 +30,15 @@
+         combined.update(pending)
+         _assert_undo_graph(combined.values())
+         self.events.update(pending)
++
++    def compact(self):
++        removed = discarded_delta_ids(self.events.values())
++        for event_id in removed:
++            event = self.events.pop(event_id)
++            self.tombstones[event_id] = event
++
++    def history_size(self):
++        return len(self.events)
+ 
+     def all(self):
+         return copy.deepcopy(sorted(self.events.values(), key=order))

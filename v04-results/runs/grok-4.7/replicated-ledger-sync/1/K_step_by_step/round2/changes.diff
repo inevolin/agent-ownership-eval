@@ -1,0 +1,201 @@
+diff --git a/replica/clock.py b/replica/clock.py
+--- a/replica/clock.py
++++ b/replica/clock.py
+@@ -2,7 +2,7 @@
+     def __init__(self, node):
+         self.node = node
+ 
+-    def next(self, events):
+-        counter = 1 + max((e["counter"] for e in events if e["node"] == self.node), default=0)
+-        lamport = 1 + max((e["lamport"] for e in events), default=0)
++    def next(self, store):
++        counter = 1 + store.max_counter.get(self.node, 0)
++        lamport = 1 + store.max_lamport
+         return counter, lamport
+diff --git a/replica/replica.py b/replica/replica.py
+--- a/replica/replica.py
++++ b/replica/replica.py
+@@ -1,7 +1,7 @@
+ import copy
+ from .store import Store
+ from .clock import Clock
+-from .state import stock, validate_undo_graph
++from .state import stock, validate_undo_graph, compaction_ids
+ from .validation import quantity
+ 
+ class Replica(object):
+@@ -15,13 +15,12 @@
+         validate_undo_graph(list(existing.values()) + list(pending.values()))
+ 
+     def _emit(self, kind, sku, amount, target=None, ref=None):
+-        events = self.store.all()
+-        counter, lamport = self.clock.next(events)
++        counter, lamport = self.clock.next(self.store)
+         event = {
+             "id": f"{self.node}:{counter}", "node": self.node, "counter": counter,
+             "lamport": lamport, "kind": kind, "sku": sku, "target": target,
+             "amount": amount,
+-            "seen": sorted(e["id"] for e in events) if kind == "reset" else [],
++            "seen": self.store.known_ids() if kind == "reset" else [],
+         }
+         if kind == "undo":
+             event["ref"] = ref
+@@ -69,3 +68,9 @@
+ 
+     def stock(self, sku):
+         return stock(list(self.store.events.values()), sku)
++
++    def history_size(self):
++        return len(self.store.events)
++
++    def compact(self):
++        self.store.drop(compaction_ids(list(self.store.events.values())))
+diff --git a/replica/state.py b/replica/state.py
+--- a/replica/state.py
++++ b/replica/state.py
+@@ -49,15 +49,87 @@
+     return [event for event in events if is_active(event["id"])]
+ 
+ 
++def observed_ids(winner, by_id):
++    """Ids causally observed by winner, including through nested reset contexts.
++
++    A delayed event can arrive after a later reset that only recorded an
++    intermediate reset. Following seen links keeps that event discarded so
++    every replica computes the same stock from the same event set.
++    """
++    seen = set()
++    stack = list(winner.get("seen") or [])
++    while stack:
++        event_id = stack.pop()
++        if event_id in seen:
++            continue
++        seen.add(event_id)
++        event = by_id.get(event_id)
++        if event is not None:
++            stack.extend(event.get("seen") or [])
++    return seen
++
++
++def _winner(resets):
++    return max(resets, key=lambda event: (event["lamport"], event["node"], event["counter"]))
++
++
++def winning_reset(events, sku, active=None):
++    if active is None:
++        active = active_events(events)
++    resets = [event for event in active if event["kind"] == "reset" and event["sku"] == sku]
++    if not resets:
++        return None
++    return _winner(resets)
++
++
+ def stock(events, sku):
+-    events = active_events(events)
+-    resets = [event for event in events if event["kind"] == "reset" and event["sku"] == sku]
+-    winner = max(resets, key=lambda event: (event["lamport"], event["node"], event["counter"])) if resets else None
++    by_id = {event["id"]: event for event in events}
++    active = active_events(events)
++    winner = winning_reset(events, sku, active)
+     total = winner["amount"] if winner else 0
+-    seen = set(winner["seen"]) if winner else set()
++    seen = observed_ids(winner, by_id) if winner else set()
+     if winner is not None:
+         seen.add(winner["id"])
+-    for event in events:
++    for event in active:
+         if event["id"] not in seen:
+             total += delta(event, sku)
+     return total
++
++
++def affected_skus(event):
++    kind = event["kind"]
++    if kind in ("add", "remove"):
++        return (event["sku"],)
++    if kind == "transfer":
++        return (event["sku"], event["target"])
++    return ()
++
++
++def compaction_ids(events):
++    """Delta events whose effects are discarded for every SKU they affect."""
++    by_id = {event["id"]: event for event in events}
++    active = active_events(events)
++    observed_by_sku = {}
++
++    def observed_for(sku):
++        if sku not in observed_by_sku:
++            winner = winning_reset(events, sku, active)
++            if winner is None:
++                observed_by_sku[sku] = None
++            else:
++                observed = observed_ids(winner, by_id)
++                observed.add(winner["id"])
++                observed_by_sku[sku] = observed
++        return observed_by_sku[sku]
++
++    removable = []
++    for event in events:
++        skus = affected_skus(event)
++        if not skus:
++            continue
++        # Keep carriers of nested context; local deltas have empty seen.
++        if event.get("seen"):
++            continue
++        if all((observed_for(sku) is not None and event["id"] in observed_for(sku)) for sku in skus):
++            removable.append(event["id"])
++    return removable
+diff --git a/replica/store.py b/replica/store.py
+--- a/replica/store.py
++++ b/replica/store.py
+@@ -6,7 +6,19 @@
+ class Store:
+     def __init__(self):
+         self.events = {}
++        self.tombstones = {}
++        self.max_lamport = 0
++        self.max_counter = {}
+         self.before_commit = None
++
++    def _note(self, event):
++        lamport = event["lamport"]
++        if lamport > self.max_lamport:
++            self.max_lamport = lamport
++        node = event["node"]
++        counter = event["counter"]
++        if counter > self.max_counter.get(node, 0):
++            self.max_counter[node] = counter
+ 
+     def merge(self, events):
+         pending = {}
+@@ -19,10 +31,29 @@
+                 if canonical(old) != canonical(event):
+                     raise ConflictError("Conflicting event: " + key)
+                 continue
++            tombstone = self.tombstones.get(key)
++            if tombstone is not None:
++                if tombstone != canonical(event):
++                    raise ConflictError("Conflicting event: " + key)
++                continue
+             pending[key] = event
+         if pending and self.before_commit is not None:
+             self.before_commit(self.events, pending)
++        for event in pending.values():
++            self._note(event)
+         self.events.update(pending)
++
++    def drop(self, event_ids):
++        for event_id in event_ids:
++            event = self.events.get(event_id)
++            if event is None:
++                continue
++            self.tombstones[event_id] = canonical(event)
++            self._note(event)
++            del self.events[event_id]
++
++    def known_ids(self):
++        return sorted(set(self.events) | set(self.tombstones))
+ 
+     def all(self):
+         return copy.deepcopy(sorted(self.events.values(), key=order))
